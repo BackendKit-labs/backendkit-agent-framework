@@ -1,6 +1,25 @@
 # Changelog
 
-## Sin publicar
+## v0.50.24 (2026-11-28)
+
+**Backlog de la auditoría externa del 2026-11-26.** Seguridad (sal SD-JWT, https para AVAL, raíz de workspace, ruta personal fuera del conector ai-vault), fiabilidad (webhooks que se reintentan, claims con el reloj de la base de datos, streams colgados, razonamiento que no se paga dos veces) y coste.
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-core` | 0.49.19 | Webhook 503 si está ocupado; memoria semántica encuentra lo anterior a los embeddings; reglas de learning en caché |
+| `agent-coding` | 0.32.17 | `$(( ))`; checkpoints sin pisarse y escrituras atómicas; raíz de workspace |
+| `agent-sandbox` | 0.1.26 | Reglas tapadas rechazadas; rutas profundas; aviso de contenedor sin parar |
+| `agent-providers` | 0.3.19 | Vigilancia de inactividad en `AiSdkProvider`; `reasoning_content`; JSON cortado en modo tool |
+| `agent-mandates` | 0.1.7 | Sal SD-JWT y `jti` con CSPRNG |
+| `aval-tools` | 0.1.30 | `baseUrl` https; importe ausente sin `$NaN` |
+| `mcp-connectors` | 0.2.10 | ai-vault exige `AI_VAULT_PATH` y valida números |
+| `agent-flow-sql` | 0.1.4 | Claim de Postgres por el reloj de la base de datos; `toPositional` respeta identificadores y comentarios |
+| `document-extract` | 0.1.16 | OCR imagen a imagen; ZIP fuera del bucle de eventos |
+| `create-bk-agent` | 0.24.9 | `coding` sin modo de despliegue ignorado |
+
+Se publican diez, en este orden: `agent-core`, `agent-sandbox`, `agent-providers`, `agent-coding`, `agent-mandates`, `aval-tools`, `mcp-connectors`, `agent-flow-sql`, `document-extract`, `create-bk-agent`. Tags: `agent-core@0.49.19`, `agent-sandbox@0.1.26`, `agent-providers@0.3.19`, `agent-coding@0.32.17`, `agent-mandates@0.1.7`, `aval-tools@0.1.30`, `mcp-connectors@0.2.10`, `agent-flow-sql@0.1.4`, `document-extract@0.1.16`, `create-bk-agent@0.24.9`.
+
+**Cuidado al actualizar (cambios de comportamiento):** `aval-tools` rechaza un `baseUrl` http que no sea localhost; `bk-mcp-ai-vault` no arranca sin `AI_VAULT_PATH`; una política de sandbox con una regla tapada por otra anterior ya no carga; un webhook ocupado responde 503 en vez de 202; `detectCommonRoot` devuelve `undefined` si solo se comparte la raíz del disco; `create-bk-agent` rechaza un modo de servidor para `coding`.
 
 **Backlog de la auditoría 2026-11-26, primera tanda.**
 

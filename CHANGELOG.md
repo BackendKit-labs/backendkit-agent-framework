@@ -1,6 +1,22 @@
 # Changelog
 
-## Sin publicar
+## v0.50.23 (2026-11-28)
+
+**Auditoría externa del 2026-11-26, prioridad 3, y el camino antiguo de aprobación alineado con el ADR-0009.** Estado compartido sin pérdidas entre procesos, aislamiento de jobs y ejecuciones, fugas y costes acotados, y entradas que llegan de fuera comprobadas.
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-core` | 0.49.18 | Bloqueo de archivo en memoria y learning, resumen episódico sin rechazos sueltos, `runWorkflow` con el mutex, `scopedJobs`, secretos en caché por ejecución, `CostTracker` sin temporizador, aprobación antigua según ADR-0009 |
+| `agent-coding` | 0.32.16 | Tope por archivo de contexto en el prompt |
+| `agent-enterprise` | 0.11.11 | RAG: un indexado a la vez, mtime hacia atrás, `save()` sin pérdidas; cola de eventos acotada |
+| `aval-tools` | 0.1.29 | Clave de idempotencia de `pay` por llamada del engine |
+| `agent-flow-queue` | 0.1.8 | Cancelar durante el encolado ya no se pierde |
+| `mcp-connectors` | 0.2.9 | Sesiones HTTP acotadas, errores genéricos, cuerpo de 5xx fuera |
+| `create-bk-agent` | 0.24.8 | Plantilla `web` para enterprise; `add` escapa lo que escribe |
+
+Se publican siete, en este orden: `agent-core`, `agent-coding`, `agent-enterprise`, `aval-tools`, `agent-flow-queue`, `mcp-connectors`, `create-bk-agent`. Tags: `agent-core@0.49.18`, `agent-coding@0.32.16`, `agent-enterprise@0.11.11`, `aval-tools@0.1.29`, `agent-flow-queue@0.1.8`, `mcp-connectors@0.2.9`, `create-bk-agent@0.24.8`.
+
+**Cuidado al actualizar (cambios de comportamiento):** con `onToolApproval` sin política, una tool que no declara `readOnly: true` ahora pregunta y una `destructive` pregunta siempre; `retention.summarizeFn` sin `summarizeAfter` se rechaza al construir; `ctx.jobs` solo ve los jobs del agente de la tool; el cuerpo de un 5xx de un servicio externo ya no llega al modelo; `add server --port` solo acepta un número de 1 a 65535.
 
 **Estado compartido y aislamiento en core (auditoría 2026-11-26, prioridad 3).**
 

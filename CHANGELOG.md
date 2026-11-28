@@ -2,6 +2,30 @@
 
 ## Sin publicar
 
+**Estado compartido y aislamiento en core (auditoría 2026-11-26, prioridad 3).**
+
+- **D-01:** `JsonFileStore` (memoria) escribe bajo un bloqueo de archivo y compacta releyendo el disco: antes reescribía desde la copia en memoria de su proceso y borraba lo que otro proceso hubiera añadido, o resucitaba lo que hubiera borrado.
+- **D-03 / B-09:** `FileRuleStore` y `FileLessonStore` (learning) cambian el archivo bajo un bloqueo, en el proceso y entre procesos: dos aprobaciones a la vez se quedan las dos (antes se perdía una, también en un solo proceso). Un archivo ilegible sigue haciendo que `list` lance, a propósito: leído como vacío, el siguiente `add` borraría todas las reglas aprobadas.
+- Nueva utilidad interna `withFileLock` / `withFileLockSync` (`<archivo>.lock` exclusivo, con espera, toma de un bloqueo abandonado y tiempo límite).
+- **D-07:** el resumen de la memoria episódica en segundo plano ya no deja un rechazo sin manejar (en Node ≥15 terminaba el proceso): se avisa y se reintenta con el siguiente episodio, sin dos resúmenes a la vez.
+- **D-15:** `retention.summarizeFn` sin `summarizeAfter` se rechaza al construir: antes el resumidor no corría nunca, sin aviso (ADR-0007).
+- **B-10:** `runWorkflow` espera al turno en curso y retiene el engine como un turno, con su propio `runId`: antes corría a la vez y sus eventos de auditoría llevaban el id de otra ejecución.
+- **B-11:** `ctx.jobs` es una vista del agente de la tool (`scopedJobs`, exportado): no puede leer, cancelar ni listar jobs de otro agente. El registro completo sigue siendo del engine y del canal de control.
+- **B-08 (coste):** los guardrails resuelven los secretos de todos los agentes una vez por ejecución, no en cada pasada (con un `secretResolver` remoto era una llamada por agente y fase). Que vean los de todos los agentes es intencional: enmascaran el secreto de uno que aparezca en otro.
+
+**Resto de la prioridad 3 de la auditoría 2026-11-26.**
+
+- **D-08 / D-10 (core):** `CostTracker` ya no usa un temporizador: el día cambia al registrar o leer. Antes cada engine dejaba un `setInterval` vivo para siempre (los engines no se cierran: en un servidor con un engine por sesión, la memoria crecía). `onTokens` devuelve el coste que dio el proveedor, no la estimación. `destroy()` se mantiene y no hace nada.
+- **C-05 / C-11 (mcp-connectors):** las sesiones HTTP tienen caducidad y límite (503 al llenarse), y un error de petición devuelve un estado y un mensaje genérico, no `String(err)` (ADR-0011). El cuerpo de un 5xx del servicio externo ya no llega al modelo, solo su estado; el de un 4xx sí (dice qué falló de la petición).
+- **C-03 (enterprise):** dos `index()` del RAG a la vez ya no embeben el vault dos veces: la segunda se une a la primera. `VectorStore.save()` ya no pierde un cambio hecho mientras escribe.
+- **C-12 (enterprise):** se reindexa un archivo cuyo mtime cambió hacia atrás (restaurado de una copia), no solo hacia adelante.
+- **C-10 (enterprise):** `EventPublisher` acota los jobs terminados que guarda la cola (1 000 completados, 5 000 fallidos; `retainJobs`). La conciliación lee el vault, no la cola.
+- **C-04 (aval-tools):** bajo un engine, la clave de idempotencia de `pay` es la de la llamada (`ctx.idempotencyKey`): dos pagos iguales en dos turnos son dos pagos. Antes la clave era sesión + argumentos y el segundo se tomaba por repetición y no se pagaba.
+- **B-23 (flow-queue):** una cancelación que llega mientras se encola el paso ya no se pierde: el job se quita y el paso no corre. **B-24:** documentado que un solo escritor por corrida lo da el claim, no el journal Redis.
+- **B-25 (create-bk-agent):** enterprise con despliegue `web` genera `src/server.ts` (`AgentServer` de agent-web); antes los scripts apuntaban a un archivo que no existía. `createEngine` de la plantilla acepta cualquier `Transport`.
+- **B-26 (create-bk-agent):** `add server --name` escribe el nombre como literal escapado y `--port` solo acepta un número de 1 a 65535; `add knowledge` escapa la ruta del vault y usa el rango actual de agent-enterprise (antes `^0.10.0`, que no incluye 0.11).
+- **D-02 (coding):** AGENT.md, USER.md, el contexto del proyecto y la sesión entran en el prompt con un tope por archivo (`CONTEXT_LIMITS`) y una línea que dice cuánto se dejó fuera.
+
 **El camino antiguo de aprobación sigue los tres niveles del ADR-0009.** `onToolApproval` sin `policy`, `approver` ni `approvals` (`ApprovalGate`):
 
 - **Antes:** preguntaba solo por una tool con `readOnly: false`. Una tool que no declaraba nada corría sin preguntar a nadie, y una `destructive` dejaba de preguntar después de "aprobar todo".

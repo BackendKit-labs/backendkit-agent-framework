@@ -60,16 +60,16 @@ class MemoryApprovalStore implements ApprovalStore {
     async list() { return [...this.items.values()]; }
 }
 
-describe('AgentEngine — legacy path is unchanged without policy/approver/approvals', () => {
-    it('onToolApproval alone still asks only for the built-in write tools', async () => {
+describe('AgentEngine — legacy path (onToolApproval without policy/approver/approvals) follows ADR-0009', () => {
+    it('onToolApproval alone asks for what is not readOnly: the undeclared tool and the destructive one, not the read', async () => {
         const asked: string[] = [];
         const { engine, seen } = build([turn(['read', {}], ['write', {}], ['erase', {}]), done], {
             onToolApproval: async (n): Promise<ToolApprovalDecision> => { asked.push(n); return 'approve'; },
             iterationMode: 'interactive',
         });
         await engine.run('go');
-        // None of these custom tools is in the legacy WRITE_TOOLS list: nobody is asked, everything runs.
-        expect(asked).toEqual([]);
+        // read is readOnly: it runs. write declares nothing and erase is destructive: both ask.
+        expect(asked).toEqual(['write', 'erase']);
         expect(seen.map(s => s.tool)).toEqual(['read', 'write', 'erase']);
     });
 });

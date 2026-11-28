@@ -23,8 +23,11 @@ export class ApprovalGate {
         agentId: string,
         /** What the sandbox policy says about this tool. Absent: the built-in list of tools that ask applies. */
         sandbox?: 'none' | 'ask',
-        /** The facts the tool declares: `readOnly: false` asks, `alwaysAsk` asks even after "approve all". */
-        tool?: Pick<ToolDefinition, 'readOnly' | 'alwaysAsk'>,
+        /**
+         * The facts the tool declares (ADR-0009): anything but `readOnly: true` asks, and "approve all" covers it;
+         * `destructive` and `alwaysAsk` ask even after "approve all".
+         */
+        tool?: Pick<ToolDefinition, 'readOnly' | 'destructive' | 'alwaysAsk'>,
     ): Promise<'run' | 'rejected' | 'no-approver'> {
         // The policy wants a human and there is none: refuse. Never "run because nobody can be asked".
         // Not even disableToolApproval() lifts this: without an approver that flag can only come from code,
@@ -34,7 +37,8 @@ export class ApprovalGate {
 
         const preview = call.args.slice(0, 200);
 
-        if (this.requiresAlwaysAsk(call, tool)) {
+        // Irreversible from outside: only a person decides, every time ("approve all" never covers it).
+        if (tool?.destructive === true || this.requiresAlwaysAsk(call, tool)) {
             this.opts.transport.emit({
                 type: 'tool_approval_request',
                 tool_name: call.name,
@@ -45,8 +49,10 @@ export class ApprovalGate {
             return approves(decision) ? 'run' : 'rejected';
         }
 
-        // With a sandbox policy in charge, it alone decides which tools ask.
-        const asks = sandbox !== undefined ? sandbox === 'ask' : tool?.readOnly === false;
+        // With a sandbox policy in charge, it alone decides which tools ask. Without one, what the tool declares does: a
+        // tool that does not declare `readOnly: true` may change something, so it asks (ADR-0009). It used to ask only for
+        // `readOnly: false`, so a tool that declared nothing ran without anyone being asked.
+        const asks = sandbox !== undefined ? sandbox === 'ask' : tool?.readOnly !== true;
         if (!this.disabled && asks) {
             this.opts.transport.emit({
                 type: 'tool_approval_request',

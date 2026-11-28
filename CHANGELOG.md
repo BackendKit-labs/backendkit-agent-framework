@@ -26,6 +26,12 @@
 - **B-26 (create-bk-agent):** `add server --name` escribe el nombre como literal escapado y `--port` solo acepta un número de 1 a 65535; `add knowledge` escapa la ruta del vault y usa el rango actual de agent-enterprise (antes `^0.10.0`, que no incluye 0.11).
 - **D-02 (coding):** AGENT.md, USER.md, el contexto del proyecto y la sesión entran en el prompt con un tope por archivo (`CONTEXT_LIMITS`) y una línea que dice cuánto se dejó fuera.
 
+**El camino antiguo de aprobación sigue los tres niveles del ADR-0009.** `onToolApproval` sin `policy`, `approver` ni `approvals` (`ApprovalGate`):
+
+- **Antes:** preguntaba solo por una tool con `readOnly: false`. Una tool que no declaraba nada corría sin preguntar a nadie, y una `destructive` dejaba de preguntar después de "aprobar todo".
+- **Ahora:** una tool `readOnly: true` corre; cualquier otra pregunta y "aprobar todo" la cubre; una `destructive` (o una instalación de paquetes, `alwaysAsk`) pregunta cada vez. Con una política de sandbox, decide el sandbox, sin cambios.
+- **Cambio de comportamiento:** un agente con `onToolApproval` cuyas tools no declaran nada ahora pregunta por ellas. Declara `readOnly: true` en las que solo leen.
+
 ## v0.50.22 (2026-11-27)
 
 **Seguridad: correcciones de la auditoría externa del 2026-11-26, prioridades 1 y 2.** Las aprobaciones fallan cerradas, el servidor de tools exige gate a todo lo que no es de solo lectura, y se comprueban rutas, orígenes e ids que llegan de fuera.

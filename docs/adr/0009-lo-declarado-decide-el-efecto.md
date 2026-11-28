@@ -42,3 +42,7 @@ Cada control del framework necesita saber si una tool cambia algo: el aprobador 
 - **Juzgar por nombre (`writeTools`).** Rechazada: deja pasar todo lo que no se listó, que es lo nuevo y lo de terceros.
 - **Marcar toda escritura como `destructive`.** Rechazada por el usuario: un agente de código pediría permiso a una persona por cada archivo, y "aprobar todo" dejaría de servir.
 - **Creer las anotaciones del servidor MCP por defecto.** Rechazada: un servidor podría rebajar sus propias tools.
+
+## Registro
+
+- **2026-11-28, el camino antiguo de aprobación también sigue los tres niveles.** `ApprovalGate` (`onToolApproval` sin `policy`, `approver` ni `approvals`) preguntaba solo por `readOnly: false`: una tool sin declarar corría sin preguntar, y una `destructive` dejaba de preguntar tras "aprobar todo". Ahora pregunta por todo lo que no sea `readOnly: true`, y lo `destructive` pregunta siempre. Con una política de sandbox, decide el sandbox como antes.

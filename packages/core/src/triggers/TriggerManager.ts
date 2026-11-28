@@ -94,7 +94,8 @@ export class TriggerManager {
             const prompt = cfg.buildPrompt
                 ? cfg.buildPrompt(body, headers)
                 : `Webhook received at ${cfg.path}:\n${JSON.stringify(body, null, 2)}`;
-            void this.safeRun(prompt, `webhook(${cfg.path})`);
+            // Refused while busy, so the sender gets 503 and retries instead of a 202 for an event that is dropped.
+            return this.tryRun(prompt, `webhook(${cfg.path})`);
         }, cfg.secret, { allowUnsigned: cfg.allowUnsigned });
     }
 
@@ -108,6 +109,16 @@ export class TriggerManager {
             void this.safeRun(prompt, `event(${cfg.topic})`);
         });
         this.eventUnsubscribers.push(unsub);
+    }
+
+    /** Starts the run if the agent is free and says whether it did. */
+    private tryRun(prompt: string, source: string): boolean {
+        if (this.busy) {
+            this.transport.emit({ type: 'system', level: 'warn', text: `[Triggers] Agent busy — refused trigger from ${source} (the sender is told to retry)` });
+            return false;
+        }
+        void this.safeRun(prompt, source);
+        return true;
     }
 
     private async safeRun(prompt: string, source: string): Promise<void> {

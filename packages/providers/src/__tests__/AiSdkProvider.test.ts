@@ -147,11 +147,33 @@ describe('fromAiSdk', () => {
         expect(r.chunks).toEqual(['ok']);
     });
 
-    it('passes the abort signal to the model', async () => {
-        const { m, calls } = model([[finish()]]);
+    it('passes the model a signal that follows the caller signal', async () => {
         const ctrl = new AbortController();
-        await fromAiSdk(m).chat([userMsg('x')], [], recorder({ signal: ctrl.signal }).callbacks);
-        expect(calls[0].abortSignal).toBe(ctrl.signal);
+        let seen: AbortSignal | undefined;
+        const m: AiSdkModelLike = {
+            specificationVersion: 'v4', provider: 'test', modelId: 'm',
+            doStream: async (options: never) => {
+                seen = (options as { abortSignal: AbortSignal }).abortSignal;
+                ctrl.abort();                                  // the caller cancels while the call is open
+                return { stream: new ReadableStream({ start(c) { c.close(); } }) };
+            },
+        };
+        await fromAiSdk(m, { maxAttempts: 1 }).chat([userMsg('x')], [], recorder({ signal: ctrl.signal }).callbacks);
+        expect(seen?.aborted).toBe(true);
+    });
+
+    it('a stream that stops sending is cut after streamIdleTimeoutMs (audit E-09)', async () => {
+        let cancelled = false;
+        const m: AiSdkModelLike = {
+            specificationVersion: 'v4', provider: 'test', modelId: 'm',
+            doStream: async () => ({ stream: new ReadableStream({ start(c) { c.enqueue(text('hi')); }, cancel() { cancelled = true; } }) }),
+        };
+        const r = recorder();
+        const t0 = Date.now();
+        await fromAiSdk(m, { streamIdleTimeoutMs: 80, maxAttempts: 1 }).chat([userMsg('x')], [], r.callbacks);
+        expect(Date.now() - t0).toBeLessThan(3_000);
+        expect(r.error?.message).toMatch(/idle|no data|stream/i);
+        expect(cancelled).toBe(true);
     });
 
     describe('errors', () => {

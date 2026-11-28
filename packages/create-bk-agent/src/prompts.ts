@@ -107,7 +107,8 @@ const PROVIDER_CHOICES = [
 // ── Conditional question helpers ──────────────────────────────────────────────
 
 const NEEDS_SKILLS: ArchitectureId[] = ['multi-agent', 'single'];
-const NEEDS_DEPLOY: ArchitectureId[] = ['multi-agent', 'single', 'coding', 'enterprise'];
+// `coding` is a terminal app: it has one mode, so it is not asked (audit B-27: the answer was ignored).
+const NEEDS_DEPLOY: ArchitectureId[] = ['multi-agent', 'single', 'enterprise'];
 
 // @types/prompts doesn't fully type the function form of `type` — cast at call site.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

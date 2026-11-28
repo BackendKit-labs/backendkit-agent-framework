@@ -13,7 +13,7 @@
  *
  * Not covered: the issuer's trust chain (`x5c`, trusted lists), non-EdDSA keys for the holder, the recursive `_sd` of nested arrays of arrays.
  */
-import { createHash, createPublicKey, verify as edVerify, type KeyObject } from 'node:crypto';
+import { createHash, createPublicKey, verify as edVerify, type KeyObject, randomBytes } from 'node:crypto';
 
 const b64u = (b: Buffer | string): string => Buffer.from(b).toString('base64url');
 const sha256b64u = (ascii: string): string => createHash('sha256').update(ascii, 'ascii').digest('base64url');
@@ -173,13 +173,14 @@ export function hideClaims(payload: Record<string, unknown>, names: string[], de
     const disclosures: string[] = [];
     for (const name of names) {
         if (!(name in out)) continue;
-        const salt = b64u(createHash('sha256').update(`${name}:${Math.random()}`).digest().subarray(0, 16));
+        // 128 bits from a CSPRNG (RFC 9901 §9.3): a salt that can be guessed lets anyone who sees `_sd` find the hidden value (audit B-17).
+        const salt = b64u(randomBytes(16));
         const disclosure = b64u(JSON.stringify([salt, name, out[name]]));
         delete out[name];
         digests.push(sha256b64u(disclosure));
         disclosures.push(disclosure);
     }
-    for (let i = 0; i < decoys; i++) digests.push(sha256b64u(`decoy:${i}:${Math.random()}`));
+    for (let i = 0; i < decoys; i++) digests.push(sha256b64u(b64u(randomBytes(32))));
     if (digests.length > 0) { out._sd = digests.sort(); out._sd_alg = 'sha-256'; }
     return { payload: out, disclosures };
 }

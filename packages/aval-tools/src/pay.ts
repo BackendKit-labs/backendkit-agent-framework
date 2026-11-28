@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
 import { defineTool, z } from '@backendkit-labs/agent-core';
-import { avalKey, avalRequest, describeUnexpected, type AvalToolsConfig } from './client';
+import { USD_PER_UNIT, assertSafeBaseUrl, avalKey, formatUsd, avalRequest, describeUnexpected, type AvalToolsConfig } from './client';
 
-const USD_PER_UNIT = 1_000_000;
 
 interface AvalCredentialNotice {
     keyId: string | null;
@@ -57,12 +56,6 @@ function deriveIdempotencyKey(engineKey: string | undefined, sessionId: string, 
     return createHash('sha256').update(basis).digest('hex').slice(0, 24);
 }
 
-const usdFormat = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
-
-/** Mirrors AVAL's own money() formatter: two decimals normally, up to six for sub-cent amounts. */
-function formatUsd(units: number): string {
-    return `$${usdFormat.format(units / USD_PER_UNIT)}`;
-}
 
 /**
  * AVAL returns a budget snapshot on every `/spend` response, authorized or
@@ -82,6 +75,7 @@ function formatBudget(budget?: AvalBudget): string {
  * agent never sees a vendor credential to bypass.
  */
 export function createPayTool(config: AvalToolsConfig) {
+    assertSafeBaseUrl(config.baseUrl);
     return defineTool({
         name: 'pay',
         description:

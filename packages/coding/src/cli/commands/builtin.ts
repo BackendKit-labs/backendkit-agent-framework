@@ -710,6 +710,10 @@ export function registerBuiltinCommands(registry: SlashCommandRegistry): void {
             const root = rootPath
                 ? path.resolve(rootPath)
                 : detectCommonRoot(ws.projects.map(p => p.cwd));
+            if (!root) {
+                emit(`The projects of "${wsName}" share no directory but the root of the disk. Pass one: /workspace set-root ${wsName} <path>`);
+                return;
+            }
 
             await saveWorkspaces(appName, setCommonRoot(config, wsName, root));
             emit(`Workspace "${wsName}" common root set to: ${root}\nNext /workspace switch will use this as workingDir.`);

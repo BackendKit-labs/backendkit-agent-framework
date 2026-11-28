@@ -139,6 +139,11 @@ export class OpenAICompatibleProvider extends BaseStreamingProvider {
             const delta = chunk.choices[0]?.delta;
             if (!delta) continue;
 
+            // DeepSeek (and other compatible servers) stream the model's reasoning apart from the answer. It is billed like
+            // output: dropping it here hid it from the retry logic, so a failure after it was retried and paid twice (audit E-10).
+            const reasoning = (delta as { reasoning_content?: unknown }).reasoning_content;
+            if (typeof reasoning === 'string' && reasoning) callbacks.onReasoning?.(reasoning);
+
             if (delta.content) {
                 content += delta.content;
                 callbacks.onChunk?.(delta.content);

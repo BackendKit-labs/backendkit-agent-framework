@@ -20,14 +20,34 @@ export class MemoryRuleStore implements RuleStore {
 export class FileRuleStore implements RuleStore {
     constructor(private readonly path: string) {}
 
+    /**
+     * The parsed file, kept while its mtime and size stay the same. The learning policy reads the rules on every tool call:
+     * parsing the file each time was the cost (audit B-15). A change by another process changes the mtime and is seen.
+     */
+    private cache?: { mtimeMs: number; size: number; rules: ApprovedRule[] };
+
     async add(rule: ApprovedRule): Promise<void> {
         await withFileLock(this.path, async () => {
-            const all = (await this.list()).filter(r => r.id !== rule.id);
+            const all = (await this.readFresh()).filter(r => r.id !== rule.id);
             await this.write([...all, rule]);
         });
     }
 
     async list(): Promise<ApprovedRule[]> {
+        let st: { mtimeMs: number; size: number };
+        try { st = await fs.stat(this.path); }
+        catch (err) {
+            if ((err as NodeJS.ErrnoException).code === 'ENOENT') { this.cache = undefined; return []; }
+            throw err;
+        }
+        if (this.cache && this.cache.mtimeMs === st.mtimeMs && this.cache.size === st.size) return structuredClone(this.cache.rules);
+        const rules = await this.readFresh();
+        this.cache = { mtimeMs: st.mtimeMs, size: st.size, rules };
+        return structuredClone(rules);
+    }
+
+    /** The file as it is now, never the cache: what a change under the lock builds on. */
+    private async readFresh(): Promise<ApprovedRule[]> {
         try {
             const parsed = JSON.parse(await fs.readFile(this.path, 'utf8'));
             return Array.isArray(parsed) ? parsed as ApprovedRule[] : [];
@@ -39,7 +59,7 @@ export class FileRuleStore implements RuleStore {
 
     async remove(id: string): Promise<boolean> {
         return withFileLock(this.path, async () => {
-            const all = await this.list();
+            const all = await this.readFresh();
             const rest = all.filter(r => r.id !== id);
             if (rest.length === all.length) return false;
             await this.write(rest);
@@ -50,6 +70,7 @@ export class FileRuleStore implements RuleStore {
     private async write(rules: ApprovedRule[]): Promise<void> {
         await fs.mkdir(dirname(this.path), { recursive: true });
         await atomicWrite(this.path, JSON.stringify(rules, null, 2));
+        this.cache = undefined;
     }
 }
 

@@ -6,6 +6,19 @@ const fast = { retryBaseDelayMs: 1, retryMaxDelayMs: 2 };
 const make = (client: ReturnType<typeof openaiClient>['client'], extra = {}) =>
     new OpenAICompatibleProvider({ apiKey: 'k', model: 'm', client, ...fast, ...extra });
 
+describe('reasoning_content (audit E-10)', () => {
+    it('reaches onReasoning, and a failure after it is not retried: the reasoning was already billed', async () => {
+        const reasoning = (r: string) => ({ choices: [{ delta: { reasoning_content: r } }] }) as never;
+        const { client, create } = openaiClient([[reasoning('thinking...'), netError()], [text('should not be reached')]]);
+        const seen: string[] = [];
+        const r = recorder({ onReasoning: (d) => { seen.push(d); } });
+        await make(client, { maxAttempts: 3 }).chat([userMsg('hi')], [], r.callbacks);
+        expect(seen).toEqual(['thinking...']);
+        expect(create).toHaveBeenCalledTimes(1);
+        expect(r.error).toBeDefined();
+    });
+});
+
 describe('OpenAICompatibleProvider streaming', () => {
     it('emits chunks, reports usage and finishes with the assembled message', async () => {
         const { client } = openaiClient([[text('Hel'), text('lo'), usage(10, 5)]]);

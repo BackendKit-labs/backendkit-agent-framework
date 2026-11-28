@@ -1,5 +1,32 @@
 # Changelog
 
+## Sin publicar
+
+**Backlog de la auditoría 2026-11-26, primera tanda.**
+
+- **B-17 (mandates):** la sal de cada Disclosure SD-JWT (`hideClaims`) y el `jti` de un mandato salen de un generador criptográfico (`randomBytes`, `randomUUID`), no de `Math.random`: con una sal adivinable, quien viera el `_sd` podía descubrir el valor oculto (RFC 9901 §9.3).
+- **C-06 (aval-tools):** `baseUrl` tiene que ser https, o http solo a localhost: la clave AVAL del agente viaja como bearer en cada llamada. Las tools lo comprueban al crearse.
+- **C-14 (aval-tools):** un importe que AVAL no envía se dice ("importe desconocido") en vez de `$NaN`. Las tres copias de `formatUsd` pasan a una.
+- **C-15 (mcp-connectors):** `bk-mcp-ai-vault` exige `AI_VAULT_PATH` (el valor por defecto era la ruta de una persona concreta) y rechaza un `AI_TOP_K` o `AI_MIN_SCORE` que no sea un número válido, en vez de buscar con `NaN`.
+- **B-20 (flow-sql):** `toPositional` ya no convierte en parámetro un `?` dentro de un identificador entre comillas dobles, un comentario o un texto `$$…$$`.
+- **D-11 (core):** el `WebhookServer` pregunta al manejador antes de responder: si el agente está ocupado, el emisor recibe 503 con `Retry-After` y reintenta (antes recibía 202 por un evento que se descartaba). Un manejador que devuelve exactamente `false` rechaza; uno que lanza da 500.
+- **E-15 (coding):** la aritmética `$(( … ))` ya no se toma por una sustitución de comando en `run_command`; una sustitución dentro de ella sí se sigue viendo.
+- **D-04 / D-05 (coding):** los checkpoints llevan los segundos en el nombre y se crean en exclusiva (un nombre ocupado recibe un contador): dos del mismo feature en el mismo minuto ya no se pisan. El log del proyecto, `session.md` y `workspaces.json` se escriben de forma atómica.
+- **D-13 (coding):** un workspace cuyos proyectos solo comparten la raíz del disco (dos unidades en Windows, `/home/a` y `/srv/b`) no tiene raíz común: antes era `/`, y la raíz común pasa a ser el directorio de trabajo al cambiar de workspace. `/workspace set-root` lo dice y pide una ruta.
+- **E-12 (sandbox):** una regla que otra anterior más amplia tapa siempre (la primera que coincide gana) se rechaza al cargar la política, en vez de ignorarse sin aviso: el error dice cuál y que la específica va primero.
+- **E-13 (sandbox):** resolver una ruta nueva muy por debajo del último directorio existente ya no falla con "too many symbolic links": subir al padre no cuenta como seguir un enlace.
+- **E-14 (sandbox):** al cancelar un comando en Docker, si `docker kill` falla o no responde se prueba `docker rm -f`, y si tampoco, se avisa con el nombre del contenedor que pudo quedar corriendo.
+- **E-09 (providers):** `AiSdkProvider` corta un stream que deja de enviar tras `streamIdleTimeoutMs`, como los demás proveedores; antes esperaba para siempre.
+- **E-10 (providers):** `OpenAICompatibleProvider` (DeepSeek y compatibles) reenvía `reasoning_content` a `onReasoning`: antes se descartaba, y un fallo posterior se reintentaba pagando el razonamiento dos veces.
+- **E-11 (providers):** Anthropic en modo `structuredOutput: 'tool'` cortado por `max_tokens` falla sin emitir el JSON incompleto, en vez de entregarlo como respuesta.
+- **B-21 (document-extract):** el OCR de un PDF codifica cada imagen justo antes de leerla, una a una: antes construía los PNG de hasta 20 imágenes de una página a la vez.
+- **B-22 (document-extract):** la comprobación de un ZIP (bombas de descompresión) descomprime fuera del bucle de eventos (`inflateRaw` asíncrono, mismo tope de salida): antes, hasta 100 MB síncronos congelaban el proceso.
+- **B-18 (flow-sql):** el claim de `PostgresRunJournal` caduca por el reloj de la base de datos (`clock_timestamp()`), no por el de cada proceso: un host con el reloj adelantado ya no se queda con un claim vivo.
+- **B-27 (create-bk-agent):** la plantilla `coding` ya no pregunta un modo de despliegue que luego ignoraba; uno de servidor pasado por argumentos se rechaza con el motivo.
+- **D-12 (core):** `SemanticMemory` con `embedFn` calcula, una vez, el embedding de las entradas guardadas antes de tenerlo: antes esas entradas no volvían a encontrarse nunca.
+- **B-15 (core):** `FileRuleStore` mantiene las reglas parseadas mientras el archivo no cambia (mtime y tamaño): la política de learning las leía y parseaba en cada tool call.
+- **No se reproducen:** B-28 (el segundo árbol de plantillas es una copia que se genera al empaquetar y está en `.gitignore`; no hay caracteres rotos en las fuentes). **Pendientes de decisión:** B-19 (paginar `list()` exige cambiar el contrato `RunJournal`) y B-13 (límites acumulados por mandato: funcionalidad nueva).
+
 ## v0.50.23 (2026-11-28)
 
 **Auditoría externa del 2026-11-26, prioridad 3, y el camino antiguo de aprobación alineado con el ADR-0009.** Estado compartido sin pérdidas entre procesos, aislamiento de jobs y ejecuciones, fugas y costes acotados, y entradas que llegan de fuera comprobadas.

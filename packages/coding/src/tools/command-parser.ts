@@ -82,6 +82,15 @@ function tokenize(command: string): { segments: Segment[]; markers: string[] } {
             if ((c === '&' || c === '|') && command[i] === c) i++;
             continue;
         }
+        if (c === '$' && command[i + 1] === '(' && command[i + 2] === '(') {
+            // Arithmetic `$(( 1 + 2 ))` runs no command: it stays part of the word (audit E-15). Unless something inside
+            // could run one (`$(cmd)` or a backtick): then it is judged as a substitution, as before.
+            const close = command.indexOf('))', i + 3);
+            const inner = close === -1 ? '' : command.slice(i + 3, close);
+            if (close !== -1 && !inner.includes('$(') && !inner.includes('`')) {
+                word += command.slice(i, close + 2); inWord = true; i = close + 2; continue;
+            }
+        }
         if (c === '$' && command[i + 1] === '(') { endSegment(); i += 2; continue; }
         word += c; inWord = true; i++;
     }

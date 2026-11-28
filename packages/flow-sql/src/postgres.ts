@@ -27,17 +27,37 @@ export interface PgPoolLike extends PgQueryable {
  * a literal and no operator that uses one, so this is all the conversion it needs.
  */
 export function toPositional(sql: string): string {
+    // A `?` is a parameter only in plain SQL: not in a 'literal', a "quoted identifier", a -- line comment, a /* block
+    // comment */ or a $tag$ dollar-quoted body $tag$. Those used to be rewritten too, corrupting the statement (audit B-20).
+    // (Postgres' jsonb `?` operator cannot be told from a parameter: write it as `jsonb_exists(...)` in these queries.)
     let n = 0;
     let out = '';
-    let inLiteral = false;
-    for (let i = 0; i < sql.length; i++) {
+    let i = 0;
+    const copyUntil = (end: string, from: number): number => {
+        const at = sql.indexOf(end, from);
+        const stop = at === -1 ? sql.length : at + end.length;
+        out += sql.slice(i, stop);
+        return stop;
+    };
+    while (i < sql.length) {
         const ch = sql[i];
-        if (ch === "'") {
-            // `''` inside a literal is an escaped quote: stay inside.
-            if (inLiteral && sql[i + 1] === "'") { out += "''"; i++; continue; }
-            inLiteral = !inLiteral;
+        if (ch === "'" || ch === '"') {
+            // A doubled quote inside is an escaped one: stay inside.
+            let j = i + 1;
+            while (j < sql.length && !(sql[j] === ch && sql[j + 1] !== ch)) j += sql[j] === ch ? 2 : 1;
+            out += sql.slice(i, j + 1);
+            i = j + 1;
+        } else if (ch === '-' && sql[i + 1] === '-') {
+            i = copyUntil('\n', i + 2);
+        } else if (ch === '/' && sql[i + 1] === '*') {
+            i = copyUntil('*/', i + 2);
+        } else if (ch === '$' && /^\$[A-Za-z_]*\$/.test(sql.slice(i))) {
+            const tag = /^\$[A-Za-z_]*\$/.exec(sql.slice(i))![0];
+            i = copyUntil(tag, i + tag.length);
+        } else {
+            out += ch === '?' ? `$${++n}` : ch;
+            i++;
         }
-        out += ch === '?' && !inLiteral ? `$${++n}` : ch;
     }
     return out;
 }
@@ -84,12 +104,17 @@ export function pgClient(pool: PgPoolLike): SqlClient {
  * await runFlow(def, { journal, runId, executor });
  * ```
  *
- * The claim expires by the clock of the process that takes it (as in the SQLite journal): keep the TTL well above the clock
- * difference between your processes. The pool is yours; the journal never closes it.
+ * The claim expires by the database's clock, so processes on hosts whose clocks differ agree on it (audit B-18). The pool
+ * is yours; the journal never closes it.
  */
 export class PostgresRunJournal extends SqlRunJournal {
     constructor(pool: PgPoolLike, opts: SqlRunJournalOptions = {}) {
         super(pgClient(pool), opts);
+    }
+
+    /** `clock_timestamp()`: the server's time now (not the transaction's start), in milliseconds. */
+    protected override dbNowMs(): string {
+        return `(EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint`;
     }
 
     /** As the base, plus `CREATE SCHEMA IF NOT EXISTS` when a schema was given. */

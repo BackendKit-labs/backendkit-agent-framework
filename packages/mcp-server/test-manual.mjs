@@ -10,7 +10,8 @@ import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
 
-const CWD = 'C:/Users/mairon.cuello/development/workspace-ia/agent-framework';
+// The repository root, two levels above this script (or BK_CWD).
+const CWD = process.env.BK_CWD ?? path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', '..');
 const APP_NAME = 'deepseek-code';
 
 const dbDir = path.join(os.homedir(), `.${APP_NAME}`, 'code-index');

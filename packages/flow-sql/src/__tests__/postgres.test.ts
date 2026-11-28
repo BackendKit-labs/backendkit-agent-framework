@@ -195,3 +195,35 @@ const def = (ids: string[]) => FlowDefinitionSchema.parse({
         expect(await j.list({ status: [] })).toEqual([]);
     });
 });
+
+describe('toPositional leaves ? alone outside plain SQL (audit B-20)', () => {
+    it.each([
+        ['SELECT "a?b" FROM t WHERE x = ?', 'SELECT "a?b" FROM t WHERE x = $1'],
+        ['SELECT 1 -- why?\nWHERE x = ?', 'SELECT 1 -- why?\nWHERE x = $1'],
+        ['SELECT /* a ? b */ ? , ?', 'SELECT /* a ? b */ $1 , $2'],
+        ["SELECT 'it''s ?' , ?", "SELECT 'it''s ?' , $1"],
+        ['SELECT $$ ? $$, $fn$ ? $fn$, ?', 'SELECT $$ ? $$, $fn$ ? $fn$, $1'],
+        ['UPDATE t SET a = ?, b = ? WHERE id = ?', 'UPDATE t SET a = $1, b = $2 WHERE id = $3'],
+    ])('%s', (sql, expected) => {
+        expect(toPositional(sql)).toBe(expected);
+    });
+});
+
+describe('the Postgres claim expires by the database clock (audit B-18)', () => {
+    it('takes and checks expiry with clock_timestamp(), never with this process clock', async () => {
+        const seen: Array<{ sql: string; params: unknown[] }> = [];
+        const pool = {
+            query: async (sql: string, params: unknown[] = []) => { seen.push({ sql, params }); return { rows: [], rowCount: 1 }; },
+            connect: async () => { throw new Error('no transactions in this test'); },
+        };
+        const journal = new PostgresRunJournal(pool as never);
+        const spy = jest.spyOn(Date, 'now').mockReturnValue(9_999_999_999_999);   // a host whose clock runs far ahead
+        try {
+            expect(await journal.claim('run1', 'worker-a', 30_000)).not.toBeNull();
+        } finally { spy.mockRestore(); }
+        const claim = seen.find(q => /INSERT INTO .*run_claims/.test(q.sql))!;
+        expect(claim.sql).toMatch(/clock_timestamp\(\)/);
+        expect(claim.params).not.toContain(9_999_999_999_999 + 30_000);
+        expect(claim.params).toContain(30_000);
+    });
+});

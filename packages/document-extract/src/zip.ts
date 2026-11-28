@@ -1,4 +1,9 @@
-import { inflateRawSync } from 'zlib';
+import { inflateRaw, type ZlibOptions } from 'zlib';
+import { promisify } from 'util';
+
+// Async: inflating up to the archive limit (100 MB by default) on the event loop froze the process for every other
+// request meanwhile (audit B-22). zlib's async form runs in the libuv thread pool with the same output cap.
+const inflateRawAsync = promisify(inflateRaw) as (buf: Uint8Array, opts: ZlibOptions) => Promise<Buffer>;
 import { DocumentExtractError } from './errors';
 
 export interface ZipListing {
@@ -19,7 +24,7 @@ const LOCAL = 0x04034b50;
  * directory (declares a few bytes, expands to gigabytes) is stopped by the cap, not by the declaration. Nothing is kept: the
  * inflated bytes are dropped, only their length is counted.
  */
-export function listZip(bytes: Uint8Array, maxEntries: number, maxUncompressedBytes: number): ZipListing {
+export async function listZip(bytes: Uint8Array, maxEntries: number, maxUncompressedBytes: number): Promise<ZipListing> {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let eocd = -1;
     for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 22 - 0xffff); i--) {
@@ -69,7 +74,7 @@ export function listZip(bytes: Uint8Array, maxEntries: number, maxUncompressedBy
         } else if (entry.method === 8) {
             try {
                 // maxOutputLength is the real brake: inflation stops with an error as soon as the output would pass it.
-                real += inflateRawSync(data, { maxOutputLength: Math.max(1, room + 1) }).length;
+                real += (await inflateRawAsync(data, { maxOutputLength: Math.max(1, room + 1) })).length;
             } catch (err) {
                 const code = (err as { code?: string } | null)?.code;
                 if (code === 'ERR_BUFFER_TOO_LARGE' || err instanceof RangeError) {

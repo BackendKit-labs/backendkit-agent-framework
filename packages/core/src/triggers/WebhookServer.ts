@@ -1,7 +1,11 @@
 import http from 'http';
 import crypto from 'crypto';
 
-type WebhookHandler = (body: unknown, headers: Record<string, string>) => void;
+/**
+ * Handles a webhook. Returning exactly `false` (synchronously) refuses it for now: the sender gets 503 with Retry-After and can
+ * send it again. Anything else accepts it (202) and the work goes on in the background.
+ */
+type WebhookHandler = (body: unknown, headers: Record<string, string>) => unknown;
 
 interface Route {
     path: string;
@@ -102,16 +106,26 @@ export class WebhookServer {
         let body: unknown;
         try { body = JSON.parse(rawBody); } catch { body = rawBody; }
 
-        // Respond immediately — handler runs asynchronously
-        res.writeHead(202);
-        res.end('Accepted');
-
+        // The handler says at once whether it takes the event; the work itself goes on after the answer. 202 used to go
+        // out first, so an event dropped because the agent was busy looked delivered and was never sent again (audit D-11).
         // A handler that throws, or an async one that rejects, must not take the process down.
+        let accepted: unknown;
         try {
-            Promise.resolve(route.handler(body, headers) as unknown).catch(err => console.error('[WebhookServer] handler failed:', err));
+            accepted = route.handler(body, headers);
+            if (accepted instanceof Promise) accepted.catch(err => console.error('[WebhookServer] handler failed:', err));
         } catch (err) {
             console.error('[WebhookServer] handler failed:', err);
+            res.writeHead(500);
+            res.end('Handler failed');
+            return;
         }
+        if (accepted === false) {
+            res.writeHead(503, { 'Retry-After': '30' });
+            res.end('Busy: send it again later');
+            return;
+        }
+        res.writeHead(202);
+        res.end('Accepted');
     }
 
     private readBody(req: http.IncomingMessage): Promise<string> {

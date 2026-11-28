@@ -145,9 +145,32 @@ export class DockerBackend implements SandboxBackend {
         return runProcess(proc, {
             timeoutMs: req.timeoutMs, signal: req.signal, onOutput: req.onOutput,
             kill: (p) => {
-                spawn(this.bin, ['kill', name], { stdio: 'ignore' }).on('error', () => undefined);
+                // Killing the client does not stop the container: the daemon has to. If `docker kill` fails or hangs (a
+                // stuck daemon), force-remove it; if that fails too, say which container was left running so it can be
+                // cleaned up, instead of leaving it behind in silence (audit E-14).
+                void stopContainer(this.bin, name);
                 killProcessTree(p);
             },
         });
     }
+}
+
+/** Runs `bin args`, resolving true if it exits 0 within `timeoutMs`. Never throws. */
+function runQuiet(bin: string, args: string[], timeoutMs: number): Promise<boolean> {
+    return new Promise(resolve => {
+        let proc: ChildProcess;
+        try { proc = spawn(bin, args, { stdio: 'ignore' }); } catch { resolve(false); return; }
+        const timer = setTimeout(() => { try { proc.kill(); } catch { /* gone */ } resolve(false); }, timeoutMs);
+        timer.unref?.();
+        proc.on('error', () => { clearTimeout(timer); resolve(false); });
+        proc.on('exit', code => { clearTimeout(timer); resolve(code === 0); });
+    });
+}
+
+/** `docker kill`, then `docker rm -f` if that did not work, then a warning naming the container if nothing did. */
+export async function stopContainer(bin: string, name: string, timeoutMs = 5_000, warn: (line: string) => void = l => process.stderr.write(`${l}\n`)): Promise<boolean> {
+    if (await runQuiet(bin, ['kill', name], timeoutMs)) return true;
+    if (await runQuiet(bin, ['rm', '-f', name], timeoutMs)) return true;
+    warn(`[agent-sandbox] could not stop container "${name}" (the docker daemon did not answer): it may still be running; remove it with "${bin} rm -f ${name}"`);
+    return false;
 }

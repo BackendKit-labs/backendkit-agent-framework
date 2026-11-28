@@ -114,6 +114,16 @@ export function parsePolicyConfig(input: unknown): SandboxPolicyConfig {
                 ...(rule.network !== undefined ? { network: oneOf(`rules[${i}].network`, rule.network, NETWORKS) } : {}),
             };
         });
+        // The first rule that matches wins. A rule that an earlier, broader one always matches first can never apply:
+        // it used to be ignored in silence (a specific exception written after a general rule). It is refused (audit E-12).
+        out.rules.forEach((later, j) => {
+            const earlier = out.rules!.findIndex((r, i) => i < j
+                && (r.agentId === undefined || r.agentId === later.agentId)
+                && (r.tool === undefined || r.tool === later.tool));
+            if (earlier !== -1) {
+                throw new SandboxPolicyError(`rules[${j}]`, `never applies: rules[${earlier}] matches every call it does and comes first (the first matching rule wins; put the more specific one first)`);
+            }
+        });
     }
     return out;
 }

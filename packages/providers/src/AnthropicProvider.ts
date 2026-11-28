@@ -324,7 +324,11 @@ export class AnthropicProvider extends BaseStreamingProvider {
             callbacks.onMetrics?.(inputTokens, outputTokens, usage);
         }
 
-        // Forced-tool mode: the tool input is the answer; hand it over as plain text.
+        // Forced-tool mode: the tool input is the answer; hand it over as plain text. Cut by the output limit, that input is
+        // incomplete JSON: it fails here, before anything is emitted, instead of being handed over as the answer (audit E-11).
+        if (viaTool && stopReason === 'max_tokens') {
+            throw new Error('the structured answer hit the output limit (max_tokens): its JSON is incomplete. Raise maxTokens or ask for less.');
+        }
         if (viaTool) {
             for (const [index, buf] of buffers) {
                 if (buf.name !== RESPOND_TOOL) continue;

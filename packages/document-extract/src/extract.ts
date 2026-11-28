@@ -16,7 +16,7 @@ export async function extractDocument(input: Uint8Array, options: ExtractOptions
     if (input.byteLength === 0) throw new DocumentExtractError('CORRUPT', 'empty file');
 
     if (options.signal?.aborted) throw new DocumentExtractError('TIMEOUT'); // before any work starts: nothing is left running
-    const format = detect(input, limits, options.filename);
+    const format = await detect(input, limits, options.filename);
     const ocr = options.ocr ? (options.ocr === true ? {} : options.ocr) : undefined;
     const work = (async () => {
         switch (format) {
@@ -43,12 +43,12 @@ export async function extractDocument(input: Uint8Array, options: ExtractOptions
 
 interface Body { text: string; pages?: number; truncated?: boolean; ocr?: { confidence: number; images: number } }
 
-function detect(bytes: Uint8Array, limits: ExtractLimits, filename?: string): DocumentFormat {
+async function detect(bytes: Uint8Array, limits: ExtractLimits, filename?: string): Promise<DocumentFormat> {
     // The PDF header opens the file (after an optional BOM or blank space); a text file that merely mentions it is text.
     const start = Buffer.from(bytes.subarray(0, 64)).toString('latin1').replace(/^(\xEF\xBB\xBF|\s)+/, '');
     if (/^%PDF-\d/.test(start)) return 'pdf';
     if (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04) {
-        const { names } = listZip(bytes, limits.maxEntries, limits.maxUncompressedBytes);
+        const { names } = await listZip(bytes, limits.maxEntries, limits.maxUncompressedBytes);
         if (names.includes('word/document.xml')) return 'docx';
         if (names.includes('xl/workbook.xml')) return 'xlsx';
         throw new DocumentExtractError('UNSUPPORTED_FORMAT', 'a ZIP that is neither Word nor Excel');
@@ -95,13 +95,14 @@ async function ocrPdfPages(pdf: PdfProxy, ocr: OcrOptions, signal?: AbortSignal)
         const found = (await extractImages(pdf, p)).filter(i => i.width >= minSide && i.height >= minSide && i.width * i.height <= maxPixels).slice(0, MAX_IMAGES_PER_PAGE); // size judged BEFORE a PNG is built from it
         // A real scan is a picture per page; some PDFs (e.g. "Print to PDF" of bitmap text) draw the page as hundreds of tiny
         // pieces or as vectors. Those can only be read by drawing the page, which needs the optional @napi-rs/canvas.
-        const pictures = found.map(i => encodePng(i.width, i.height, i.channels, i.data));
-        if (!pictures.length) {
-            const drawn = await renderPage(pdf, p, ocr.renderScale ?? 2, maxPixels);
-            if (drawn) pictures.push(drawn); else renderMissing = true;
-        }
+        // One PNG at a time, built right before it is read: building all of a page's first held up to 20 large images in
+        // memory at once (audit B-21). Each one can be collected once its OCR is done.
+        const pictures: Array<() => Buffer | Promise<Buffer | undefined>> = found.map(i => () => encodePng(i.width, i.height, i.channels, i.data));
+        if (!pictures.length) pictures.push(() => renderPage(pdf, p, ocr.renderScale ?? 2, maxPixels));
         const parts: string[] = [];
-        for (const picture of pictures) {
+        for (const make of pictures) {
+            const picture = await make();
+            if (!picture) { renderMissing = true; continue; }
             const r = await ocrImage(picture, ocr, signal);
             images++;
             confidenceSum += r.confidence;

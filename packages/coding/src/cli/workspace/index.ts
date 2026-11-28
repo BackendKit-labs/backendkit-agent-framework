@@ -1,6 +1,6 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { getFrameworkDir, getProjectDir } from '@backendkit-labs/agent-core';
+import { atomicWrite, getFrameworkDir, getProjectDir } from '@backendkit-labs/agent-core';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -30,8 +30,13 @@ export type WorkspacesConfig = Record<string, WorkspaceEntry>;
  * Returns the deepest directory that is an ancestor of all given absolute paths.
  * E.g. ['/dev/system/auth', '/dev/system/api'] → '/dev/system'
  */
-export function detectCommonRoot(cwds: string[]): string {
-    if (cwds.length === 0) return '/';
+/**
+ * The deepest directory every project is under, or `undefined` when they only share the root of the filesystem (two
+ * drives on Windows, `/home/a` and `/srv/b`). That root used to be returned (`/`), and the common root becomes the
+ * working directory on `/workspace switch`: the agent would have worked over the whole disk (audit D-13).
+ */
+export function detectCommonRoot(cwds: string[]): string | undefined {
+    if (cwds.length === 0) return undefined;
     const normalize = (p: string) => p.replace(/\\/g, '/').replace(/\/$/, '');
     const parts = cwds.map(c => normalize(c).split('/'));
     const shortest = parts.reduce((a, b) => a.length <= b.length ? a : b);
@@ -43,7 +48,10 @@ export function detectCommonRoot(cwds: string[]): string {
             break;
         }
     }
-    return common.join('/') || '/';
+    // Nothing in common, only '' (POSIX root) or only a drive ('C:'): no directory is shared.
+    const meaningful = common.filter(Boolean);
+    if (meaningful.length === 0 || (meaningful.length === 1 && /^[A-Za-z]:$/.test(meaningful[0]!))) return undefined;
+    return common.join('/');
 }
 
 // ── Persistence ───────────────────────────────────────────────────────────────
@@ -63,7 +71,7 @@ export async function loadWorkspaces(appName: string): Promise<WorkspacesConfig>
 export async function saveWorkspaces(appName: string, config: WorkspacesConfig): Promise<void> {
     const dir = getFrameworkDir(appName);
     await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(path.join(dir, WORKSPACES_FILE), JSON.stringify(config, null, 2), 'utf-8');
+    await atomicWrite(path.join(dir, WORKSPACES_FILE), JSON.stringify(config, null, 2));   // a cut write must not lose every workspace (audit D-05)
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

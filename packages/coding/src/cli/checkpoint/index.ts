@@ -1,5 +1,6 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import { atomicWrite } from '@backendkit-labs/agent-core';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -20,7 +21,8 @@ const SESSION_MAX_BYTES = 8192;
 function buildCheckpointFilename(featureName: string): string {
     const now = new Date();
     const date = now.toISOString().slice(0, 10);
-    const time = now.toTimeString().slice(0, 5).replace(':', '');
+    // To the second (HHmmss): two checkpoints of one feature in the same minute used to share a name (audit D-04).
+    const time = now.toTimeString().slice(0, 8).replace(/:/g, '');
     if (!featureName) return `checkpoint-${date}-${time}.md`;
     const safeName = featureName.replace(/[^\w\s-]/g, '').replace(/\s+/g, '-').toLowerCase();
     return `checkpoint-${safeName}-${date}-${time}.md`;
@@ -30,8 +32,8 @@ function parseCheckpointFilename(filename: string): { date: string; time: string
     if (!filename.startsWith('checkpoint-') || !filename.endsWith('.md')) return null;
     const base = filename.slice('checkpoint-'.length, -'.md'.length);
 
-    // New format: {feature?}-YYYY-MM-DD-HHmm
-    const newFmt = base.match(/^(.*?)(\d{4}-\d{2}-\d{2})-(\d{4})$/);
+    // New format: {feature?}-YYYY-MM-DD-HHmm[ss][-n] (seconds and a counter since audit D-04)
+    const newFmt = base.match(/^(.*?)(\d{4}-\d{2}-\d{2})-(\d{6}|\d{4})(?:-\d+)?$/);
     if (newFmt) {
         const feature = (newFmt[1] ?? '').replace(/-$/, '');
         return { date: newFmt[2] ?? '', time: newFmt[3] ?? '', feature };
@@ -58,7 +60,7 @@ export async function createCheckpoint(
     const date = now.toISOString().slice(0, 10);
     const timeDisplay = now.toTimeString().slice(0, 5);
     const label = featureName || '(unnamed)';
-    const cpFile = path.join(projectDir, 'checkpoints', buildCheckpointFilename(featureName));
+    let cpFile = path.join(projectDir, 'checkpoints', buildCheckpointFilename(featureName));
 
     const content = [
         '---',
@@ -81,7 +83,15 @@ export async function createCheckpoint(
     ].filter(l => l !== null).join('\n');
 
     await fs.mkdir(path.dirname(cpFile), { recursive: true });
-    await fs.writeFile(cpFile, content, 'utf-8');
+    // Created exclusively: a name already taken (same second) gets a counter, never overwrites another checkpoint.
+    const stem = cpFile.slice(0, -'.md'.length);
+    for (let n = 2; ; n++) {
+        try { await fs.writeFile(cpFile, content, { encoding: 'utf-8', flag: 'wx' }); break; }
+        catch (err) {
+            if ((err as NodeJS.ErrnoException).code !== 'EEXIST' || n > 100) throw err;
+            cpFile = `${stem}-${n}.md`;
+        }
+    }
 
     const logFile = path.join(projectDir, 'project-log.md');
     try {
@@ -92,7 +102,7 @@ export async function createCheckpoint(
                 /(## Project Milestones[\s\S]*?\|---.*?\n)/,
                 `$1${row}\n`
             );
-            await fs.writeFile(logFile, updated, 'utf-8');
+            await atomicWrite(logFile, updated);   // a crash mid-write must not leave the log cut (audit D-05)
         }
     } catch { /* no log file */ }
 
@@ -178,7 +188,7 @@ export async function compactSession(
         `*Compacted on ${date} (checkpoint: ${checkpointRef})*`
     );
 
-    await fs.writeFile(sessionFile, content, 'utf-8');
+    await atomicWrite(sessionFile, content);
 }
 
 export function compactSessionContent(content: string): string {

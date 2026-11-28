@@ -120,3 +120,14 @@ describe('inline code and executing variables become marker bins (audit E-01, E-
         expect(extractAllBins('make build')).toEqual(['make']);
     });
 });
+
+describe('arithmetic expansion is not a command substitution (audit E-15)', () => {
+    it('$(( )) runs nothing: only the real binaries are seen', () => {
+        expect(extractAllBins('echo $((1 + 2))')).toEqual(['echo']);
+        expect(extractAllBins('sleep $(( 60 * 5 )) && echo done')).toEqual(['sleep', 'echo']);
+    });
+    it('a substitution hidden inside the arithmetic is still seen', () => {
+        expect(extractAllBins('echo $(( $(id -u) + 1 ))')).toContain('id');
+        expect(extractAllBins('echo $(( `id -u` + 1 ))')).toContain('id');
+    });
+});

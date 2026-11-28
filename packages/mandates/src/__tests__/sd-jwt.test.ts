@@ -144,3 +144,16 @@ describe('the key binding JWT', () => {
         expect(verifyKbJwt(edited, { ...base, key: holder.publicKey })).toMatchObject({ ok: false });
     });
 });
+
+describe('hideClaims salts come from a CSPRNG (audit B-17)', () => {
+    it('does not use Math.random, and each salt is 16 random bytes', () => {
+        const spy = jest.spyOn(Math, 'random');
+        const a = hideClaims({ name: 'Ana' }, ['name'], 2);
+        const b = hideClaims({ name: 'Ana' }, ['name'], 2);
+        expect(spy).not.toHaveBeenCalled();
+        spy.mockRestore();
+        const [salt] = JSON.parse(Buffer.from(a.disclosures[0]!, 'base64url').toString()) as [string];
+        expect(Buffer.from(salt, 'base64url')).toHaveLength(16);
+        expect(a.disclosures[0]).not.toBe(b.disclosures[0]);
+    });
+});

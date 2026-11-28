@@ -1,9 +1,6 @@
 import { defineTool, z } from '@backendkit-labs/agent-core';
-import { avalKey, avalRequest, describeUnexpected, type AvalToolsConfig } from './client';
+import { assertSafeBaseUrl, avalKey, formatUsd, avalRequest, describeUnexpected, type AvalToolsConfig } from './client';
 
-const USD_PER_UNIT = 1_000_000;
-const usdFormat = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
-const formatUsd = (units: number) => `$${usdFormat.format(units / USD_PER_UNIT)}`;
 
 interface AvalAuthorizationStatus {
     authorizationId: string;
@@ -33,6 +30,7 @@ const STATE_LABEL: Record<AvalAuthorizationStatus['state'], string> = {
  * requires.
  */
 export function createCheckPaymentTool(config: AvalToolsConfig) {
+    assertSafeBaseUrl(config.baseUrl);
     return defineTool({
         name: 'check_payment',
         description:

@@ -1,5 +1,19 @@
 # Changelog
 
+## Sin publicar
+
+**Backlog de la auditoría 2026-11-26, primera tanda.**
+
+- **B-17 (mandates):** la sal de cada Disclosure SD-JWT (`hideClaims`) y el `jti` de un mandato salen de un generador criptográfico (`randomBytes`, `randomUUID`), no de `Math.random`: con una sal adivinable, quien viera el `_sd` podía descubrir el valor oculto (RFC 9901 §9.3).
+- **C-06 (aval-tools):** `baseUrl` tiene que ser https, o http solo a localhost: la clave AVAL del agente viaja como bearer en cada llamada. Las tools lo comprueban al crearse.
+- **C-14 (aval-tools):** un importe que AVAL no envía se dice ("importe desconocido") en vez de `$NaN`. Las tres copias de `formatUsd` pasan a una.
+- **C-15 (mcp-connectors):** `bk-mcp-ai-vault` exige `AI_VAULT_PATH` (el valor por defecto era la ruta de una persona concreta) y rechaza un `AI_TOP_K` o `AI_MIN_SCORE` que no sea un número válido, en vez de buscar con `NaN`.
+- **B-20 (flow-sql):** `toPositional` ya no convierte en parámetro un `?` dentro de un identificador entre comillas dobles, un comentario o un texto `$$…$$`.
+- **D-11 (core):** el `WebhookServer` pregunta al manejador antes de responder: si el agente está ocupado, el emisor recibe 503 con `Retry-After` y reintenta (antes recibía 202 por un evento que se descartaba). Un manejador que devuelve exactamente `false` rechaza; uno que lanza da 500.
+- **E-15 (coding):** la aritmética `$(( … ))` ya no se toma por una sustitución de comando en `run_command`; una sustitución dentro de ella sí se sigue viendo.
+- **D-04 / D-05 (coding):** los checkpoints llevan los segundos en el nombre y se crean en exclusiva (un nombre ocupado recibe un contador): dos del mismo feature en el mismo minuto ya no se pisan. El log del proyecto, `session.md` y `workspaces.json` se escriben de forma atómica.
+- **D-13 (coding):** un workspace cuyos proyectos solo comparten la raíz del disco (dos unidades en Windows, `/home/a` y `/srv/b`) no tiene raíz común: antes era `/`, y la raíz común pasa a ser el directorio de trabajo al cambiar de workspace. `/workspace set-root` lo dice y pide una ruta.
+
 ## v0.50.23 (2026-11-28)
 
 **Auditoría externa del 2026-11-26, prioridad 3, y el camino antiguo de aprobación alineado con el ADR-0009.** Estado compartido sin pérdidas entre procesos, aislamiento de jobs y ejecuciones, fugas y costes acotados, y entradas que llegan de fuera comprobadas.

@@ -34,6 +34,18 @@ export interface AvalResponse<T> {
  * can act on, not transport failures. Only network errors and 5xx retry; only
  * those, and a response body that isn't JSON, throw.
  */
+/**
+ * The agent's AVAL key travels as a bearer token on every call, so `baseUrl` must be https, or http to this machine only
+ * (localhost, 127.0.0.1, ::1) for development. Anything else would send the key in clear (audit C-06). Throws otherwise.
+ */
+export function assertSafeBaseUrl(baseUrl: string): void {
+    let u: URL;
+    try { u = new URL(baseUrl); } catch { throw new Error(`aval-tools: baseUrl ${JSON.stringify(baseUrl)} is not a URL`); }
+    const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+    if (u.protocol === 'https:' || (u.protocol === 'http:' && loopback)) return;
+    throw new Error(`aval-tools: baseUrl must be https (http only to localhost): ${u.protocol}//${u.host} would send the agent's AVAL key in clear`);
+}
+
 /** An error worth retrying (network failure, timeout, 5xx). Real Errors: a thrown plain object loses its message in `retry`. */
 function transient(message: string): Error {
     return Object.assign(new Error(message), { transient: true });
@@ -46,6 +58,7 @@ export async function avalRequest<T>(
     path: string,
     body?: unknown,
 ): Promise<AvalResponse<T>> {
+    assertSafeBaseUrl(config.baseUrl);
     const url = `${config.baseUrl.replace(/\/$/, '')}${path}`;
     const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
@@ -107,4 +120,16 @@ export function avalKey(config: AvalToolsConfig, secrets: Record<string, string>
 export function describeUnexpected(status: number, body: { error?: string }): string {
     const what = body.error ?? JSON.stringify(body) ?? '';
     return `respuesta inesperada de AVAL (${status}): ${what.length > 300 ? `${what.slice(0, 300)}…` : what}`;
+}
+
+/** AVAL counts money in micro-dollars. */
+export const USD_PER_UNIT = 1_000_000;
+const usdFormat = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+
+/**
+ * Mirrors AVAL's own money() formatter: two decimals normally, up to six for sub-cent amounts. A field AVAL did not send
+ * (or sent as something that is not a number) says so instead of printing `$NaN` to the agent (audit C-14).
+ */
+export function formatUsd(units: unknown): string {
+    return typeof units === 'number' && Number.isFinite(units) ? `$${usdFormat.format(units / USD_PER_UNIT)}` : 'importe desconocido';
 }

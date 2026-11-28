@@ -2,7 +2,7 @@
  * Issues a mandate in the profile the default verifier reads. For tests and demos, and for an operator who empowers its own agents
  * with its own key. A mandate issued by someone else (a company's identity system, a wallet) comes from them, not from here.
  */
-import { createPublicKey, type KeyObject } from 'node:crypto';
+import { createPublicKey, type KeyObject, randomUUID } from 'node:crypto';
 import type { Mandate } from '@backendkit-labs/agent-core';
 import { signJws, type JwsAlgorithm, type KeyInput } from './jws';
 import { MANDATE_VCT, MANDATE_VCT_V2 } from './verifier';
@@ -51,7 +51,7 @@ export function issueMandate(o: IssueMandateOptions): string {
     const payload: Record<string, unknown> = {
         iss: o.issuer,
         sub: o.subject,
-        jti: o.id ?? `mandate-${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`,
+        jti: o.id ?? `mandate-${randomUUID()}`,   // unique and unguessable (audit B-17)
         iat: Math.floor(Date.now() / 1000),
         nbf: o.notBefore ?? Math.floor(Date.now() / 1000),
         exp: o.expiresAt,

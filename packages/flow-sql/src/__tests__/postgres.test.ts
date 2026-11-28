@@ -195,3 +195,16 @@ const def = (ids: string[]) => FlowDefinitionSchema.parse({
         expect(await j.list({ status: [] })).toEqual([]);
     });
 });
+
+describe('toPositional leaves ? alone outside plain SQL (audit B-20)', () => {
+    it.each([
+        ['SELECT "a?b" FROM t WHERE x = ?', 'SELECT "a?b" FROM t WHERE x = $1'],
+        ['SELECT 1 -- why?\nWHERE x = ?', 'SELECT 1 -- why?\nWHERE x = $1'],
+        ['SELECT /* a ? b */ ? , ?', 'SELECT /* a ? b */ $1 , $2'],
+        ["SELECT 'it''s ?' , ?", "SELECT 'it''s ?' , $1"],
+        ['SELECT $$ ? $$, $fn$ ? $fn$, ?', 'SELECT $$ ? $$, $fn$ ? $fn$, $1'],
+        ['UPDATE t SET a = ?, b = ? WHERE id = ?', 'UPDATE t SET a = $1, b = $2 WHERE id = $3'],
+    ])('%s', (sql, expected) => {
+        expect(toPositional(sql)).toBe(expected);
+    });
+});

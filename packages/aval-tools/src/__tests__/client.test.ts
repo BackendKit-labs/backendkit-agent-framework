@@ -1,5 +1,6 @@
+import { createPayTool } from '../pay';
 import { createServer, type Server } from 'node:http';
-import { avalKey, avalRequest, describeUnexpected } from '../client';
+import { avalKey, avalRequest, describeUnexpected, assertSafeBaseUrl, formatUsd } from '../client';
 
 describe('avalRequest', () => {
     let server: Server;
@@ -66,5 +67,26 @@ describe('avalRequest — retries', () => {
         const r = await avalRequest({ baseUrl, maxAttempts: 3 }, 'k', 'POST', '/x', {});
         expect(hits).toBe(1);
         expect(r.status).toBe(400);
+    });
+});
+
+describe('baseUrl must not send the AVAL key in clear (audit C-06)', () => {
+    it.each(['https://aval.internal', 'http://localhost:3000', 'http://127.0.0.1:3000', 'http://[::1]:3000'])('accepts %s', (url) => {
+        expect(() => assertSafeBaseUrl(url)).not.toThrow();
+    });
+    it.each(['http://aval.internal', 'http://10.0.0.7', 'ftp://aval.internal', 'aval.internal'])('refuses %s', (url) => {
+        expect(() => assertSafeBaseUrl(url)).toThrow(/https|not a URL/);
+    });
+    it('the tools refuse a plain http baseUrl when they are created, before any key is sent', () => {
+        expect(() => createPayTool({ baseUrl: 'http://aval.internal' })).toThrow(/in clear/);
+    });
+});
+
+describe('formatUsd (audit C-14)', () => {
+    it('formats micro-dollars, and says when the amount is missing instead of printing $NaN', () => {
+        expect(formatUsd(420_000)).toBe('$0.42');
+        expect(formatUsd(undefined)).toBe('importe desconocido');
+        expect(formatUsd('12' as unknown)).toBe('importe desconocido');
+        expect(formatUsd(Number.NaN)).toBe('importe desconocido');
     });
 });

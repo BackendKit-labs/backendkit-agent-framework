@@ -25,7 +25,9 @@ export function realPathOf(target: string, hops = 0): string {
 
     const parent = dirname(abs);
     if (parent === abs) return abs;
-    return join(realPathOf(parent, hops + 1), basename(abs));
+    // Going up to the parent is not following a link and always ends at the root, so it does not count as a hop: a new
+    // file deep below the last existing directory used to fail as "too many symbolic links" (audit E-13).
+    return join(realPathOf(parent, hops), basename(abs));
 }
 
 /** Normalised containment test; case-insensitive on Windows, separator-agnostic. */

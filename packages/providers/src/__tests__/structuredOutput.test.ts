@@ -119,6 +119,20 @@ describe('Anthropic: responseFormat', () => {
         expect(r.done?.tool_calls).toBeUndefined();
     });
 
+    it('tool mode cut by max_tokens fails, and emits none of the incomplete JSON (audit E-11)', async () => {
+        const { client } = anthropicClient([[
+            ev({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'r1', name: 'respond' } }),
+            ev({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{"a":"h' } }),
+            ev({ type: 'message_delta', usage: { output_tokens: 10 }, delta: { stop_reason: 'max_tokens' } }),
+        ]]);
+        const r = recorder();
+        await new AnthropicProvider({ apiKey: 'k', client, structuredOutput: 'tool', ...fast, maxAttempts: 1 })
+            .chat([userMsg('q')], [], r.callbacks, { responseFormat: format });
+        expect(r.error?.message).toMatch(/output limit.*incomplete/);
+        expect(r.chunks).toEqual([]);
+        expect(r.done).toBeUndefined();
+    });
+
     it('tool mode cannot be combined with thinking', () => {
         expect(() => new AnthropicProvider({ apiKey: 'k', client: anthropicClient([[]]).client, structuredOutput: 'tool', thinking: { budgetTokens: 2000 } }))
             .toThrow(/cannot be combined with thinking/);

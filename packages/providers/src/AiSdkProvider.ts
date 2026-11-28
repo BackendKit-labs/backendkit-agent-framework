@@ -1,7 +1,7 @@
 import type {
     LLMMessage, LLMStreamCallbacks, ToolDefinition, ChatOptions, StructuredOutputSupport,
 } from '@backendkit-labs/agent-core';
-import { BaseStreamingProvider } from './BaseStreamingProvider';
+import { BaseStreamingProvider, StreamIdleError } from './BaseStreamingProvider';
 import type { RetryTuning, ToolCallBuffer } from './BaseStreamingProvider';
 
 /**
@@ -44,7 +44,10 @@ export class AiSdkProvider extends BaseStreamingProvider {
     }
 
     protected async stream(messages: LLMMessage[], tools: ToolDefinition[], callbacks: LLMStreamCallbacks, options?: ChatOptions): Promise<void> {
-        const callOptions: Json = { prompt: toPrompt(messages), abortSignal: callbacks.signal };
+        // The same idle guard as the other providers: a stream that stops sending is cut after `streamIdleTimeoutMs`
+        // instead of waiting for ever (audit E-09). Its signal follows the caller's too.
+        const guard = this.idleGuard(callbacks.signal);
+        const callOptions: Json = { prompt: toPrompt(messages), abortSignal: guard.signal };
         if (tools.length > 0) {
             callOptions.tools = tools.map(t => ({ type: 'function', name: t.name, description: t.description, inputSchema: t.parameters }));
             if (options?.toolChoice !== undefined) callOptions.toolChoice = toToolChoice(options.toolChoice);
@@ -56,15 +59,26 @@ export class AiSdkProvider extends BaseStreamingProvider {
         if (this.opts.maxOutputTokens !== undefined) callOptions.maxOutputTokens = this.opts.maxOutputTokens;
         if (this.opts.providerOptions) callOptions.providerOptions = this.opts.providerOptions;
 
-        const { stream } = await this.model.doStream(callOptions as never);
-        const reader = stream.getReader();
+        let reader: ReadableStreamDefaultReader<unknown> | undefined;
+        const cancel = () => { reader?.cancel().catch(() => undefined); };
+        guard.signal.addEventListener('abort', cancel, { once: true });
         let text = '';
         const calls = new Map<number, ToolCallBuffer>();
         let usage: { input: number; output: number; cacheRead?: number; cacheWrite?: number } | undefined;
         try {
-            for (;;) {
-                const { done, value } = await reader.read();
-                if (done) break;
+            const { stream } = await this.model.doStream(callOptions as never);
+            const r = stream.getReader() as ReadableStreamDefaultReader<unknown>;
+            reader = r;
+            if (guard.signal.aborted) cancel();
+            async function* parts(): AsyncGenerator<unknown> {
+                for (;;) {
+                    const { done, value } = await r.read();
+                    if (done) return;
+                    yield value;
+                }
+            }
+            for await (const value of guard.watch(parts())) {
+                if (guard.idled()) break;
                 const part = value as Json;
                 switch (part.type) {
                     case 'text-delta': {
@@ -94,8 +108,14 @@ export class AiSdkProvider extends BaseStreamingProvider {
                         break; // stream-start, response-metadata, ping, raw, source, file, tool-input-*, text-start/end...
                 }
             }
+            if (guard.idled()) throw new StreamIdleError(this.streamIdleTimeoutMs);
+        } catch (err) {
+            if (guard.idled()) throw new StreamIdleError(this.streamIdleTimeoutMs);
+            throw err;
         } finally {
-            reader.releaseLock();
+            guard.signal.removeEventListener('abort', cancel);
+            guard.stop();
+            try { reader?.releaseLock(); } catch { /* cancelled */ }
         }
         if (usage) {
             const details = usage.cacheRead || usage.cacheWrite ? { cacheReadTokens: usage.cacheRead, cacheWriteTokens: usage.cacheWrite } : undefined;

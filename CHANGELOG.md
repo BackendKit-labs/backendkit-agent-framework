@@ -13,6 +13,12 @@
 - **E-15 (coding):** la aritmética `$(( … ))` ya no se toma por una sustitución de comando en `run_command`; una sustitución dentro de ella sí se sigue viendo.
 - **D-04 / D-05 (coding):** los checkpoints llevan los segundos en el nombre y se crean en exclusiva (un nombre ocupado recibe un contador): dos del mismo feature en el mismo minuto ya no se pisan. El log del proyecto, `session.md` y `workspaces.json` se escriben de forma atómica.
 - **D-13 (coding):** un workspace cuyos proyectos solo comparten la raíz del disco (dos unidades en Windows, `/home/a` y `/srv/b`) no tiene raíz común: antes era `/`, y la raíz común pasa a ser el directorio de trabajo al cambiar de workspace. `/workspace set-root` lo dice y pide una ruta.
+- **E-12 (sandbox):** una regla que otra anterior más amplia tapa siempre (la primera que coincide gana) se rechaza al cargar la política, en vez de ignorarse sin aviso: el error dice cuál y que la específica va primero.
+- **E-13 (sandbox):** resolver una ruta nueva muy por debajo del último directorio existente ya no falla con "too many symbolic links": subir al padre no cuenta como seguir un enlace.
+- **E-14 (sandbox):** al cancelar un comando en Docker, si `docker kill` falla o no responde se prueba `docker rm -f`, y si tampoco, se avisa con el nombre del contenedor que pudo quedar corriendo.
+- **E-09 (providers):** `AiSdkProvider` corta un stream que deja de enviar tras `streamIdleTimeoutMs`, como los demás proveedores; antes esperaba para siempre.
+- **E-10 (providers):** `OpenAICompatibleProvider` (DeepSeek y compatibles) reenvía `reasoning_content` a `onReasoning`: antes se descartaba, y un fallo posterior se reintentaba pagando el razonamiento dos veces.
+- **E-11 (providers):** Anthropic en modo `structuredOutput: 'tool'` cortado por `max_tokens` falla sin emitir el JSON incompleto, en vez de entregarlo como respuesta.
 
 ## v0.50.23 (2026-11-28)
 

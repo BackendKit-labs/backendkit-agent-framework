@@ -122,18 +122,34 @@ export class SqlRunJournal implements RunJournal {
         await this.append(runId, { kind: 'update', at: new Date().toISOString(), patch });
     }
 
+    /**
+     * The current time in milliseconds as an SQL expression of the database, or `undefined` to use this process's clock.
+     * Processes on several hosts must agree on when a claim expires: with each one's own clock, a host running ahead took a
+     * claim that was still alive (audit B-18). Postgres overrides it; SQLite is one file on one host, so one clock already.
+     */
+    protected dbNowMs(): string | undefined { return undefined; }
+
     async claim(runId: string, owner: string, ttlMs: number): Promise<(() => Promise<void>) | null> {
         this.checkId(runId);
-        const now = Date.now();
+        const ttl = Math.max(1, Math.ceil(ttlMs));
         const token = randomBytes(8).toString('hex');
+        const dbNow = this.dbNowMs();
+        const now = Date.now();
         // One statement: take the claim if it is free, expired or already this owner's. Another owner's valid claim leaves it
         // untouched and the statement changes no row. A renewal replaces the token, so the previous release no longer matches.
-        const taken = await this.client.query(
-            `INSERT INTO ${this.claims} AS c (run_id, owner, token, expires_at) VALUES (?, ?, ?, ?)
-             ON CONFLICT (run_id) DO UPDATE SET owner = excluded.owner, token = excluded.token, expires_at = excluded.expires_at
-             WHERE c.expires_at <= ? OR c.owner = excluded.owner`,
-            [runId, owner, token, now + Math.max(1, Math.ceil(ttlMs)), now],
-        );
+        const taken = dbNow
+            ? await this.client.query(
+                `INSERT INTO ${this.claims} AS c (run_id, owner, token, expires_at) VALUES (?, ?, ?, ${dbNow} + ?)
+                 ON CONFLICT (run_id) DO UPDATE SET owner = excluded.owner, token = excluded.token, expires_at = excluded.expires_at
+                 WHERE c.expires_at <= ${dbNow} OR c.owner = excluded.owner`,
+                [runId, owner, token, ttl],
+            )
+            : await this.client.query(
+                `INSERT INTO ${this.claims} AS c (run_id, owner, token, expires_at) VALUES (?, ?, ?, ?)
+                 ON CONFLICT (run_id) DO UPDATE SET owner = excluded.owner, token = excluded.token, expires_at = excluded.expires_at
+                 WHERE c.expires_at <= ? OR c.owner = excluded.owner`,
+                [runId, owner, token, now + ttl, now],
+            );
         if (taken.rowCount !== 1) return null;
         return async () => {
             await this.client.query(`DELETE FROM ${this.claims} WHERE run_id = ? AND token = ?`, [runId, token]);

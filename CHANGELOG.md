@@ -19,6 +19,13 @@
 - **E-09 (providers):** `AiSdkProvider` corta un stream que deja de enviar tras `streamIdleTimeoutMs`, como los demás proveedores; antes esperaba para siempre.
 - **E-10 (providers):** `OpenAICompatibleProvider` (DeepSeek y compatibles) reenvía `reasoning_content` a `onReasoning`: antes se descartaba, y un fallo posterior se reintentaba pagando el razonamiento dos veces.
 - **E-11 (providers):** Anthropic en modo `structuredOutput: 'tool'` cortado por `max_tokens` falla sin emitir el JSON incompleto, en vez de entregarlo como respuesta.
+- **B-21 (document-extract):** el OCR de un PDF codifica cada imagen justo antes de leerla, una a una: antes construía los PNG de hasta 20 imágenes de una página a la vez.
+- **B-22 (document-extract):** la comprobación de un ZIP (bombas de descompresión) descomprime fuera del bucle de eventos (`inflateRaw` asíncrono, mismo tope de salida): antes, hasta 100 MB síncronos congelaban el proceso.
+- **B-18 (flow-sql):** el claim de `PostgresRunJournal` caduca por el reloj de la base de datos (`clock_timestamp()`), no por el de cada proceso: un host con el reloj adelantado ya no se queda con un claim vivo.
+- **B-27 (create-bk-agent):** la plantilla `coding` ya no pregunta un modo de despliegue que luego ignoraba; uno de servidor pasado por argumentos se rechaza con el motivo.
+- **D-12 (core):** `SemanticMemory` con `embedFn` calcula, una vez, el embedding de las entradas guardadas antes de tenerlo: antes esas entradas no volvían a encontrarse nunca.
+- **B-15 (core):** `FileRuleStore` mantiene las reglas parseadas mientras el archivo no cambia (mtime y tamaño): la política de learning las leía y parseaba en cada tool call.
+- **No se reproducen:** B-28 (el segundo árbol de plantillas es una copia que se genera al empaquetar y está en `.gitignore`; no hay caracteres rotos en las fuentes). **Pendientes de decisión:** B-19 (paginar `list()` exige cambiar el contrato `RunJournal`) y B-13 (límites acumulados por mandato: funcionalidad nueva).
 
 ## v0.50.23 (2026-11-28)
 

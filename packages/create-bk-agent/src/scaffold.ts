@@ -184,6 +184,10 @@ export function scaffold(choices: UserChoices, targetDir: string): void {
     }
 
     const isLayered = LAYERED.includes(choices.architecture);
+    // A deploy mode only exists for the layered architectures; asking for one elsewhere used to be ignored in silence (audit B-27).
+    if (!isLayered && choices.deployMode && choices.deployMode !== 'repl' && choices.deployMode !== 'library') {
+        throw new Error(`The "${choices.architecture}" template has no "${choices.deployMode}" mode: it runs in the terminal. Use multi-agent, single or enterprise for a server.`);
+    }
 
     // 1. Base layer — always copied
     const baseDir = path.join(BASE_DIR, choices.architecture);

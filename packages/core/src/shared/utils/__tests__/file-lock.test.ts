@@ -86,3 +86,18 @@ describe('learning stores do not lose concurrent changes (D-03, B-09)', () => {
         expect((await s.list()).map(l => (l as { id: string }).id).sort()).toEqual(['l0', 'l3', 'l4', 'l5', 'l6', 'l7', 'l8', 'l9', 'l99']);
     });
 });
+
+describe('FileRuleStore reads the file only when it changed (audit B-15)', () => {
+    it('many list() calls parse it once; a change by another writer is seen', async () => {
+        const fsp = (await import('node:fs')).promises;
+        const path = join(dir, 'rules.json');
+        const store = new FileRuleStore(path);
+        await store.add({ id: 'r1', rule: {}, approvedAt: 'x', approvedBy: { kind: 'human', id: 'a' } } as never);
+        const read = jest.spyOn(fsp, 'readFile');
+        for (let i = 0; i < 20; i++) await store.list();
+        expect(read.mock.calls.filter(c => String(c[0]) === path).length).toBeLessThanOrEqual(1);
+        read.mockRestore();
+        await new FileRuleStore(path).add({ id: 'r2', rule: {}, approvedAt: 'x', approvedBy: { kind: 'human', id: 'b' } } as never);
+        expect((await store.list()).map(r => r.id).sort()).toEqual(['r1', 'r2']);
+    });
+});

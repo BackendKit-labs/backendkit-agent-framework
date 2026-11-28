@@ -104,12 +104,17 @@ export function pgClient(pool: PgPoolLike): SqlClient {
  * await runFlow(def, { journal, runId, executor });
  * ```
  *
- * The claim expires by the clock of the process that takes it (as in the SQLite journal): keep the TTL well above the clock
- * difference between your processes. The pool is yours; the journal never closes it.
+ * The claim expires by the database's clock, so processes on hosts whose clocks differ agree on it (audit B-18). The pool
+ * is yours; the journal never closes it.
  */
 export class PostgresRunJournal extends SqlRunJournal {
     constructor(pool: PgPoolLike, opts: SqlRunJournalOptions = {}) {
         super(pgClient(pool), opts);
+    }
+
+    /** `clock_timestamp()`: the server's time now (not the transaction's start), in milliseconds. */
+    protected override dbNowMs(): string {
+        return `(EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint`;
     }
 
     /** As the base, plus `CREATE SCHEMA IF NOT EXISTS` when a schema was given. */

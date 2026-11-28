@@ -52,7 +52,23 @@ export class SemanticMemory {
      * Uses cosine similarity when embeddings are available; falls back to keyword scoring.
      */
     async search(query: string, limit = 5): Promise<Knowledge[]> {
-        const records = this.backend.getAll() as KnowledgeRecord[];
+        let records = this.backend.getAll() as KnowledgeRecord[];
+
+        // Entries stored before an embedFn was configured have no embedding: with it, a search looked only at the ones that
+        // did, so the older ones were never found again (audit D-12). They are embedded here, once, and kept.
+        if (this.embedFn && records.some(r => !r.embedding)) {
+            const filled: KnowledgeRecord[] = [];
+            for (const r of records) {
+                if (r.embedding) continue;
+                try { filled.push({ ...r, embedding: await this.embedFn(r.content) }); }
+                catch { /* this one stays without: it is tried again on the next search */ }
+            }
+            if (filled.length) {
+                if (this.backend.upsertMany) this.backend.upsertMany(filled);
+                else for (const f of filled) this.backend.upsert(f.id, f);
+                records = this.backend.getAll() as KnowledgeRecord[];
+            }
+        }
 
         const withEmbeddings = records.filter(r => r.embedding);
 

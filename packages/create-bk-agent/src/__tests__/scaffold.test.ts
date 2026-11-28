@@ -37,6 +37,11 @@ describe('scaffold', () => {
         expect(() => scaffold(choices({ projectName: 'taken' }), dir)).toThrow(/already exists/);
     });
 
+    it('a server deploy mode for a terminal-only template is refused, not ignored (audit B-27)', () => {
+        expect(() => gen({ architecture: 'coding', deployMode: 'mcp-http' })).toThrow(/has no "mcp-http" mode/);
+        expect(() => gen({ architecture: 'coding', deployMode: 'repl', projectName: 'ok-coding' })).not.toThrow();
+    });
+
     it('fails clearly for an unknown architecture', () => {
         expect(() => gen({ architecture: 'nope' as ArchitectureId })).toThrow(/Base template not found: nope/);
     });

@@ -59,3 +59,24 @@ describe('SemanticMemory — vector mode (with embedFn)', () => {
         expect(results[0].content).toContain('deploy');
     });
 });
+
+describe('entries stored before an embedFn was configured are still found (audit D-12)', () => {
+    it('reopened with an embedFn, old entries without embedding are embedded and searched with the rest', async () => {
+        const fs = await import('fs'); const os = await import('os'); const path = await import('path');
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-sem-'));
+        const file = path.join(dir, 'knowledge.jsonl');
+        try {
+            const plain = new SemanticMemory({ provider: 'json', path: file });
+            await plain.index('database migrations run before deploy');           // stored with no embedding
+            const vocab = ['database', 'deploy', 'auth'];
+            const embedFn = jest.fn(async (t: string) => vocab.map(w => (t.toLowerCase().includes(w) ? 1 : 0)));
+            const withVectors = new SemanticMemory({ provider: 'json', path: file, embedFn });
+            await withVectors.index('auth tokens expire after an hour');           // stored with one
+            const found = await withVectors.search('database', 5);
+            expect(found.map(k => k.content)).toContain('database migrations run before deploy');
+            const calls = embedFn.mock.calls.length;
+            await withVectors.search('database', 5);
+            expect(embedFn.mock.calls.length).toBe(calls + 1);                     // only the query: the old entry kept its embedding
+        } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    });
+});

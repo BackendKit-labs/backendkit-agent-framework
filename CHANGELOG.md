@@ -1,6 +1,18 @@
 # Changelog
 
-## Sin publicar
+## v0.50.25 (2026-11-29)
+
+**Auditoría D-06 y retirada de `EnterpriseReflection`.**
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-core` | 0.49.20 | Carpeta de proyecto con huella de la ruta y migración automática (`resolveProjectDir`) |
+| `agent-coding` | 0.32.18 | Usa `resolveProjectDir`: cada proyecto con su memoria, sesión, lecciones y auditorías |
+| `agent-enterprise` | 0.11.12 | Se retira `EnterpriseReflection` (sustituido por `EnterpriseLearning`) |
+
+Se publican tres, en este orden: `agent-core`, `agent-coding`, `agent-enterprise`. Tags: `agent-core@0.49.20`, `agent-coding@0.32.18`, `agent-enterprise@0.11.12`.
+
+**Cuidado al actualizar:** la primera vez que se abre cada proyecto su carpeta `~/.<app>/projects/<clave>/` se renombra a la clave nueva; `cwdToProjectKey` devuelve la clave nueva; `EnterpriseReflection` ya no existe en `agent-enterprise`.
 
 **Cada proyecto tiene su propia carpeta de memoria (auditoría D-06).**
 

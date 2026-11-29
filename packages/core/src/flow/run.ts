@@ -21,6 +21,30 @@ import { JournalConflict } from './journal';
  */
 export interface StepOutput { content: string; costUsd?: number; data?: unknown }
 
+/**
+ * A step that failed after spending (audit B-13): throw it from an executor so the cost of the attempt is not lost. Any error with a finite,
+ * non-negative `costUsd` counts the same (an error rebuilt by another process, another copy of this package): `StepFailure` only makes it
+ * easy to write.
+ */
+export class StepFailure extends Error {
+    readonly costUsd?: number;
+    constructor(message: string, options: { costUsd?: number; cause?: unknown } = {}) {
+        super(message, options.cause !== undefined ? { cause: options.cause } : undefined);
+        this.name = 'StepFailure';
+        if (options.costUsd !== undefined) this.costUsd = options.costUsd;
+    }
+}
+
+/** What a failure says it spent: its `costUsd` when it is a finite number of 0 or more, else nothing. */
+export function costOfFailure(err: unknown): number | undefined {
+    const c = err !== null && typeof err === 'object' ? (err as { costUsd?: unknown }).costUsd : undefined;
+    return typeof c === 'number' && Number.isFinite(c) && c >= 0 ? c : undefined;
+}
+
+/** Adds costs that may be absent: absent only when all are. */
+const addCost = (...costs: Array<number | undefined>): number | undefined =>
+    costs.some(c => c !== undefined) ? costs.reduce<number>((a, c) => a + (c ?? 0), 0) : undefined;
+
 export interface StepInput {
     prompt: string;
     /** Outputs of the steps this one waits for, as `[id]:\n<output>` blocks. */
@@ -47,6 +71,7 @@ export interface FlowStepResult {
     content: string;
     status: 'completed' | 'failed' | 'skipped' | 'rejected';
     error?: string;
+    /** What the step spent over all its attempts, the failed ones included (audit B-13). */
     costUsd?: number;
 }
 
@@ -56,6 +81,8 @@ export interface FlowCompensationResult {
     status: 'completed' | 'failed';
     content?: string;
     error?: string;
+    /** What the compensation reported it spent, also when it failed (`StepFailure`). Counted in the run's `costUsd`. */
+    costUsd?: number;
 }
 
 export interface FlowResult {
@@ -64,7 +91,10 @@ export interface FlowResult {
     version: number;
     status: FlowRunStatus;
     steps: Record<string, FlowStepResult>;
-    /** Sum of the `costUsd` the steps reported. Absent when none did. */
+    /**
+     * What the run spent: every attempt of every step, failed or rejected ones included, a step cut off by a cancellation that reported its
+     * cost, and the compensations. Absent when nothing reported a cost.
+     */
     costUsd?: number;
     transitions: FlowTransition[];
     compensations: FlowCompensationResult[];
@@ -280,6 +310,8 @@ async function execute(def: FlowDefinition, opts: RunFlowOptions, runId: string,
     const remaining = new Set(def.steps.map(s => s.id));
     /** Steps that stopped for approval: the run is suspended, not failed. */
     const awaiting = new Map<string, string>();
+    /** Costs no step result carries: a step cut off by a cancellation that reported its cost, and the compensations (audit B-13). */
+    let unattributedCost: number | undefined;
 
     // Resume: what the journal shows as done is not run again; its output feeds the steps that follow.
     if (prior) {
@@ -321,7 +353,9 @@ async function execute(def: FlowDefinition, opts: RunFlowOptions, runId: string,
      * Asks for approval of a step through the `ApprovalStore`. Returns true to go on. On false the step has been settled here
      * (rejected, denied) or left waiting (`awaiting_approval`, with `output` kept in the journal when the review is after the step).
      */
-    const settleApproval = async (step: FlowStep, prev: Record<string, string>, output?: string, call?: { name: string; args: Record<string, unknown> }): Promise<boolean> => {
+    const settleApproval = async (step: FlowStep, prev: Record<string, string>, output?: string, call?: { name: string; args: Record<string, unknown> }, costUsd?: number): Promise<boolean> => {
+        // When the review comes after the step, the step already ran: what it spent stays with it whatever the review says.
+        const cost = costUsd !== undefined ? { costUsd } : {};
         let verdict;
         try {
             verdict = await decideStepApproval(opts.approvals!, def.flow, runId, step, prev, output, call, opts.redact, call ? undefined : interpolate(step.prompt, opts.payload));
@@ -334,22 +368,24 @@ async function execute(def: FlowDefinition, opts: RunFlowOptions, runId: string,
             record(step.id, 'approval_requested', verdict.approvalId);
             awaiting.set(step.id, verdict.approvalId);
             await journal?.step(runId, step.id, {
-                status: 'awaiting_approval', ...(output !== undefined ? { output } : {}), transitions: flush(),
+                status: 'awaiting_approval', ...(output !== undefined ? { output } : {}), ...cost, transitions: flush(),
             }).catch(() => undefined);
             return false;
         }
         const rejected = verdict.kind === 'rejected';
         record(step.id, rejected ? 'rejected' : 'failed', verdict.reason);
-        await journal?.step(runId, step.id, { status: 'failed', error: redact(verdict.reason), transitions: flush() }).catch(() => undefined);
+        await journal?.step(runId, step.id, { status: 'failed', error: redact(verdict.reason), ...cost, transitions: flush() }).catch(() => undefined);
         results[step.id] = {
             stepId: step.id, agentId: step.agent, content: '', status: rejected ? 'rejected' : 'failed',
-            ...(rejected ? {} : { error: verdict.reason }),
+            ...(rejected ? {} : { error: verdict.reason }), ...cost,
         };
         failed.add(step.id);
         return false;
     };
 
     const executeOne = async (step: FlowStep): Promise<void> => {
+        // What earlier attempts of this step spent: a step that now fails before running (a rejection) still carries it.
+        const priorCost = prior?.steps[step.id]?.costUsd !== undefined ? { costUsd: prior.steps[step.id].costUsd } : {};
         const prev: Record<string, string> = {};
         for (const dep of step.after) if (results[dep]?.status === 'completed') prev[dep] = results[dep].content;
         const outputs: Record<string, unknown> = {};
@@ -363,7 +399,7 @@ async function execute(def: FlowDefinition, opts: RunFlowOptions, runId: string,
             const reason = `step "${step.id}" calls a tool: with approvals it needs approvals.when: 'before' (an approval after the call would come when it has already been made)`;
             record(step.id, 'failed', reason);
             await journal?.step(runId, step.id, { status: 'failed', error: redact(reason), transitions: flush() }).catch(() => undefined);
-            results[step.id] = { stepId: step.id, agentId: step.agent, content: '', status: 'failed', error: reason };
+            results[step.id] = { stepId: step.id, agentId: step.agent, content: '', status: 'failed', error: reason, ...priorCost };
             failed.add(step.id);
             return;
         }
@@ -390,13 +426,13 @@ async function execute(def: FlowDefinition, opts: RunFlowOptions, runId: string,
             const reason = `step "${step.id}" has a gate with an evaluator or criteria no person reviews, and runFlow was given no gate function to evaluate it`;
             record(step.id, 'failed', reason);
             await journal?.step(runId, step.id, { status: 'failed', error: redact(reason), transitions: flush() }).catch(() => undefined);
-            results[step.id] = { stepId: step.id, agentId: step.agent, content: '', status: 'failed', error: reason };
+            results[step.id] = { stepId: step.id, agentId: step.agent, content: '', status: 'failed', error: reason, ...priorCost };
             failed.add(step.id);
             return;
         }
 
         if (opts.approvals) {
-            if (approvalsWhen === 'before' && !(await settleApproval(step, prev, undefined, call))) return;
+            if (approvalsWhen === 'before' && !(await settleApproval(step, prev, undefined, call, priorCost.costUsd))) return;
         } else if (step.gate?.approval === 'human') {
             opts.transport?.emit({ type: 'workflow_approval_required', step: step.id });
             record(step.id, 'approval_requested');
@@ -411,7 +447,7 @@ async function execute(def: FlowDefinition, opts: RunFlowOptions, runId: string,
             if (!ok) {
                 record(step.id, 'rejected', why);
                 await journal?.step(runId, step.id, { status: 'failed', error: 'rejected', transitions: flush() }).catch(() => undefined);
-                results[step.id] = { stepId: step.id, agentId: step.agent, content: '', status: 'rejected' };
+                results[step.id] = { stepId: step.id, agentId: step.agent, content: '', status: 'rejected', ...priorCost };
                 failed.add(step.id);
                 return;
             }
@@ -422,6 +458,11 @@ async function execute(def: FlowDefinition, opts: RunFlowOptions, runId: string,
             ? prior.steps[step.id].output : undefined;
 
         let attempt = prior?.steps[step.id]?.attempt ?? 0;
+        // What earlier attempts of this step spent (a run resumed after a failure, a crash or a review) is added to, never overwritten,
+        // and what this attempt spent counts also when it fails (audit B-13).
+        const spentBefore = prior?.steps[step.id]?.costUsd;
+        let spentNow: number | undefined;
+        const spent = (): { costUsd?: number } => { const c = addCost(spentBefore, spentNow); return c !== undefined ? { costUsd: c } : {}; };
         const releases: Array<() => void> = [];
         let timer: ReturnType<typeof setTimeout> | undefined;
         let unlink: (() => void) | undefined;
@@ -467,36 +508,44 @@ async function execute(def: FlowDefinition, opts: RunFlowOptions, runId: string,
                     });
                     out = normalize(step, await Promise.race([pendingRun, deadline]));
                 }
+                spentNow = out.costUsd;
                 if (step.gate && opts.gate) {
                     await opts.gate(step, out.content, { runId, flow: def.flow, record: (e, d) => record(step.id, e, d) });
                 }
                 if (opts.approvals && approvalsWhen === 'after') {
                     // The output is produced and kept; the review decides whether the steps that follow may use it.
-                    await journal?.step(runId, step.id, { status: 'running', attempt, output: out.content });
+                    await journal?.step(runId, step.id, { status: 'running', attempt, output: out.content, ...spent() });
                 }
             }
-            if (opts.approvals && approvalsWhen === 'after' && !(await settleApproval(step, prev, out.content, call))) return;
+            if (opts.approvals && approvalsWhen === 'after' && !(await settleApproval(step, prev, out.content, call, spent().costUsd))) return;
             record(step.id, 'completed');
             await journal?.step(runId, step.id, {
                 status: 'done', output: out.content, attempt,
-                ...(out.costUsd !== undefined ? { costUsd: out.costUsd } : {}), transitions: flush(),
+                ...spent(), transitions: flush(),
             });
             if (out.data !== undefined) datas[step.id] = out.data;
             results[step.id] = {
                 stepId: step.id, agentId: step.agent, content: out.content, status: 'completed',
-                ...(out.costUsd !== undefined ? { costUsd: out.costUsd } : {}),
+                ...spent(),
             };
             completed.add(step.id);
             opts.transport?.emit({ type: 'workflow_step_complete', step: step.id, success: true });
         } catch (err) {
-            // Cancelled while running or waiting for a slot: the step did not fail, the run was stopped.
-            if (controller.signal.aborted) return;
+            if (spentNow === undefined) spentNow = costOfFailure(err);
+            // Cancelled while running or waiting for a slot: the step did not fail, the run was stopped. What it reported it spent is kept.
+            if (controller.signal.aborted) {
+                if (spentNow !== undefined) {
+                    unattributedCost = addCost(unattributedCost, spentNow);
+                    await journal?.step(runId, step.id, spent()).catch(() => undefined);
+                }
+                return;
+            }
             const error = err instanceof Error ? err.message : String(err);
-            results[step.id] = { stepId: step.id, agentId: step.agent, content: '', status: 'failed', error };
+            results[step.id] = { stepId: step.id, agentId: step.agent, content: '', status: 'failed', error, ...spent() };
             // `continue`: the steps that follow still run (they get no output from this one).
             if (opts.onStepFailure === 'continue') completed.add(step.id); else failed.add(step.id);
             record(step.id, 'failed', error);
-            await journal?.step(runId, step.id, { status: 'failed', error: redact(error), transitions: flush() }).catch(() => undefined);
+            await journal?.step(runId, step.id, { status: 'failed', error: redact(error), ...spent(), transitions: flush() }).catch(() => undefined);
             opts.transport?.emit({ type: 'workflow_step_complete', step: step.id, success: false });
         } finally {
             if (timer) clearTimeout(timer);
@@ -571,11 +620,14 @@ async function execute(def: FlowDefinition, opts: RunFlowOptions, runId: string,
                         signal: controller.signal,
                     },
                 );
-                compensations.push({ on: comp.on, agent: comp.agent, status: 'completed', content: out.content });
+                compensations.push({ on: comp.on, agent: comp.agent, status: 'completed', content: out.content, ...(out.costUsd !== undefined ? { costUsd: out.costUsd } : {}) });
+                unattributedCost = addCost(unattributedCost, out.costUsd);
                 record(stepId, 'compensation_completed');
             } catch (err) {
                 const error = err instanceof Error ? err.message : String(err);
-                compensations.push({ on: comp.on, agent: comp.agent, status: 'failed', error });
+                const cost = costOfFailure(err);
+                compensations.push({ on: comp.on, agent: comp.agent, status: 'failed', error, ...(cost !== undefined ? { costUsd: cost } : {}) });
+                unattributedCost = addCost(unattributedCost, cost);
                 record(stepId, 'compensation_failed', error);
             }
         }
@@ -589,7 +641,7 @@ async function execute(def: FlowDefinition, opts: RunFlowOptions, runId: string,
         : 'completed';
     // The run was taken over while it went on: whatever the new owner finds in the journal is what stands.
     if (claim?.lost) return { runId, flow: def.flow, version: def.version, status: 'cancelled', steps: results, transitions, compensations };
-    const costUsd = vals.some(r => r.costUsd !== undefined) ? vals.reduce((a, r) => a + (r.costUsd ?? 0), 0) : undefined;
+    const costUsd = addCost(...vals.map(r => r.costUsd), unattributedCost);
     await journal?.update(runId, {
         status: status === 'completed' ? 'done' : status === 'cancelled' ? 'cancelled' : status === 'awaiting_approval' ? 'awaiting_approval' : 'failed',
         ...(suspended ? { waiting: { stepId: [...awaiting.keys()][0], approvalId: [...awaiting.values()][0] } } : { waiting: null }),

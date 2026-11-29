@@ -150,7 +150,7 @@ export type { PlannerAgent, PlanFlowOptions, PlannedFlow } from './flow';
 export type { TaskPlanLike, PlanStepLike, StaticFlowLike } from './flow';
 export { stepApprovalId } from './flow';
 export type { FlowApprovals } from './flow';
-export { runFlow, FlowClaimError, KeyedConcurrencyLimiter, interpolate, MemoryRunJournal, NdjsonRunJournal, JournalCorrupt, JournalConflict, foldEvents, journalMatches,
+export { runFlow, FlowClaimError, StepFailure, costOfFailure, KeyedConcurrencyLimiter, interpolate, MemoryRunJournal, NdjsonRunJournal, JournalCorrupt, JournalConflict, foldEvents, journalMatches,
     journalCursor, compareJournalRuns, checkListFilter, journalPage, iterateJournalRuns } from './flow';
 export type { NdjsonRunJournalOptions } from './flow';
 export type {

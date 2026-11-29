@@ -1,6 +1,15 @@
 import { Queue, QueueEvents, Worker } from 'bullmq';
 import { Redis as IORedis } from 'ioredis';
+import { costOfFailure, StepFailure } from '@backendkit-labs/agent-core';
 import type { FlowStep, StepExecutor, StepInput, StepOutput } from '@backendkit-labs/agent-core';
+
+/**
+ * What the failed attempts of a job spent, kept in its progress by the worker (audit B-13): a failure crosses Redis as a message only, so
+ * the cost of a step that failed on a worker would otherwise be lost to the process that runs the flow.
+ */
+function costInProgress(progress: unknown): number | undefined {
+    return costOfFailure(progress);
+}
 
 export { RedisRunJournal } from './redis-journal';
 export type { RedisRunJournalOptions } from './redis-journal';
@@ -141,6 +150,13 @@ export class QueueStepExecutor implements StepExecutor {
         const polled = this.pollMs > 0 && job.id ? pollFinished(queue, job.id, this.pollMs, state) : new Promise<never>(() => undefined);
         try {
             return await Promise.race([job.waitUntilFinished(events, this.timeoutMs) as Promise<StepOutput>, polled, aborted]);
+        } catch (err) {
+            // A failure on the worker: what its attempts spent is in the progress of the job. Rethrown with it, so the flow counts it.
+            if (input.signal.aborted || !job.id || costOfFailure(err) !== undefined) throw err;
+            const done = await queue.getJob(job.id).catch(() => undefined);
+            const cost = costInProgress(done?.progress);
+            if (cost === undefined) throw err;
+            throw new StepFailure(err instanceof Error ? err.message : String(err), { costUsd: cost, cause: err });
         } finally {
             state.stop = true;
             if (onAbort) input.signal.removeEventListener('abort', onAbort);
@@ -177,12 +193,23 @@ export function createStepWorker(opts: StepWorkerOptions): StepWorkers {
     const workers = opts.agents.map(agentId => {
         const worker = new Worker<StepJobData, StepOutput>(
             queueName(prefix, agentId),
-            job => opts.executor.run(job.data.step, {
-                prompt: job.data.prompt,
-                context: job.data.context,
-                idempotencyKey: job.data.idempotencyKey,
-                signal: new AbortController().signal,
-            }),
+            async job => {
+                // Earlier attempts of this job (BullMQ `attempts`) that failed after spending: added to what this one spends.
+                const before = costInProgress(job.progress);
+                try {
+                    const out = await opts.executor.run(job.data.step, {
+                        prompt: job.data.prompt,
+                        context: job.data.context,
+                        idempotencyKey: job.data.idempotencyKey,
+                        signal: new AbortController().signal,
+                    });
+                    return before === undefined ? out : { ...out, costUsd: before + (out.costUsd ?? 0) };
+                } catch (err) {
+                    const spent = costOfFailure(err);
+                    if (spent !== undefined) await job.updateProgress({ costUsd: (before ?? 0) + spent }).catch(() => undefined);
+                    throw err;
+                }
+            },
             { connection, concurrency: opts.concurrency ?? 4 },
         );
         worker.on('error', err => opts.onError?.(agentId, err));

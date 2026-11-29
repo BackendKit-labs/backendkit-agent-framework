@@ -262,7 +262,8 @@ export class AgentClient {
             await sleep(pollInterval);
             const task = await this.poll(taskId);
             if (task.status === 'done')      return task.output;
-            if (task.status === 'failed')    throw new Error(task.error ?? 'Task failed');
+            // What the failed task spent travels on the error (`costUsd`): a flow counts it as the cost of the step (audit B-13).
+            if (task.status === 'failed')    throw Object.assign(new Error(task.error ?? 'Task failed'), task.costUsd !== undefined ? { costUsd: task.costUsd } : {});
             if (task.status === 'cancelled') throw new Error('Task was cancelled');
         }
 

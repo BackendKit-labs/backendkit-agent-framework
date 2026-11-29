@@ -7,7 +7,7 @@ export { FlowHost, FlowCancelled, FlowHostError, FlowAwaitingApproval } from './
 export type { FlowControl, FlowInfo, FlowRunView, FlowStatus, FlowStepView, InProcessFlow } from './host';
 export { createFlowHandler, FlowControlError } from './handler';
 export type { FlowHandlerPort } from './handler';
-export { runFlow, FlowClaimError } from './run';
+export { runFlow, FlowClaimError, StepFailure, costOfFailure } from './run';
 export type {
     StepExecutor, StepInput, StepOutput, FlowResult, FlowStepResult, FlowCompensationResult, FlowRunStatus, GateContext, RunFlowOptions,
 } from './run';

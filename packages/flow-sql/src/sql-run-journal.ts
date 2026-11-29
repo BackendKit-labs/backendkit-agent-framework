@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { foldEvents, JournalConflict } from '@backendkit-labs/agent-core';
+import { checkListFilter, foldEvents, JournalConflict } from '@backendkit-labs/agent-core';
 import type {
-    JournalEvent, JournalRun, JournalRunStatus, NewJournalRun, RunJournal, RunPatch, StepPatch,
+    JournalEvent, JournalListFilter, JournalRun, NewJournalRun, RunJournal, RunPatch, StepPatch,
 } from '@backendkit-labs/agent-core';
 import type { SqlClient } from './client';
 
@@ -31,6 +31,8 @@ export interface SqlRunJournalOptions {
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const PREFIX = /^[A-Za-z_][A-Za-z0-9_]{0,40}$/;
 const SCHEMA = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
+/** Run ids per `IN (...)` when the events of a page are read: well under the parameter limits of SQLite and Postgres. */
+const EVENTS_CHUNK = 500;
 
 export class SqlRunJournal implements RunJournal {
     protected readonly events: string;
@@ -86,6 +88,8 @@ export class SqlRunJournal implements RunJournal {
             `CREATE INDEX IF NOT EXISTS ${this.indexPrefix}_flow_idx ON ${this.runs} (flow, started_at)`,
             `CREATE INDEX IF NOT EXISTS ${this.indexPrefix}_status_idx ON ${this.runs} (status, started_at)`,
             `CREATE INDEX IF NOT EXISTS ${this.indexPrefix}_tenant_idx ON ${this.runs} (tenant_id, started_at)`,
+            // The order of `list` and of its pages (audit B-19).
+            `CREATE INDEX IF NOT EXISTS ${this.indexPrefix}_order_idx ON ${this.runs} (${this.ordered('started_at')}, ${this.ordered('run_id')})`,
             `CREATE TABLE IF NOT EXISTS ${this.claims} (
                 run_id TEXT PRIMARY KEY,
                 owner TEXT NOT NULL,
@@ -129,6 +133,12 @@ export class SqlRunJournal implements RunJournal {
      */
     protected dbNowMs(): string | undefined { return undefined; }
 
+    /**
+     * A text column compared code unit by code unit, the order `list` promises in every journal. SQLite compares text that way
+     * already; Postgres overrides it with `COLLATE "C"`, since its default collation follows the locale.
+     */
+    protected ordered(column: string): string { return column; }
+
     async claim(runId: string, owner: string, ttlMs: number): Promise<(() => Promise<void>) | null> {
         this.checkId(runId);
         const ttl = Math.max(1, Math.ceil(ttlMs));
@@ -163,29 +173,44 @@ export class SqlRunJournal implements RunJournal {
         return foldEvents(res.rows.map(r => JSON.parse(String(r.payload)) as JournalEvent));
     }
 
-    async list(filter?: { status?: JournalRunStatus[]; flow?: string; tenantId?: string }): Promise<JournalRun[]> {
+    /**
+     * Two reads (audit B-19): the ids of the page from the runs table, filtered, ordered and cut there by its index; then the
+     * events of only those runs. Memory holds the page, not the journal.
+     */
+    async list(filter?: JournalListFilter): Promise<JournalRun[]> {
+        checkListFilter(filter);
         if (filter?.status && filter.status.length === 0) return [];
         const where: string[] = [];
         const params: unknown[] = [];
         if (filter?.flow !== undefined) { where.push('r.flow = ?'); params.push(filter.flow); }
         if (filter?.tenantId !== undefined) { where.push('r.tenant_id = ?'); params.push(filter.tenantId); }
         if (filter?.status) { where.push(`r.status IN (${filter.status.map(() => '?').join(', ')})`); params.push(...filter.status); }
-        const res = await this.client.query(
-            `SELECT e.run_id AS run_id, e.payload AS payload
-             FROM ${this.events} e JOIN ${this.runs} r ON r.run_id = e.run_id
+        const start = this.ordered('r.started_at');
+        const id = this.ordered('r.run_id');
+        if (filter?.after) {
+            // `start >= ?` is a range the order index can seek to, so a deep page does not scan the index from its start.
+            where.push(`${start} >= ? AND (${start} > ? OR ${id} > ?)`);
+            params.push(filter.after.startedAt, filter.after.startedAt, filter.after.runId);
+        }
+        if (filter?.limit !== undefined) params.push(filter.limit);
+        const page = await this.client.query(
+            `SELECT r.run_id AS run_id FROM ${this.runs} r
              ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-             ORDER BY r.started_at, e.run_id, e.seq`,
+             ORDER BY ${start}, ${id}${filter?.limit !== undefined ? ' LIMIT ?' : ''}`,
             params,
         );
-        const byRun = new Map<string, JournalEvent[]>();
-        for (const row of res.rows) {
-            const id = String(row.run_id);
-            const events = byRun.get(id) ?? [];
-            events.push(JSON.parse(String(row.payload)) as JournalEvent);
-            byRun.set(id, events);
+        const ids = page.rows.map(r => String(r.run_id));
+        const byRun = new Map<string, JournalEvent[]>(ids.map(i => [i, []]));
+        for (let i = 0; i < ids.length; i += EVENTS_CHUNK) {
+            const chunk = ids.slice(i, i + EVENTS_CHUNK);
+            const res = await this.client.query(
+                `SELECT run_id, payload FROM ${this.events} WHERE run_id IN (${chunk.map(() => '?').join(', ')}) ORDER BY run_id, seq`,
+                chunk,
+            );
+            for (const row of res.rows) byRun.get(String(row.run_id))?.push(JSON.parse(String(row.payload)) as JournalEvent);
         }
         const out: JournalRun[] = [];
-        for (const events of byRun.values()) {
+        for (const events of byRun.values()) {   // a Map keeps the order of the page
             const run = foldEvents(events);
             if (run) out.push(run);
         }

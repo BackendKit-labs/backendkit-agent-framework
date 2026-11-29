@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import type { RunJournal } from '../flow/journal';
+import { compareJournalRuns, iterateJournalRuns, journalCursor } from '../flow/journal';
+import type { JournalCursor, RunJournal } from '../flow/journal';
 
 /**
  * A battery every `RunJournal` must pass (SPEC-0028 F0). It exercises the contract directly, with no flow engine: what
@@ -40,8 +41,9 @@ export function journalConformanceCases(opts: JournalConformanceOptions): Journa
     const shared = opts.shared ?? true;
     const expiresByTtl = opts.expiresByTtl ?? true;
     let n = 0;
-    // Unique per case and per call: runs of other cases never show up in a `list` filtered by this flow or tenant.
-    const uid = (what: string): string => `${what}-${Date.now().toString(36)}-${(n++).toString(36)}`;
+    // Unique per case and per call: runs of other cases never show up in a `list` filtered by this flow or tenant. Fixed width, so
+    // an id made later is also greater as a string: runs begun in the same millisecond are listed in the order they were made.
+    const uid = (what: string): string => `${what}-${Date.now().toString(36).padStart(9, '0')}-${(n++).toString(36).padStart(6, '0')}`;
     const fresh = async () => ({ journal: await opts.make(), runId: uid('run'), flow: uid('flow'), tenantId: uid('tenant') });
 
     const cases: JournalConformanceCase[] = [
@@ -168,6 +170,125 @@ export function journalConformanceCases(opts: JournalConformanceOptions): Journa
                 assert.deepEqual(await ids({ flow, status: ['done', 'running'], tenantId }), [a, b].sort());
                 assert.deepEqual(await ids({ flow, status: ['failed'] }), []);
                 assert.deepEqual(await ids({ flow: uid('flow') }), []);
+            },
+        },
+        {
+            name: 'list pages (B-19): limit gives the oldest first, after continues where the page ended, with no repeat and no gap',
+            async run() {
+                const { journal, flow } = await fresh();
+                const ids: string[] = [];
+                for (let i = 0; i < 7; i++) { const id = uid('run'); ids.push(id); await journal.begin({ runId: id, flow, inputPreview: '' }); await sleep(2); }
+                const all = (await journal.list({ flow })).map(r => r.runId);
+                assert.deepEqual(all, ids, 'without limit: every run, oldest first');
+                const seen: string[] = [];
+                const sizes: number[] = [];
+                let after: JournalCursor | undefined;
+                for (let guard = 0; guard < 10; guard++) {
+                    const page = await journal.list({ flow, limit: 3, ...(after ? { after } : {}) });
+                    sizes.push(page.length);
+                    seen.push(...page.map(r => r.runId));
+                    if (page.length < 3) break;
+                    after = journalCursor(page[page.length - 1]);
+                }
+                assert.deepEqual(sizes, [3, 3, 1]);
+                assert.deepEqual(seen, ids, 'the pages put together are the whole list, in order');
+                const last = (await journal.list({ flow }))[6];
+                assert.deepEqual(await journal.list({ flow, limit: 3, after: journalCursor(last) }), [], 'after the last run: nothing');
+                assert.deepEqual((await journal.list({ flow, limit: 100 })).map(r => r.runId), ids, 'a limit larger than the runs: all of them');
+            },
+        },
+        {
+            name: 'list pages: runs started in the same instant are ordered by run id code unit by code unit (not by locale), and paging one by one walks them all',
+            async run() {
+                const { journal, flow } = await fresh();
+                // The clock is held still while they begin, so all share one startedAt; the ids are created against their order. By
+                // code unit: digits, then upper case, then lower case. A locale collation (Postgres's default) would give 0, a, A, b, B, Z.
+                const base = uid('run');
+                const ids = ['b-', 'B_', 'a_', 'A-', 'Z_', '0-'].map(p => `${p}${base}`);
+                const instant = new Date().toISOString();
+                const real = Date.prototype.toISOString;
+                Date.prototype.toISOString = function frozen() { return instant; };
+                try {
+                    for (const runId of ids) await journal.begin({ runId, flow, inputPreview: '' });
+                } finally {
+                    Date.prototype.toISOString = real;
+                }
+                const all = await journal.list({ flow });
+                assert.equal(all.length, 6);
+                assert.ok(all.every(r => r.startedAt === instant), 'the runs share one startedAt');
+                assert.deepEqual(all.map(r => r.runId), ['0-', 'A-', 'B_', 'Z_', 'a_', 'b-'].map(p => `${p}${base}`), 'ties broken by runId, code unit by code unit');
+                assert.deepEqual(all.map(r => r.runId), [...all].sort(compareJournalRuns).map(r => r.runId));
+                const walked: string[] = [];
+                let after: JournalCursor | undefined;
+                for (let guard = 0; guard < 10; guard++) {
+                    const page = await journal.list({ flow, limit: 1, ...(after ? { after } : {}) });
+                    if (page.length === 0) break;
+                    walked.push(page[0].runId);
+                    after = journalCursor(page[0]);
+                }
+                assert.deepEqual(walked, all.map(r => r.runId));
+            },
+        },
+        {
+            name: 'list pages with filters: only the runs that match fill a page',
+            async run() {
+                const { journal, flow, tenantId } = await fresh();
+                const other = uid('tenant');
+                const mine: string[] = [];
+                for (let i = 0; i < 6; i++) {
+                    const runId = uid('run');
+                    const t = i % 2 === 0 ? tenantId : other;
+                    await journal.begin({ runId, flow, inputPreview: '', tenantId: t });
+                    if (t === tenantId) mine.push(runId);
+                    if (i === 4) await journal.update(runId, { status: 'done' });
+                    await sleep(2);
+                }
+                const first = await journal.list({ flow, tenantId, limit: 2 });
+                assert.deepEqual(first.map(r => r.runId), mine.slice(0, 2));
+                const second = await journal.list({ flow, tenantId, limit: 2, after: journalCursor(first[1]) });
+                assert.deepEqual(second.map(r => r.runId), mine.slice(2));
+                const running = await journal.list({ flow, tenantId, status: ['running'], limit: 5 });
+                assert.deepEqual(running.map(r => r.runId), mine.slice(0, 2), 'the status filter applies before the limit');
+                assert.deepEqual(await journal.list({ flow, status: [], limit: 2 }), []);
+            },
+        },
+        {
+            name: 'list pages: a cursor need not be a run that exists; it is a point in the order',
+            async run() {
+                const { journal, flow } = await fresh();
+                const ids = [uid('run'), uid('run'), uid('run')];
+                for (const runId of ids) { await journal.begin({ runId, flow, inputPreview: '' }); await sleep(2); }
+                const all = await journal.list({ flow });
+                assert.deepEqual((await journal.list({ flow, after: { startedAt: '', runId: '' } })).map(r => r.runId), ids, 'before everything');
+                assert.deepEqual(await journal.list({ flow, after: { startedAt: '9999', runId: '' } }), [], 'after everything');
+                // Same instant as the second run, an id before every id: the second run, the third, and any run that shares its instant.
+                const point = { startedAt: all[1].startedAt, runId: '' };
+                const mid = await journal.list({ flow, after: point });
+                assert.deepEqual(mid.map(r => r.runId), all.filter(r => r.startedAt >= point.startedAt).map(r => r.runId));
+                assert.ok(mid.map(r => r.runId).includes(ids[1]) && mid.map(r => r.runId).includes(ids[2]));
+                // A cursor without limit: every run after it.
+                assert.deepEqual((await journal.list({ flow, after: journalCursor(all[0]) })).map(r => r.runId), ids.slice(1));
+            },
+        },
+        {
+            name: 'list rejects a limit that is not a positive integer and an after that is not a cursor',
+            async run() {
+                const { journal, flow } = await fresh();
+                for (const limit of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+                    await assert.rejects(Promise.resolve().then(() => journal.list({ flow, limit })), `limit ${limit} is rejected`);
+                }
+                await assert.rejects(Promise.resolve().then(() => journal.list({ flow, after: { startedAt: 1 } as unknown as JournalCursor })));
+            },
+        },
+        {
+            name: 'iterateJournalRuns reads every match one page at a time',
+            async run() {
+                const { journal, flow } = await fresh();
+                const ids: string[] = [];
+                for (let i = 0; i < 5; i++) { const id = uid('run'); ids.push(id); await journal.begin({ runId: id, flow, inputPreview: '' }); await sleep(2); }
+                const seen: string[] = [];
+                for await (const run of iterateJournalRuns(journal, { flow }, 2)) seen.push(run.runId);
+                assert.deepEqual(seen, ids);
             },
         },
         {

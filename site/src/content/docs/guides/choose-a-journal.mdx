@@ -59,10 +59,35 @@ await journal.migrate();
 
 The package has no driver dependency: you pass the handle. Reference: the [`agent-flow-sql` page](../../packages/flow-sql/). `journal.ddl()` returns the statements if you apply migrations with your own tool.
 
+## Listing runs, a page at a time
+
+`journal.list()` returns the runs oldest first: by `startedAt`, then by `runId`, compared code unit by code unit in every journal. With `limit` it returns one page; pass the cursor of the last run as `after` to get the next one:
+
+```ts
+import { journalCursor, iterateJournalRuns } from '@backendkit-labs/agent-core';
+
+const page = await journal.list({ status: ['failed'], limit: 50 });
+const next = await journal.list({ status: ['failed'], limit: 50, after: journalCursor(page[page.length - 1]) });
+
+// Or every match, one page in memory at a time:
+for await (const run of iterateJournalRuns(journal, { flow: 'invoices' }, 100)) console.log(run.runId, run.status);
+```
+
+- **No run is listed twice.** The cursor is the start and id of a run, which never change. A run whose status changes between two pages can enter or leave a `status` filter.
+- **Without `limit`, every match,** as before.
+- **What a page costs:**
+  - SQL reads the ids of the page from its index, then only the events of those runs.
+  - Redis walks a sorted index in chunks of 200 runs, with their logs in one round trip per chunk.
+  - Ndjson and memory read every run (ndjson caches the unchanged files) and cut the page.
+- **Upgrading needs nothing:**
+  - `migrate()` adds the SQL index to existing tables.
+  - Redis adds runs written by an older version to its index the first time `list` sees them missing, also while an older process still writes next to the new one.
+  - A Redis retention job must delete a run from `<prefix>:runs:order` as well as from its log and `<prefix>:runs`.
+
 ## Things to know before you rely on it
 
 - **One writer per run.** If another journal object wrote to a run after yours, your next write fails with `JournalConflict` and the flow stops: the run is no longer yours. A write that was acknowledged is never lost.
-- **The claim expires by the clock of the process that takes it.** Keep the TTL well above the clock difference between your processes. A running flow renews its claim every third of the TTL.
+- **Whose clock a claim expires by:** the database's in Postgres, Redis's own TTL in Redis, and the process's in SQLite (one host, so one clock). A running flow renews its claim every third of the TTL.
 - **Retention is yours.** SQL, Redis and file journals keep every run until you delete it.
 - **The payload is not stored,** only a cut and masked preview. Pass it again when you resume.
 - **Tested with** Postgres 15 to 18, behind pgbouncer 1.22 in transaction mode, and over SSL with `verify-full`. Postgres 14 and older, and serverless drivers such as Neon's, are untested.

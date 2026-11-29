@@ -1,5 +1,23 @@
 # Changelog
 
+## Sin publicar
+
+**`RunJournal.list` con páginas (auditoría B-19).** Antes, `list()` devolvía siempre todas las corridas con todo su historial. SQL leía en memoria todos los eventos de todas ellas, y Redis hacía una consulta por corrida y filtraba después.
+
+- **Ahora:** `list({ limit, after })`, con `after: journalCursor(últimaCorrida)` para pedir la página siguiente; `iterateJournalRuns(journal, filtro, tamañoDePágina)` lo recorre todo con una sola página en memoria.
+- **El orden** es `startedAt` y luego `runId`, comparados código a código, igual en todos los journals. Antes, las corridas que empezaban en el mismo milisegundo no tenían un orden fijo.
+- **SQL:** lee los ids de la página con `LIMIT`, sobre un índice nuevo, y luego solo los eventos de esas corridas. Postgres ordena con `COLLATE "C"`.
+- **Redis:** un índice ordenado nuevo, `<prefijo>:runs:order`, que se recorre en tramos con los logs en un pipeline.
+- **Migración automática:**
+  - en SQL, `migrate()` crea el índice;
+  - en Redis, el primer `list` añade al índice las corridas escritas por la versión anterior, también si un proceso de esa versión sigue escribiendo.
+- **Sin `limit`, todo funciona como antes.**
+- **Nuevos exports de core:** `journalCursor`, `compareJournalRuns`, `checkListFilter`, `journalPage`, `iterateJournalRuns` y los tipos `JournalCursor` y `JournalListFilter`.
+- **Cuidado:**
+  - `list` rechaza un `limit` que no sea un entero positivo;
+  - en Redis, una tarea de retención debe borrar la corrida también de `<prefijo>:runs:order`;
+  - un journal propio tiene que pasar los casos nuevos de `journalConformance`.
+
 ## v0.50.25 (2026-11-29)
 
 **Auditoría D-06 y retirada de `EnterpriseReflection`.**

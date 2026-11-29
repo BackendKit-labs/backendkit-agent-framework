@@ -141,3 +141,27 @@ await runFlow(def, { journal, runId, executor });
 **Una advertencia sobre el CI:** solo corre para PRs hacia `master` (y para pushes a `master`). Los PR apilados (#223, #225, #226, #227) **no tienen CI propio**; esta comprobación se hizo con un PR borrador temporal de la rama de arriba contra `master` (el #228, ya cerrado), que reúne toda la pila excepto la web.
 
 **Cierre del 2026-11-18 (segunda parte):** **Postgres 14.25** (`postgres:14-alpine`): 33 de 33. **pgbouncer 1.22.1 en modo `statement`**: 25 de 33 fallan, y fallan en voz alta, con `transaction blocks not allowed in statement pooling mode` (las 8 que pasan no usan la base); no sirve para el journal, y el error lo dice sin más. **Sigue sin comprobarse:** `@neondatabase/serverless` y otros servicios gestionados (necesitan cuenta y su proxy; su `Pool` tiene la forma de `pg`, así que `PgPoolLike` debería bastar, pero no está probado) y Postgres 13 y anteriores.
+
+### Páginas en `list` (auditoría B-19, 2026-11-29)
+
+- **El contrato:** el filtro de `list` acepta `limit` (entero positivo) y `after` (`JournalCursor`: `{ startedAt, runId }` de la última corrida de la página). Sin `limit` devuelve todo, como antes. El orden es `startedAt` y luego `runId`, comparados código a código en todos los journals.
+- **SQL:** primero lee los ids de la página en la tabla `runs`, con `LIMIT` y el índice nuevo `<prefijo>runs_order_idx (started_at, run_id)`; después lee solo los eventos de esas corridas, en tramos de 500 ids. Postgres compara con `COLLATE "C"`, porque su collation por defecto sigue el idioma.
+- **Redis:** un sorted set nuevo, `<prefijo>:runs:order`, con score 0 y miembro `<startedAt>
+<runId>`. Una página es `ZRANGEBYLEX` en tramos de 200, con los logs en un pipeline.
+- **Migración sin pasos manuales:**
+  - en SQL, `migrate()` crea el índice;
+  - en Redis, `list` añade las corridas que faltan en el índice cuando tiene menos que `<prefijo>:runs`, también si un proceso de la versión anterior sigue escribiendo al lado.
+- **Pruebas:**
+  - 6 casos nuevos en la batería de conformidad, que pasan los cinco journals: Memory, Ndjson, SQLite con los dos drivers, Postgres y Redis real;
+  - en Postgres, un caso con columnas ICU `en-US` que falla sin `COLLATE "C"` y otro del índice sobre tablas viejas;
+  - en SQLite, el troceo por encima de 500 ids y el plan de consulta;
+  - en Redis, la migración, el escritor de la versión anterior, un log borrado y el recorrido en tramos.
+- **CI:** desde este cambio tiene un servicio Redis y `REQUIRE_REDIS`, así que las pruebas de Redis ya no se omiten en silencio.
+- **Comprobado con EXPLAIN:**
+  - en SQLite, la página tras un cursor hace `SEARCH ... USING INDEX flow_runs_order_idx (started_at>?)`, sin `TEMP B-TREE`;
+  - en Postgres, con 20 000 corridas, hace `Index Only Scan using flow_runs_order_idx` con `Index Cond: started_at >= ...`.
+  - el predicado es `started_at >= ? AND (started_at > ? OR run_id > ?)`; sin el `>=` no habría rango que buscar en el índice.
+- **Límite conocido:**
+  - en Postgres, los índices por `flow`, `status` y `tenant_id` no tienen `COLLATE "C"`, así que una página filtrada ordena los ids de todas las corridas que pasan el filtro;
+  - la memoria sigue acotada, porque solo se leen los eventos de la página;
+  - si hiciera falta, la solución es crear esos índices con `COLLATE "C"`.

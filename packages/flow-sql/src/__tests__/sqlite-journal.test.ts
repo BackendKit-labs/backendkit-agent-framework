@@ -211,3 +211,71 @@ describe('SqlRunJournal', () => {
         expect(() => new SqlRunJournal(never, { tablePrefix: 'ok_' })).not.toThrow();
     });
 });
+
+describe('SqliteRunJournal pages (audit B-19)', () => {
+    const fresh = async () => {
+        const db = open(join(tmp(), 'pages.db'));
+        const journal = new SqliteRunJournal(db);
+        await journal.migrate();
+        return { db, journal };
+    };
+    const spy = (journal: SqliteRunJournal) => {
+        const seen: Array<{ sql: string; params: number; rows: number }> = [];
+        const client = (journal as unknown as { client: { query: (s: string, p?: readonly unknown[]) => Promise<{ rows: unknown[] }> } }).client;
+        const real = client.query.bind(client);
+        client.query = async (s, p) => { const r = await real(s, p); seen.push({ sql: s, params: p?.length ?? 0, rows: r.rows.length }); return r; };
+        return seen;
+    };
+
+    it('a page with more runs than one IN (...) holds is read in chunks, every run complete and in order', async () => {
+        const { journal } = await fresh();
+        const ids = Array.from({ length: 1203 }, (_, i) => `r${String(i).padStart(5, '0')}`);
+        for (const runId of ids) await journal.begin({ runId, flow: 'f', inputPreview: '' });
+        await journal.step('r01202', 'a', { status: 'done', attempt: 1 });
+        const seen = spy(journal);
+        const all = await journal.list({ flow: 'f' });
+        expect(all.map(r => r.runId)).toEqual(ids);
+        expect(all[1202].steps.a.status).toBe('done');
+        const chunks = seen.filter(q => /IN \(/.test(q.sql) && /run_events/.test(q.sql));
+        expect(chunks.map(q => q.params)).toEqual([500, 500, 203]);
+    }, 120_000);
+
+    it('a page reads only the events of its own runs', async () => {
+        const { journal } = await fresh();
+        for (let i = 0; i < 20; i++) {
+            const runId = `r${String(i).padStart(2, '0')}`;
+            await journal.begin({ runId, flow: 'f', inputPreview: '' });
+            await journal.step(runId, 'a', { status: 'done', attempt: 1 });
+        }
+        const cursor = { startedAt: (await journal.get('r09'))!.startedAt, runId: 'r09' };
+        const seen = spy(journal);
+        const page = await journal.list({ limit: 5, after: cursor });
+        expect(page.map(r => r.runId)).toEqual(['r10', 'r11', 'r12', 'r13', 'r14']);
+        expect(seen.map(q => q.rows)).toEqual([5, 10]);
+    });
+
+    it('migrate adds the index of the order to tables created by a version without it; the query plan uses it', async () => {
+        const { db, journal } = await fresh();
+        const q = (sql: string) => (db as unknown as { prepare(s: string): { all(): Array<Record<string, unknown>> } }).prepare(sql).all();
+        q('DROP INDEX flow_runs_order_idx');
+        await journal.begin({ runId: 'old-1', flow: 'f', inputPreview: '' });
+        await journal.migrate();
+        expect(q("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'flow_runs_order_idx'")).toHaveLength(1);
+        const plan = q('EXPLAIN QUERY PLAN SELECT r.run_id FROM flow_runs r ORDER BY r.started_at, r.run_id LIMIT 10').map(r => String(r.detail)).join(' ');
+        expect(plan).toMatch(/flow_runs_order_idx/);
+        // A page after a cursor seeks into the index (a range on started_at), it does not scan it from the start.
+        // The statement is the one the journal runs, taken from its client.
+        const seen: Array<{ sql: string; params: readonly unknown[] }> = [];
+        const client = (journal as unknown as { client: { query: (s: string, p?: readonly unknown[]) => Promise<unknown> } }).client;
+        const real = client.query.bind(client);
+        client.query = async (s, p) => { seen.push({ sql: s, params: p ?? [] }); return real(s, p); };
+        await journal.list({ limit: 10, after: { startedAt: '2026', runId: 'x' } });
+        const pageQuery = seen.find(s => /LIMIT \?/.test(s.sql))!;
+        const explain = (db as unknown as { prepare(s: string): { all(...p: unknown[]): Array<Record<string, unknown>> } })
+            .prepare(`EXPLAIN QUERY PLAN ${pageQuery.sql}`).all(...pageQuery.params);
+        const seek = explain.map(r => String(r.detail)).join(' | ');
+        expect(seek).toMatch(/SEARCH r USING (COVERING )?INDEX flow_runs_order_idx \(started_at>\?\)/);
+        expect(seek).not.toMatch(/TEMP B-TREE/);   // no sort of its own: the index gives the order
+        expect((await journal.list({ limit: 1 })).map(r => r.runId)).toEqual(['old-1']);
+    });
+});

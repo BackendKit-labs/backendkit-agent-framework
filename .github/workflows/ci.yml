@@ -11,8 +11,8 @@ jobs:
     name: Build · Typecheck · Test
     runs-on: ubuntu-latest
 
-    # A Postgres for the journal tests of agent-flow-sql (SPEC-0028). Throwaway: it lives for this job only. Redis is not here: its
-    # integration tests skip themselves when it is not reachable.
+    # A Postgres for the journal tests of agent-flow-sql (SPEC-0028) and a Redis for those of agent-flow-queue. Throwaway: they live for
+    # this job only. REQUIRE_REDIS below makes the Redis tests fail instead of skipping themselves when it is not reachable.
     services:
       postgres:
         image: postgres:16-alpine
@@ -22,6 +22,15 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
@@ -115,6 +124,7 @@ jobs:
           # hits the default ~2 GB heap on the runner.
           NODE_OPTIONS: --max-old-space-size=4096
           TEST_POSTGRES_URL: postgres://postgres:ci-test-only@localhost:5432/postgres
+          REQUIRE_REDIS: '1'
         run: |
           # Run every package and fail at the end, so one run reports all failing packages.
           failed=""

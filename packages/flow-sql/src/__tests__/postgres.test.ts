@@ -227,3 +227,67 @@ describe('the Postgres claim expires by the database clock (audit B-18)', () => 
         expect(claim.params).toContain(30_000);
     });
 });
+
+(url ? describe : describe.skip)('PostgresRunJournal pages (audit B-19)', () => {
+    const fresh = async () => {
+        const tablePrefix = `p_${Math.random().toString(36).slice(2, 7)}_`;
+        const pool = newPool(4);
+        const journal = new PostgresRunJournal(pool, { schema, tablePrefix });
+        await journal.migrate();
+        return { journal, pool, tablePrefix };
+    };
+    const frozen = async (fn: () => Promise<void>) => {
+        const instant = new Date().toISOString();
+        const real = Date.prototype.toISOString;
+        Date.prototype.toISOString = function () { return instant; };
+        try { await fn(); } finally { Date.prototype.toISOString = real; }
+    };
+
+    it('orders code unit by code unit even when the columns follow a locale collation (ICU en-US)', async () => {
+        const { journal, pool, tablePrefix } = await fresh();
+        // A database created with a locale collation: the columns order a, A, b, B... Without COLLATE "C" the pages would follow it.
+        for (const col of ['run_id', 'started_at']) {
+            await pool.query(`ALTER TABLE ${schema}.${tablePrefix}runs ALTER COLUMN ${col} TYPE TEXT COLLATE "en-US-x-icu"`);
+        }
+        const ids = ['b-1', 'B_1', 'a_1', 'A-1', 'Z_1', '0-1'];
+        await frozen(async () => { for (const runId of ids) await journal.begin({ runId, flow: 'f', inputPreview: '' }); });
+        const expected = ['0-1', 'A-1', 'B_1', 'Z_1', 'a_1', 'b-1'];
+        expect((await journal.list()).map(r => r.runId)).toEqual(expected);
+        const walked: string[] = [];
+        let page = await journal.list({ limit: 4 });
+        walked.push(...page.map(r => r.runId));
+        page = await journal.list({ limit: 4, after: { startedAt: page[3].startedAt, runId: page[3].runId } });
+        walked.push(...page.map(r => r.runId));
+        expect(walked).toEqual(expected);
+    });
+
+    it('reads the ids of the page first, with LIMIT, and then only the events of those runs', async () => {
+        const { journal } = await fresh();
+        for (let i = 0; i < 12; i++) {
+            const runId = `r${String(i).padStart(2, '0')}`;
+            await journal.begin({ runId, flow: 'f', inputPreview: '' });
+            await journal.step(runId, 'a', { status: 'done', attempt: 1, output: 'x' });
+        }
+        const seen: Array<{ sql: string; rows: number }> = [];
+        const client = (journal as unknown as { client: { query: (s: string, p?: unknown[]) => Promise<{ rows: unknown[] }> } }).client;
+        const real = client.query.bind(client);
+        client.query = async (s, p) => { const r = await real(s, p); seen.push({ sql: s, rows: r.rows.length }); return r; };
+        const page = await journal.list({ limit: 3 });
+        expect(page.map(r => r.runId)).toEqual(['r00', 'r01', 'r02']);
+        expect(page[0].steps.a.status).toBe('done');
+        expect(seen).toHaveLength(2);
+        expect(seen[0].sql).toMatch(/LIMIT \?$/);
+        expect(seen[0].rows).toBe(3);
+        expect(seen[1].rows).toBe(6);   // two events (begin + step) of each of the three runs, not the 24 of the journal
+    });
+
+    it('migrate adds the index of the order to tables created before it, and the old runs page as well', async () => {
+        const { journal, pool, tablePrefix } = await fresh();
+        await pool.query(`DROP INDEX ${schema}.${tablePrefix}runs_order_idx`);   // tables of a version without the index
+        await journal.begin({ runId: 'old-1', flow: 'f', inputPreview: '' });
+        await journal.migrate();
+        const idx = await pool.query(`SELECT indexdef FROM pg_indexes WHERE schemaname = '${schema}' AND indexname = '${tablePrefix}runs_order_idx'`);
+        expect(String((idx.rows[0] as { indexdef: string }).indexdef)).toMatch(/started_at COLLATE "C".*run_id COLLATE "C"/);
+        expect((await journal.list({ limit: 1 })).map(r => r.runId)).toEqual(['old-1']);
+    });
+});

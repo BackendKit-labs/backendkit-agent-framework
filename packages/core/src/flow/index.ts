@@ -14,11 +14,14 @@ export type {
 export { KeyedConcurrencyLimiter } from './limiter';
 export type { ConcurrencyLimiter, KeyedLimiterOptions } from './limiter';
 export { interpolate } from './interpolate';
-export { MemoryRunJournal, foldEvents, matches as journalMatches, JournalCorrupt, JournalConflict } from './journal';
+export {
+    MemoryRunJournal, foldEvents, matches as journalMatches, JournalCorrupt, JournalConflict,
+    journalCursor, compareJournalRuns, checkListFilter, journalPage, iterateJournalRuns,
+} from './journal';
 export { NdjsonRunJournal } from './ndjson-journal';
 export type { NdjsonRunJournalOptions } from './ndjson-journal';
 export type {
-    JournalEvent, RunJournal, JournalRun, JournalStep, JournalStepStatus, JournalRunStatus, NewJournalRun, StepPatch, RunPatch,
+    JournalEvent, RunJournal, JournalRun, JournalStep, JournalStepStatus, JournalRunStatus, NewJournalRun, StepPatch, RunPatch, JournalCursor, JournalListFilter,
 } from './journal';
 export { flowFromDefinition, flowRunView } from './adapter';
 export { decideStepApproval, stepApprovalId } from './approval';

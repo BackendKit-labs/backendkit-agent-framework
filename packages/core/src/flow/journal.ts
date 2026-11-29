@@ -62,7 +62,78 @@ export interface RunJournal {
     /** One owner per run, with expiry. Returns the release function, or null if another owner holds it. */
     claim(runId: string, owner: string, ttlMs: number): Promise<(() => Promise<void>) | null>;
     get(runId: string): Promise<JournalRun | undefined>;
-    list(filter?: { status?: JournalRunStatus[]; flow?: string; tenantId?: string }): Promise<JournalRun[]>;
+    /**
+     * The runs that match the filter, oldest first: by `startedAt`, then by `runId` (both compared as plain strings, code unit by
+     * code unit). With `limit` it is one page: pass `journalCursor(last run)` as `after` to get the next one (audit B-19). The
+     * cursor is the start and id of a run, which never change, so a run is never listed twice; one whose status changes between
+     * two pages can enter or leave a status filter. Without `limit`, every match.
+     */
+    list(filter?: JournalListFilter): Promise<JournalRun[]>;
+}
+
+/** Where a page of `list` ended: the start and id of its last run. */
+export interface JournalCursor { startedAt: string; runId: string }
+
+export interface JournalListFilter {
+    status?: JournalRunStatus[];
+    flow?: string;
+    tenantId?: string;
+    /** At most this many runs: a positive integer. Without it, every run that matches. */
+    limit?: number;
+    /** Only the runs after this one, in the order of `list`. */
+    after?: JournalCursor;
+}
+
+/** The cursor of a run: pass the last run of a page to get the next one. */
+export function journalCursor(run: Pick<JournalRun, 'startedAt' | 'runId'>): JournalCursor {
+    return { startedAt: run.startedAt, runId: run.runId };
+}
+
+/** Plain string order, code unit by code unit: the same as SQL's binary collation and Redis's lexical order. */
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The order of `list`: `startedAt`, then `runId`. */
+export function compareJournalRuns(a: Pick<JournalRun, 'startedAt' | 'runId'>, b: Pick<JournalRun, 'startedAt' | 'runId'>): number {
+    return cmp(a.startedAt, b.startedAt) || cmp(a.runId, b.runId);
+}
+
+/** Rejects a `limit` that is not a positive integer and an `after` that is not a cursor, before anything is read. */
+export function checkListFilter(filter: JournalListFilter = {}): void {
+    const { limit, after } = filter;
+    if (limit !== undefined && !(Number.isSafeInteger(limit) && limit > 0)) {
+        throw new RangeError(`list: limit must be a positive integer, got ${String(limit)}`);
+    }
+    if (after !== undefined && (typeof after !== 'object' || after === null || typeof after.startedAt !== 'string' || typeof after.runId !== 'string')) {
+        throw new TypeError('list: after must be { startedAt, runId } (journalCursor of the last run of the previous page)');
+    }
+}
+
+/**
+ * One page of runs already folded and filtered, for a journal that holds them all in memory: sorts them in the order of `list`,
+ * drops those up to `after` and keeps the first `limit`.
+ */
+export function journalPage(runs: JournalRun[], filter: JournalListFilter = {}): JournalRun[] {
+    checkListFilter(filter);
+    const sorted = [...runs].sort(compareJournalRuns);
+    const after = filter.after;
+    const from = after ? sorted.filter(r => compareJournalRuns(r, after) > 0) : sorted;
+    return filter.limit === undefined ? from : from.slice(0, filter.limit);
+}
+
+/**
+ * Every run that matches, read one page at a time: memory holds one page, however many runs the journal keeps. A `limit` or
+ * `after` in the filter is ignored: pages of `pageSize` are read from the start.
+ */
+export async function* iterateJournalRuns(journal: Pick<RunJournal, 'list'>, filter: JournalListFilter = {}, pageSize = 100): AsyncGenerator<JournalRun> {
+    checkListFilter({ limit: pageSize });
+    const { limit: _limit, after: _after, ...rest } = filter;
+    let after: JournalCursor | undefined;
+    for (;;) {
+        const page = await journal.list({ ...rest, limit: pageSize, ...(after ? { after } : {}) });
+        for (const run of page) yield run;
+        if (page.length < pageSize) return;
+        after = journalCursor(page[page.length - 1]);
+    }
 }
 
 /** The journal of a run is damaged or was edited: it is not believed (SPEC-0024). The other runs are still served. */
@@ -112,7 +183,7 @@ export function foldEvents(events: JournalEvent[]): JournalRun | undefined {
     return run;
 }
 
-export function matches(run: JournalRun, filter: { status?: JournalRunStatus[]; flow?: string; tenantId?: string } = {}): boolean {
+export function matches(run: JournalRun, filter: JournalListFilter = {}): boolean {
     return (!filter.status || filter.status.includes(run.status))
         && (!filter.flow || run.flow === filter.flow)
         && (!filter.tenantId || run.tenantId === filter.tenantId);
@@ -155,12 +226,13 @@ export class MemoryRunJournal implements RunJournal {
         return l ? foldEvents(l) : undefined;
     }
 
-    async list(filter?: { status?: JournalRunStatus[]; flow?: string; tenantId?: string }): Promise<JournalRun[]> {
+    async list(filter?: JournalListFilter): Promise<JournalRun[]> {
+        checkListFilter(filter);
         const out: JournalRun[] = [];
         for (const l of this.logs.values()) {
             const r = foldEvents(l);
             if (r && matches(r, filter)) out.push(r);
         }
-        return out.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+        return journalPage(out, filter);
     }
 }

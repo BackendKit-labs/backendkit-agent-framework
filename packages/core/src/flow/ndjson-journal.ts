@@ -1,8 +1,8 @@
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, truncateSync, unlinkSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
-import { foldEvents, JournalConflict, JournalCorrupt, matches } from './journal';
-import type { JournalEvent, JournalRun, JournalRunStatus, NewJournalRun, RunJournal, RunPatch, StepPatch } from './journal';
+import { checkListFilter, foldEvents, journalPage, JournalConflict, JournalCorrupt, matches } from './journal';
+import type { JournalEvent, JournalListFilter, JournalRun, NewJournalRun, RunJournal, RunPatch, StepPatch } from './journal';
 
 /**
  * A run journal with one file per run, `<runId>.ndjson`, one line per event (SPEC-0024). The design of the journal of Steward, in the SDK:
@@ -106,7 +106,8 @@ export class NdjsonRunJournal implements RunJournal {
         return r ? foldEvents(r.events) : undefined;
     }
 
-    async list(filter?: { status?: JournalRunStatus[]; flow?: string; tenantId?: string }): Promise<JournalRun[]> {
+    async list(filter?: JournalListFilter): Promise<JournalRun[]> {
+        checkListFilter(filter);
         const out: JournalRun[] = [];
         for (const name of readdirSync(this.dir)) {
             if (!name.endsWith('.ndjson')) continue;
@@ -129,7 +130,7 @@ export class NdjsonRunJournal implements RunJournal {
             }
             if (run && matches(run, filter)) out.push(run);
         }
-        return out.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+        return journalPage(out, filter);
     }
 
     // ── internals ────────────────────────────────────────────────────────────

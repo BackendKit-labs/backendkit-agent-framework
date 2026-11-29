@@ -147,7 +147,7 @@ What happened, step by step:
 1. **Two steps ran in parallel** (`export-sales`, `export-costs` have no `after`). Each finished, and the journal recorded it in the database.
 2. **`reconcile` failed**, the way a killed process would. The run is `failed` and `send` never started. The two finished steps are safe in the file.
 3. **A second journal opened the same file.** `runFlow` with the **same `runId`** read the run from the database and saw two steps `done`: it ran **only `reconcile` and `send`**. `executed` lists each export once.
-4. **The database knows the run.** `journal.get(runId)` returns its status and every step; `journal.list({ status: ['done'] })` lists runs oldest first (also filterable by `flow` and `tenantId`).
+4. **The database knows the run.** `journal.get(runId)` returns its status and every step; `journal.list({ status: ['done'] })` lists runs oldest first (also filterable by `flow` and `tenantId`). Add `limit` for one page and `after: journalCursor(lastRun)` for the next: the database reads only the runs of the page.
 
 The pieces to copy into your own program:
 

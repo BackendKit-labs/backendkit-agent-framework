@@ -117,6 +117,11 @@ export class PostgresRunJournal extends SqlRunJournal {
         return `(EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint`;
     }
 
+    /** The default collation of Postgres follows the locale (`a` < `B` < `b`, `-` ignored): `list` promises code-unit order. */
+    protected override ordered(column: string): string {
+        return `${column} COLLATE "C"`;
+    }
+
     /** As the base, plus `CREATE SCHEMA IF NOT EXISTS` when a schema was given. */
     override ddl(): string[] {
         const statements = super.ddl();

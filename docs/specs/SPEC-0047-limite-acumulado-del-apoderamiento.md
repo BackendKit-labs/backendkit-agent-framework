@@ -1,7 +1,7 @@
 # SPEC-0047: límite acumulado del apoderamiento
 
 **Fecha:** 2026-11-29
-**Estado:** **F0 aprobada por el autor (2026-11-29).** F1 en curso.
+**Estado:** **F0 aprobada por el autor (2026-11-29). F1 implementada (F1a, F1b y F1c), sin publicar.** Quedan F2 (`agent-usage`), F3 (perfil 3 en `agent-mandates`) y F4 (documentación y ejemplo).
 **Origen:** auditoría externa del 2026-11-26, hallazgo B-13: «los apoderamientos limitan por operación, nunca en total». SPEC-0045 (D5 y pregunta 3) ya lo dejó fuera y decidió darle una especificación propia con una interfaz `UsageStore`.
 **Depende de:**
 - SPEC-0043 (apoderamiento) y SPEC-0045 (medidas, D11 `appliesTo`);
@@ -141,3 +141,12 @@ Todas respondidas por el autor el 2026-11-29:
     - los usos van aparte de las medidas en `Usage`;
     - hay `release` para el operador.
   - **F1 en tres partes:** F1a (almacenes), F1b (gancho) y F1c (apoderamiento).
+- **2026-11-29, F1 implementada en `agent-core`, sin publicar.**
+  - **F1a:** `UsageStore`, `MemoryUsageStore`, `FileUsageStore` y la batería `usageStoreConformance`, con 14 casos; los dos almacenes la pasan, con dos objetos sobre el mismo archivo. Quitar el lock o la atomicidad rompe los casos de concurrencia.
+  - **F1b:** el gancho `settle` en el motor, el servidor MCP y los pasos de flow; el reparto en `combineDecisions`; y `preview` en el listado de `tool_search` y en las comprobaciones de aprobador. 16 pruebas; liquidar solo la decisión ganadora, o ignorar si la herramienta empezó, las rompe.
+  - **F1c:** `total`, `window` y `uses` en el apoderamiento y `mandatePolicy({ usage })`. 20 pruebas de punta a punta con un motor real, entre ellas dos motores sobre un mismo archivo que no superan el total. Cuatro mutaciones las rompen: contar lo que no empezó, no contar lo aprobado por encima, reservar en una vista previa y una clave que no es la de la herramienta.
+  - **Detalles de la implementación:**
+    - el uso va dentro de `AuditMandate` (`mandate.usage`) y no en un campo aparte;
+    - la liquidación (`settled`) de D13 queda fuera, porque la auditoría ya dice si la llamada empezó (`outcome`);
+    - `mandateCovers` conserva su forma pública y los valores medidos van por una función interna;
+    - una llamada del servidor MCP se identifica por su petición, porque las herramientas MCP no reciben clave de idempotencia.

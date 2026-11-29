@@ -279,6 +279,8 @@ export interface AuditMandate {
     validUntil?: string;
     /** SHA-256 of the credential the mandate came from: a third party who holds the credential can compare. */
     evidenceHash?: string;
+    /** What is used of its totals, counting this call (SPEC-0047 D13). Uses go apart from the measures. */
+    usage?: { measures: Array<{ name: string; used: number; total: number }>; uses?: { used: number; total: number } };
 }
 
 export interface AuditEvent {

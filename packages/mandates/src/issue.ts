@@ -51,6 +51,10 @@ export function issueMandate(o: IssueMandateOptions): string {
     const hasTotals = o.limits?.uses !== undefined || (o.limits?.measures ?? []).some(m => m.total !== undefined || m.window !== undefined);
     if (hasMeasures && o.vct === MANDATE_VCT) throw new Error(`issueMandate: measures need the profile "${MANDATE_VCT_V2}"`);
     if (hasTotals && o.vct !== undefined && o.vct !== MANDATE_VCT_V3) throw new Error(`issueMandate: totals (total, window, uses) need the profile "${MANDATE_VCT_V3}"`);
+    // With totals the id is what a usage store keeps the mandate under: refused here, at issue, rather than as a deny at every call.
+    if (hasTotals && o.id !== undefined && (o.id.includes('\u0000') || Buffer.byteLength(o.id, 'utf8') > 512)) {
+        throw new Error('issueMandate: with totals the id has to be at most 512 bytes in UTF-8 and without NUL, as the usage stores keep it');
+    }
     const payload: Record<string, unknown> = {
         iss: o.issuer,
         sub: o.subject,

@@ -37,6 +37,20 @@ describe('SqliteUsageStore', () => {
         expect((await s.reserve({ mandateId: 'm', key: 'k2', amounts: [], uses: { total: 1 } })).ok).toBe(false);
     });
 
+    it('records when a reservation was settled by the clock of the store, not of the process', async () => {
+        const db = new DatabaseSync(':memory:') as unknown as { close(): void; prepare(sql: string): { all(...p: unknown[]): Array<Record<string, unknown>> } };
+        handles.push(db);
+        const yearAhead = Date.now() + 365 * 86_400_000;
+        class Ahead extends SqliteUsageStore { protected override async now(): Promise<number> { return yearAhead; } }
+        const s = new Ahead(db as never); await s.migrate();
+        const r = await s.reserve({ mandateId: 'm', key: 'k', amounts: [], uses: { total: 1 } });
+        if (!r.ok) throw new Error('not reserved');
+        await s.settle(r.token, 'counted');
+        const [row] = db.prepare('SELECT at, settled_at FROM usage_entries WHERE token = ?').all(r.token);
+        expect(row!.at).toBe(new Date(yearAhead).toISOString());
+        expect(row!.settled_at).toBe(new Date(yearAhead).toISOString());
+    });
+
     it('what was used outlives the handle: a new one over the same file sees it', async () => {
         const file = join(dir, 'restart.db');
         const a = new DatabaseSync(file);

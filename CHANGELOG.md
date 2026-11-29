@@ -10,6 +10,8 @@
 
 **Pendiente para el próximo bump de `agent-core`:** los almacenes de uso (`MemoryUsageStore`, `FileUsageStore`) rechazan un `mandateId` o una `key` de más de 512 bytes o con NUL, y un `release` cuyo quién o por qué lleva NUL. La batería `usageStoreConformance` comprueba eso y que `pending` liste por orden de reserva.
 
+**Pendiente para el próximo bump de `agent-mandates`:** con totales, `issueMandate` rechaza un `id` de más de 512 bytes o con NUL, al emitir y no como una denegación en cada llamada.
+
 ## v0.50.28 (2026-11-29)
 
 **Límite acumulado del apoderamiento (SPEC-0047, auditoría B-13): primer corte vertical.** Un apoderamiento firmado puede decir «hasta N en total», sobre cualquier medida y sobre su número de usos, y la política lo cumple aunque haya llamadas simultáneas, varios procesos o reinicios. Es el primer cambio hecho con el método «avanzar solo sobre terreno verificado»: se probó instalado desde los tarballs y lo revisó un verificador independiente en dos rondas.

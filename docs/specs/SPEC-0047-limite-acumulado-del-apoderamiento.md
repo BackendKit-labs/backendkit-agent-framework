@@ -1,0 +1,128 @@
+# SPEC-0047: límite acumulado del apoderamiento
+
+**Fecha:** 2026-11-29
+**Estado:** borrador. **Preguntas 1 a 5 respondidas por el autor (2026-11-29).** Falta su aprobación final de F0; no se toca ningún tipo publicado hasta entonces.
+**Origen:** auditoría externa del 2026-11-26, hallazgo B-13: «los apoderamientos limitan por operación, nunca en total». SPEC-0045 (D5 y pregunta 3) ya lo dejó fuera y decidió darle una especificación propia con una interfaz `UsageStore`.
+**Depende de:**
+- SPEC-0043 (apoderamiento) y SPEC-0045 (medidas, D11 `appliesTo`);
+- la unificación del importe como medida (`agent-core` 0.49.22): todo tope es una medida, y el importe es `{ name: 'amount', unit: <divisa> }`;
+- `packages/core/src/governance/mandate.ts`, `packages/mandates` y los journals de SPEC-0028, como modelo para tener una implementación por almacén.
+
+**Tipo de cambio:**
+- en `core`, un contrato nuevo (`UsageStore`), un campo opcional en `Mandate.limits.measures` y un gancho posterior a la ejecución en la decisión de una política;
+- en `agent-mandates`, un perfil nuevo de la credencial;
+- una implementación de `UsageStore` por almacén.
+
+**Objetivo:** que un apoderamiento firmado pueda decir **«hasta N en total»**, además de «hasta N por operación», sobre cualquier medida (filas borradas, destinatarios, importe) y sobre el número de veces que se usa. Y que ese total se cumpla con varias llamadas a la vez, varios procesos y reinicios, sin que el framework conozca ninguna lógica de negocio.
+
+## 1. Problema
+
+Hoy cada tope de `limits.measures` se compara con **una** llamada (`mandateCovers`). Un apoderamiento de «máximo 10 filas» deja borrar 10 filas en cada una de mil llamadas. Uno de «máximo 1000 EUR» deja hacer cien pagos de 999. Uno de «5 destinatarios» deja enviar 200 correos de 5. Quien lee el apoderamiento entiende un presupuesto; el framework aplica un tope por transacción.
+
+**Lo que se hace hoy en su lugar** es una `ToolPolicy` del operador con su propio contador: no va firmada, no la emite quien tiene autoridad y cada operador la reescribe, con sus propias carreras entre llamadas simultáneas. Para lo crítico (el principio de SPEC-0045) eso no basta. SPEC-0045 §3 ya lo anticipaba: «para un contador de acciones críticas ("máximo 3 borrados al día") ya no lo sería».
+
+**Por qué no es un cambio pequeño:**
+- **Un total necesita estado:** cuánto se ha usado ya. Ese estado tiene que ser atómico entre llamadas simultáneas y compartido entre procesos.
+- **Hay que saber qué pasó:** una llamada que falló puede haber tenido efecto o no.
+- **Ninguna política ve el resultado:** el contrato actual (`ToolPolicy.decide`) decide **antes** de ejecutar y nunca se entera de lo que pasó después.
+
+## 2. Decisiones propuestas
+
+| # | Pregunta | Propuesta |
+|---|---|---|
+| D1 | ¿Cómo dice el apoderamiento «en total»? | Un campo opcional en cada medida: `{ name, max?, total?, unit?, window? }`. `max` sigue siendo el tope por operación y `total` el acumulado; una medida puede tener uno, el otro o los dos. Una medida sin `max` ni `total` no vale (no es un tope). El importe acumulado es `{ name: 'amount', total: 5000, unit: 'EUR' }`, sin nada especial para el dinero. |
+| D2 | ¿Total sobre qué periodo? | **Aprobada.** Por defecto, **la vida del apoderamiento**: de `validFrom` a `validUntil`, bajo su `id`. Opcionalmente, una **ventana deslizante** en segundos (`window: { seconds: 86400 }`: «como mucho 3 borrados en cualquier periodo de 24 horas»).<br><br>**Cubos de un minuto:** la ventana se guarda en tramos de un minuto, así el almacén no crece con cada llamada. La precisión que se pierde es, como mucho, de un minuto, y siempre a favor de contar: un uso sale de la ventana como pronto un minuto después de lo exacto, nunca antes.<br><br>**Nada de calendario** («por día natural», «por mes»): obliga a decidir zona horaria, festivos y el cambio de hora, que SPEC-0045 (pregunta 2) ya dejó fuera. Una ventana deslizante solo necesita el reloj. |
+| D3 | ¿Cómo se cuentan los usos, sin medir nada? | **Aprobada:** un límite aparte, `limits.uses: { total, window? }`, que no es una medida. Cada llamada cubierta por el apoderamiento es un uso. `limits.uses: { total: 50 }` significa «como mucho 50 usos del apoderamiento».<br><br>**Por qué no una medida reservada `calls`:**<br>- hoy una credencial del perfil 2 puede tener una medida `calls` con el significado que le dé el operador (llamadas a una API externa, por ejemplo), y reservar el nombre le cambiaría el sentido sin avisar;<br>- un tope por operación de usos siempre valdría 1: contar usos es una propiedad del apoderamiento, no algo que se lee en la llamada.<br><br>No contradice la unificación del importe: allí se quitó lo especial del dinero; `uses` no mide nada de la llamada. |
+| D4 | ¿Quién guarda lo usado? | **Aprobada.**<br>- **El contrato:** uno nuevo de `core`, `UsageStore`, con su batería de conformidad, como la de los journals (SPEC-0028 F0). `mandatePolicy({ usage: store })`.<br>- **En `core`:** las implementaciones en memoria y en archivo.<br>- **SQL y Redis:** en un paquete nuevo, `@backendkit-labs/agent-usage`, sin dependencia de driver. Recibe el handle (`node:sqlite`, `better-sqlite3`, un pool de `pg`, un cliente `ioredis`) y reutiliza por dentro los adaptadores SQL de `agent-flow-sql`.<br>- **Por qué un paquete aparte:** `agent-flow-queue` arrastra BullMQ, y meterlo en `agent-flow-sql` obligaría a instalar un paquete de flows para algo que no lo es. |
+| D5 | ¿Cómo se evita que dos llamadas simultáneas pasen las dos? | **Reservar antes de ejecutar y liquidar después.** `reserve` comprueba y aparta la cantidad **en una sola operación atómica** (en Redis un script Lua; en SQL un `UPDATE ... WHERE usado + n <= total`; en archivo, con el lock de SPEC-0014). Si no cabe, la llamada queda **fuera del alcance**, igual que un tope por operación superado (SPEC-0045 D3: pregunta a una persona o deniega). |
+| D6 | ¿Qué pasa cuando la llamada falla? | **Se cuenta**, salvo que conste que **no empezó**. El framework no sabe si un pago que dio error se cobró o si un correo que agotó el tiempo salió, y una fila borrada o un correo enviado no se deshacen. Se libera la reserva solo cuando la herramienta no llegó a ejecutarse: otra política la denegó, el motor la abortó antes de empezar o la validación de argumentos la rechazó. Un operador cuya herramienta **sabe** que no tuvo efecto puede lanzar `NoEffect` para liberarla. La regla es fallar cerrado: ante la duda, el total se gasta, nunca se regala. |
+| D7 | ¿Cómo se entera la política del resultado? | Un gancho nuevo y opcional en la decisión: `PolicyDecision` con `effect: 'allow'` puede traer `settle(outcome)`, y el motor lo llama una vez, después de ejecutar la herramienta, con `ok`, `error`, `timeout`, `aborted` o `not_started` (los `AuditOutcome` de hoy, más el último). Lo llama siempre, también cuando la decisión final de la composición de políticas no fue `allow` (entonces con `not_started`). Es aditivo: una política sin `settle` funciona como hoy. |
+| D8 | ¿Y los reintentos? | La reserva lleva una clave: el `idempotencyKey` de la llamada cuando lo hay (los pasos de un flow y la cola lo tienen) o el id de la llamada. Una segunda reserva con la misma clave **no vuelve a contar**: devuelve la misma. Un paso de flow reanudado no gasta dos veces. |
+| D9 | ¿Qué pasa con una reserva que nunca se liquida (el proceso murió)? | **Sigue contando.** No caduca sola, porque liberarla podría regalar total a una llamada que sí tuvo efecto. El operador la resuelve con una herramienta explícita (`store.pending(mandateId)` y `store.release(token, { by, reason })`), que queda en la auditoría. |
+| D10 | ¿Cuenta una llamada fuera del apoderamiento que una persona aprobó? | **Aprobada: sí, cuenta.** El total mide lo que el agente hizo en nombre de la persona bajo ese poder, y la aprobación solo autoriza **superar** el poder, no hacerlo invisible. Si no contara, una cadena de aprobaciones podría vaciar un presupuesto que el emisor firmó. Si la aprobación hace que el total se pase, el total queda superado y las llamadas siguientes quedan fuera del alcance. |
+| D11 | ¿Cómo viaja en la credencial? | Un perfil nuevo, `vct` 3 (`urn:backendkit:mandate:3`), con `total` y `window` en las medidas y `limits.uses`.<br><br>Los verificadores de hoy rechazan una clave de medida que no conocen («a restriction this verifier cannot enforce») y también una clave de `limits` desconocida. Así, una credencial nueva presentada a un verificador viejo **se rechaza**: nunca pierde el total.<br><br>`issueMandate` emite el 3 solo si alguna medida trae `total` o `window`, o si hay `uses`. |
+| D12 | ¿Qué garantiza el total, si el estado lo guarda el operador? | **Aprobada.** Que **un mismo `UsageStore`** no deja pasar más del total. Dos despliegues que usan el mismo apoderamiento con almacenes separados gastarían el total dos veces.<br><br>Por eso, con un total (de una medida o de `uses`), `mandatePolicy` exige que el apoderamiento esté atado a un agente (`agent` o `agentIdentity`, SPEC-0044). Si no lo está, la llamada queda fuera del alcance.<br><br>Que el emisor lleve la cuenta (un monedero, un banco) queda fuera de esta especificación (§3). |
+| D13 | ¿Qué queda en la auditoría? | El evento de una llamada cubierta guarda, por cada total (las medidas y `uses`), lo usado tras ella y lo que queda (`usage: [{ name, used, total }]`, con `name: 'uses'` para los usos), y la liquidación (`settled: 'counted' \| 'released'`). Una llamada que no cabe da como motivo «the mandate allows 5000 amount in total, 4800 used, this call needs 300». |
+| D14 | ¿Y si la política tiene `usage` pero el apoderamiento no tiene totales, o al revés? | Sin totales, `usage` no se consulta: es lo de hoy. Con un total y **sin** `usage`, la llamada queda **fuera del alcance**, con el motivo «the mandate caps "x" in total and this policy keeps no usage». Un tope que nadie lleva no es un tope. |
+
+### Ejemplo
+
+```ts
+const policy = mandatePolicy({
+  verifier,
+  usage: new RedisUsageStore({ redis }),   // de @backendkit-labs/agent-usage; compartido por todos los procesos que usan el apoderamiento
+  measureOf: {
+    amount: (args) => ({ value: Number(args.amount), unit: String(args.currency) }),
+    rows: (args) => ({ value: (args.ids as string[]).length }),
+  },
+});
+// La credencial (perfil 3):
+// limits: {
+//   uses: { total: 50 },                                                    // como mucho 50 usos del apoderamiento
+//   measures: [
+//     { name: 'amount', max: 1000, total: 5000, unit: 'EUR' },              // 1000 por pago, 5000 en total
+//     { name: 'rows', total: 300, window: { seconds: 86400 } },             // 300 filas en cualquier periodo de 24 horas
+//   ],
+// }
+```
+
+### El contrato
+
+```ts
+interface UsageStore {
+  /** Atomic: if every amount fits under its total (and window), sets them aside and returns the reservation; else null and why. Same key: the same reservation. */
+  reserve(r: {
+    mandateId: string;
+    key: string;
+    amounts: Array<{ name: string; value: number; total: number; windowSeconds?: number }>;   // one per measure with a total
+    uses?: { total: number; windowSeconds?: number };                                       // limits.uses: this call is one use
+    at: Date;
+  }): Promise<
+    | { ok: true; token: string; usage: Array<{ name: string; used: number; total: number }> }   // name 'uses' for limits.uses
+    | { ok: false; name: string; used: number; total: number }
+  >;
+  /** After the call: counted (it ran or may have) or released (it never started). Idempotent. */
+  settle(token: string, how: 'counted' | 'released'): Promise<void>;
+  /** For the operator: what was reserved and never settled, and an explicit release, which the audit records. */
+  pending(mandateId: string): Promise<Array<{ token: string; key: string; at: string }>>;
+}
+```
+
+## 3. Lo que no hace
+
+- **No guarda el total en el emisor.** Un monedero o un banco que lleve la cuenta (y la firme) es otro modelo, con otro adaptador. Aquí el estado lo guarda el operador, y la garantía es la de su almacén (D12).
+- **No usa calendario.** No hay «por día natural» ni «por mes» (D2). Si aparece un caso real, se especifica aparte.
+- **No deshace nada.** Liberar una reserva no revierte un efecto. Ante la duda se cuenta (D6).
+- **No reparte un total entre varios apoderamientos.** Cada `id` tiene su propio total. Uno nuevo empieza de cero, y eso lo decide quien lo emite.
+- **No cambia los topes por operación.** `max` sigue igual que en SPEC-0045.
+- **No cubre lo que no es crítico** (SPEC-0045 D11). Un contador de correos por hora de un agente de soporte sigue siendo lógica del operador.
+
+## 4. Fases
+
+| Fase | Contenido | Hecha cuando |
+|---|---|---|
+| **F0** | Esta especificación, revisada por el autor, con las preguntas de §5 cerradas. | Revisada. |
+| **F1** | En `core`: `total` y `window` en `Mandate.limits.measures` (y en `mandateMeasures`), y `Mandate.limits.uses`; el gancho `settle` en `PolicyDecision` y su llamada desde el motor, con `not_started` cuando la composición no da `allow`; `UsageStore`, `MemoryUsageStore` y `FileUsageStore`; `mandatePolicy({ usage })`; la batería `usageStoreConformance` en `agent-core/testing`. | Cien llamadas simultáneas de 1 contra un total de 10 dejan pasar exactamente 10. Una llamada que falla cuenta y una denegada por otra política no cuenta. Un reintento con la misma clave no cuenta dos veces. La ventana deja de contar lo que sale de ella. Un total sin `usage` y un total en un apoderamiento sin agente quedan fuera del alcance. Una reserva de un proceso muerto sigue contando. Y las pruebas fallan si se quita la atomicidad. |
+| **F2** | El paquete nuevo `@backendkit-labs/agent-usage` (D4): `SqlUsageStore` (SQLite y Postgres) y `RedisUsageStore`, pasando la batería. | La batería pasa contra Postgres y Redis reales en CI. Dos procesos con el mismo almacén no superan el total. El paquete no instala ningún driver. |
+| **F3** | En `agent-mandates`: perfil `vct` 3 (D11), `issueMandate` y el kit de adaptadores con `total`, `window` y `uses`. | Un verificador de hoy rechaza una credencial del perfil 3. Una del 3 con una clave desconocida en una medida se rechaza. Una del 2 sigue igual. |
+| **F4** | Documentación (gobernanza, con ejemplos de varios dominios) y un ejemplo con un total que no es dinero (borrados por día) y otro de importe. | El ejemplo supera su total y la llamada siguiente pregunta a una persona; sus pruebas fallan si se quita el `usage`. |
+
+## 5. Preguntas abiertas
+
+Todas respondidas por el autor el 2026-11-29:
+
+1. ~~¿Cuenta una llamada fuera del apoderamiento que aprobó una persona?~~ **Sí** (D10).
+2. ~~¿Ventana deslizante o solo la vida del apoderamiento?~~ **Las dos**, con la ventana en cubos de un minuto (D2).
+3. ~~¿Dónde viven `SqlUsageStore` y `RedisUsageStore`?~~ **En un paquete nuevo, `@backendkit-labs/agent-usage`**, sin dependencia de driver (D4). Se descartó meterlos en `agent-flow-sql` y `agent-flow-queue`: el segundo arrastra BullMQ, y los dos obligarían a instalar un paquete de flows para algo que no lo es.
+4. ~~¿`calls` como medida reservada?~~ **No: `limits.uses: { total, window? }` aparte** (D3). Reservar `calls` cambiaría el sentido de credenciales ya emitidas que usan ese nombre, y un tope por operación de usos no tiene sentido.
+5. ~~¿Exigir el apoderamiento atado a un agente cuando hay totales?~~ **Sí** (D12).
+
+## 6. Registro
+
+- **2026-11-29, borrador.** Escrito tras la auditoría B-13 y la unificación del importe como medida (`agent-core` 0.49.22, `agent-mandates` 0.1.8). Pendiente de F0.
+- **2026-11-29, preguntas 1 a 5 respondidas por el autor.**
+  - **1, 2 y 5:** aceptadas con la propuesta.
+  - **3:** un paquete nuevo, `agent-usage`, en lugar de subpaths en los paquetes de flows.
+  - **4:** `limits.uses` aparte, en lugar de la medida reservada `calls`.
+  - **Cambios en las decisiones:** D2, D3, D4, D10, D11, D12 y D13, el ejemplo, el contrato y las fases F1 a F3.
+  - **Pendiente:** la aprobación final de F0.

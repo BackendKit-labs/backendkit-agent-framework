@@ -115,6 +115,8 @@ export type { CapabilityIdentityGateOptions } from './governance/capability-gate
 export type { AgentProof, ProofCheck, ProofVerifier, AgentSignatureCheckOptions } from './governance/agent-signature';
 export type { AgentIdentity, AgentIdentityProvider, AgentIdentityContext, IdentityCheck } from './governance/agent-identity';
 export { mandatePolicy, mandateCovers, mandateMeasures, auditMandate } from './governance/mandate';
+export { MemoryUsageStore, FileUsageStore } from './governance/usage';
+export type { UsageStore, Usage, UsageReservation, UsageReservationRequest, PendingReservation } from './governance/usage';
 export type { Mandate, MandateRequest, MandateVerification, MandateVerifier, MandatePolicyOptions, MandateMeasure } from './governance/mandate';
 export type { CallbackApprover } from './governance/approval';
 export { FileApprovalStore, MemoryApprovalStore } from './governance/approval-store';

@@ -1,7 +1,7 @@
 # SPEC-0047: límite acumulado del apoderamiento
 
 **Fecha:** 2026-11-29
-**Estado:** borrador. **Preguntas 1 a 5 respondidas por el autor (2026-11-29).** Falta su aprobación final de F0; no se toca ningún tipo publicado hasta entonces.
+**Estado:** **F0 aprobada por el autor (2026-11-29).** F1 en curso.
 **Origen:** auditoría externa del 2026-11-26, hallazgo B-13: «los apoderamientos limitan por operación, nunca en total». SPEC-0045 (D5 y pregunta 3) ya lo dejó fuera y decidió darle una especificación propia con una interfaz `UsageStore`.
 **Depende de:**
 - SPEC-0043 (apoderamiento) y SPEC-0045 (medidas, D11 `appliesTo`);
@@ -36,13 +36,13 @@ Hoy cada tope de `limits.measures` se compara con **una** llamada (`mandateCover
 | D4 | ¿Quién guarda lo usado? | **Aprobada.**<br>- **El contrato:** uno nuevo de `core`, `UsageStore`, con su batería de conformidad, como la de los journals (SPEC-0028 F0). `mandatePolicy({ usage: store })`.<br>- **En `core`:** las implementaciones en memoria y en archivo.<br>- **SQL y Redis:** en un paquete nuevo, `@backendkit-labs/agent-usage`, sin dependencia de driver. Recibe el handle (`node:sqlite`, `better-sqlite3`, un pool de `pg`, un cliente `ioredis`) y reutiliza por dentro los adaptadores SQL de `agent-flow-sql`.<br>- **Por qué un paquete aparte:** `agent-flow-queue` arrastra BullMQ, y meterlo en `agent-flow-sql` obligaría a instalar un paquete de flows para algo que no lo es. |
 | D5 | ¿Cómo se evita que dos llamadas simultáneas pasen las dos? | **Reservar antes de ejecutar y liquidar después.** `reserve` comprueba y aparta la cantidad **en una sola operación atómica** (en Redis un script Lua; en SQL un `UPDATE ... WHERE usado + n <= total`; en archivo, con el lock de SPEC-0014). Si no cabe, la llamada queda **fuera del alcance**, igual que un tope por operación superado (SPEC-0045 D3: pregunta a una persona o deniega). |
 | D6 | ¿Qué pasa cuando la llamada falla? | **Se cuenta**, salvo que conste que **no empezó**. El framework no sabe si un pago que dio error se cobró o si un correo que agotó el tiempo salió, y una fila borrada o un correo enviado no se deshacen. Se libera la reserva solo cuando la herramienta no llegó a ejecutarse: otra política la denegó, el motor la abortó antes de empezar o la validación de argumentos la rechazó. Un operador cuya herramienta **sabe** que no tuvo efecto puede lanzar `NoEffect` para liberarla. La regla es fallar cerrado: ante la duda, el total se gasta, nunca se regala. |
-| D7 | ¿Cómo se entera la política del resultado? | Un gancho nuevo y opcional en la decisión: `PolicyDecision` con `effect: 'allow'` puede traer `settle(outcome)`, y el motor lo llama una vez, después de ejecutar la herramienta, con `ok`, `error`, `timeout`, `aborted` o `not_started` (los `AuditOutcome` de hoy, más el último). Lo llama siempre, también cuando la decisión final de la composición de políticas no fue `allow` (entonces con `not_started`). Es aditivo: una política sin `settle` funciona como hoy. |
-| D8 | ¿Y los reintentos? | La reserva lleva una clave: el `idempotencyKey` de la llamada cuando lo hay (los pasos de un flow y la cola lo tienen) o el id de la llamada. Una segunda reserva con la misma clave **no vuelve a contar**: devuelve la misma. Un paso de flow reanudado no gasta dos veces. |
+| D7 | ¿Cómo se entera la política del resultado? | Un gancho nuevo y opcional en cualquier decisión (`allow`, `ask` o `deny`): `settle(outcome)`, con `ok`, `error`, `timeout`, `aborted` o `not_started` (los `AuditOutcome` de hoy, más el último). Es aditivo: una política sin `settle` funciona como hoy.<br><br>**Quién lo llama:** quien ejecuta la llamada, exactamente una vez, en un `finally`:<br>- el motor (`executeToolCall`);<br>- el servidor de herramientas MCP;<br>- los pasos de herramienta de un flow, que reciben el gancho con la aprobación del paso y lo liquidan con el resultado del paso.<br><br>**Cómo se decide el resultado:** con `not_started` si la herramienta no llegó a empezar (la composición no dio `allow`, una aprobación pendiente, un aborto antes de empezar, credenciales rechazadas, un `beforeTool` que lanza). Con el resultado real si empezó; un aborto **durante** la ejecución cuenta.<br><br>**Composición:** `combineDecisions` reparte el `settle` a **todas** las decisiones, también a las que perdieron (el apoderamiento reservó y otra política denegó: se libera).<br><br>**Comprobaciones que no ejecutan:** pasan `ToolCall.preview: true`, y una política con estado no reserva nada. Son el listado de `tool_search`, la comprobación de si un agente puede aprobar y la misma en el servidor MCP.<br><br>**Si `settle` falla:** el almacén caído no rompe el resultado de la herramienta; se audita y la reserva queda pendiente, que es el lado cerrado. |
+| D8 | ¿Y los reintentos? | La reserva lleva una clave, que es **la misma clave de idempotencia que recibe la herramienta** (`ctx.idempotencyKey` en el motor, `runId:stepId:attempt` en un flow), nunca un hash de los argumentos. Así, dos pagos legítimos e idénticos cuentan dos veces (la lección de la auditoría C-04), y un reintento con la misma clave **no vuelve a contar**: devuelve la misma reserva. El contador deduplica exactamente donde la herramienta deduplica su efecto. |
 | D9 | ¿Qué pasa con una reserva que nunca se liquida (el proceso murió)? | **Sigue contando.** No caduca sola, porque liberarla podría regalar total a una llamada que sí tuvo efecto. El operador la resuelve con una herramienta explícita (`store.pending(mandateId)` y `store.release(token, { by, reason })`), que queda en la auditoría. |
 | D10 | ¿Cuenta una llamada fuera del apoderamiento que una persona aprobó? | **Aprobada: sí, cuenta.** El total mide lo que el agente hizo en nombre de la persona bajo ese poder, y la aprobación solo autoriza **superar** el poder, no hacerlo invisible. Si no contara, una cadena de aprobaciones podría vaciar un presupuesto que el emisor firmó. Si la aprobación hace que el total se pase, el total queda superado y las llamadas siguientes quedan fuera del alcance. |
 | D11 | ¿Cómo viaja en la credencial? | Un perfil nuevo, `vct` 3 (`urn:backendkit:mandate:3`), con `total` y `window` en las medidas y `limits.uses`.<br><br>Los verificadores de hoy rechazan una clave de medida que no conocen («a restriction this verifier cannot enforce») y también una clave de `limits` desconocida. Así, una credencial nueva presentada a un verificador viejo **se rechaza**: nunca pierde el total.<br><br>`issueMandate` emite el 3 solo si alguna medida trae `total` o `window`, o si hay `uses`. |
 | D12 | ¿Qué garantiza el total, si el estado lo guarda el operador? | **Aprobada.** Que **un mismo `UsageStore`** no deja pasar más del total. Dos despliegues que usan el mismo apoderamiento con almacenes separados gastarían el total dos veces.<br><br>Por eso, con un total (de una medida o de `uses`), `mandatePolicy` exige que el apoderamiento esté atado a un agente (`agent` o `agentIdentity`, SPEC-0044). Si no lo está, la llamada queda fuera del alcance.<br><br>Que el emisor lleve la cuenta (un monedero, un banco) queda fuera de esta especificación (§3). |
-| D13 | ¿Qué queda en la auditoría? | El evento de una llamada cubierta guarda, por cada total (las medidas y `uses`), lo usado tras ella y lo que queda (`usage: [{ name, used, total }]`, con `name: 'uses'` para los usos), y la liquidación (`settled: 'counted' \| 'released'`). Una llamada que no cabe da como motivo «the mandate allows 5000 amount in total, 4800 used, this call needs 300». |
+| D13 | ¿Qué queda en la auditoría? | El evento de una llamada cubierta guarda, por cada total (las medidas y `uses`), lo usado tras ella y lo que queda (`usage: { measures: [{ name, used, total }], uses?: { used, total } }`; los usos van aparte porque una credencial ya emitida puede tener una medida que se llame `uses`), y la liquidación (`settled: 'counted' \| 'released'`). Una llamada que no cabe da como motivo «the mandate allows 5000 amount in total, 4800 used, this call needs 300». |
 | D14 | ¿Y si la política tiene `usage` pero el apoderamiento no tiene totales, o al revés? | Sin totales, `usage` no se consulta: es lo de hoy. Con un total y **sin** `usage`, la llamada queda **fuera del alcance**, con el motivo «the mandate caps "x" in total and this policy keeps no usage». Un tope que nadie lleva no es un tope. |
 
 ### Ejemplo
@@ -76,16 +76,22 @@ interface UsageStore {
     key: string;
     amounts: Array<{ name: string; value: number; total: number; windowSeconds?: number }>;   // one per measure with a total
     uses?: { total: number; windowSeconds?: number };                                       // limits.uses: this call is one use
-    at: Date;
+    /** Count it even if it does not fit: a call beyond the mandate that a person approved and that ran (D10). */
+    beyond?: boolean;
+    /** For tests. The shared stores (SQL, Redis) use the clock of the database, as the claims do (audit B-18). */
+    at?: Date;
   }): Promise<
-    | { ok: true; token: string; usage: Array<{ name: string; used: number; total: number }> }   // name 'uses' for limits.uses
-    | { ok: false; name: string; used: number; total: number }
+    | { ok: true; token: string; usage: Usage }
+    | { ok: false; usage: Usage; over: { measure?: string; uses?: true; needs: number } }
   >;
   /** After the call: counted (it ran or may have) or released (it never started). Idempotent. */
   settle(token: string, how: 'counted' | 'released'): Promise<void>;
   /** For the operator: what was reserved and never settled, and an explicit release, which the audit records. */
   pending(mandateId: string): Promise<Array<{ token: string; key: string; at: string }>>;
+  release(token: string, by: { id: string; reason: string }): Promise<void>;
 }
+/** Uses apart from the measures: a measure may be called "uses" in a credential already issued. */
+type Usage = { measures: Array<{ name: string; used: number; total: number }>; uses?: { used: number; total: number } };
 ```
 
 ## 3. Lo que no hace
@@ -102,7 +108,7 @@ interface UsageStore {
 | Fase | Contenido | Hecha cuando |
 |---|---|---|
 | **F0** | Esta especificación, revisada por el autor, con las preguntas de §5 cerradas. | Revisada. |
-| **F1** | En `core`: `total` y `window` en `Mandate.limits.measures` (y en `mandateMeasures`), y `Mandate.limits.uses`; el gancho `settle` en `PolicyDecision` y su llamada desde el motor, con `not_started` cuando la composición no da `allow`; `UsageStore`, `MemoryUsageStore` y `FileUsageStore`; `mandatePolicy({ usage })`; la batería `usageStoreConformance` en `agent-core/testing`. | Cien llamadas simultáneas de 1 contra un total de 10 dejan pasar exactamente 10. Una llamada que falla cuenta y una denegada por otra política no cuenta. Un reintento con la misma clave no cuenta dos veces. La ventana deja de contar lo que sale de ella. Un total sin `usage` y un total en un apoderamiento sin agente quedan fuera del alcance. Una reserva de un proceso muerto sigue contando. Y las pruebas fallan si se quita la atomicidad. |
+| **F1** | En `core`, en tres partes revisables: **F1a**, `UsageStore`, `MemoryUsageStore`, `FileUsageStore` y la batería `usageStoreConformance` en `agent-core/testing`, sin tocar el motor; **F1b**, el gancho `settle` en `PolicyDecision`, `ToolCall.preview`, su llamada desde el motor, el servidor MCP y los pasos de flow, y el reparto en la composición; **F1c**, `total` y `window` en `Mandate.limits.measures` (una medida con solo `total` es válida; sin `max` ni `total`, no), `Mandate.limits.uses` y `mandatePolicy({ usage })`. | Cien llamadas simultáneas de 1 contra un total de 10 dejan pasar exactamente 10, también repartidas entre dos objetos sobre el mismo archivo. Dos claves distintas cuentan dos veces y la misma, una. Las comprobaciones que no ejecutan dejan cero reservas pendientes. Una llamada que falla cuenta y una denegada por otra política no cuenta. Un reintento con la misma clave no cuenta dos veces. La ventana deja de contar lo que sale de ella. Un total sin `usage` y un total en un apoderamiento sin agente quedan fuera del alcance. Una reserva de un proceso muerto sigue contando. Y las pruebas fallan si se quita la atomicidad. |
 | **F2** | El paquete nuevo `@backendkit-labs/agent-usage` (D4): `SqlUsageStore` (SQLite y Postgres) y `RedisUsageStore`, pasando la batería. | La batería pasa contra Postgres y Redis reales en CI. Dos procesos con el mismo almacén no superan el total. El paquete no instala ningún driver. |
 | **F3** | En `agent-mandates`: perfil `vct` 3 (D11), `issueMandate` y el kit de adaptadores con `total`, `window` y `uses`. | Un verificador de hoy rechaza una credencial del perfil 3. Una del 3 con una clave desconocida en una medida se rechaza. Una del 2 sigue igual. |
 | **F4** | Documentación (gobernanza, con ejemplos de varios dominios) y un ejemplo con un total que no es dinero (borrados por día) y otro de importe. | El ejemplo supera su total y la llamada siguiente pregunta a una persona; sus pruebas fallan si se quita el `usage`. |
@@ -126,3 +132,12 @@ Todas respondidas por el autor el 2026-11-29:
   - **4:** `limits.uses` aparte, en lugar de la medida reservada `calls`.
   - **Cambios en las decisiones:** D2, D3, D4, D10, D11, D12 y D13, el ejemplo, el contrato y las fases F1 a F3.
   - **Pendiente:** la aprobación final de F0.
+- **2026-11-29, F0 aprobada por el autor.** Antes de implementar se ajustaron cuatro cosas, tras revisar el código:
+  - **D7, el gancho `settle`:** lo puede llevar cualquier decisión; lo liquida quien ejecuta, una vez y en un `finally`, también en los pasos de herramienta de un flow; la composición lo reparte a todas las decisiones; y las comprobaciones que no ejecutan pasan `ToolCall.preview` para no reservar.
+  - **D8, la clave:** es la misma clave de idempotencia que recibe la herramienta, nunca un hash de los argumentos (la lección de C-04).
+  - **El contrato:**
+    - `reserve` acepta `beyond`, para contar lo que una persona aprobó por encima del apoderamiento (D10);
+    - `at` es opcional, porque los almacenes compartidos usan el reloj de la base de datos (B-18);
+    - los usos van aparte de las medidas en `Usage`;
+    - hay `release` para el operador.
+  - **F1 en tres partes:** F1a (almacenes), F1b (gancho) y F1c (apoderamiento).

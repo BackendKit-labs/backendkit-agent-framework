@@ -41,7 +41,7 @@ describe('mandateCovers', () => {
         expect(ok(mandate(), { amount: Number.NaN, currency: 'EUR' })).toMatchObject({ ok: false });
     });
     it('a mandate that limits the amount covers nothing when the policy cannot measure it', () => {
-        expect(mandateCovers(mandate(), principal, call({ amount: 1 }), { now: () => now })).toMatchObject({ ok: false, reason: expect.stringContaining('how much it spends') });
+        expect(mandateCovers(mandate(), principal, call({ amount: 1 }), { now: () => now })).toMatchObject({ ok: false, reason: expect.stringContaining('caps "amount" and this policy does not know how to measure it') });
     });
     it('another tool, another agent, another person', () => {
         expect(ok(mandate({ actions: ['pay'] }))).toMatchObject({ ok: false });

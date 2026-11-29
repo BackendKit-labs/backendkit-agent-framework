@@ -56,7 +56,7 @@ const DEFAULT_AUDIENCE = 'urn:agent-framework:verifier';
 const MANDATE_KEYS = ['agent', 'agentIdentity', 'actions', 'resources', 'limits'];
 const deny = (reason: string): MandateVerification => ({ ok: false, reason });
 
-/** The name of a measure: short, stable, lower case (SPEC-0045 D7). `amount` is the amount limit and cannot be a measure. */
+/** The name of a measure: short, stable, lower case (SPEC-0045 D7). `amount` is the amount a call spends, with the currency as unit. */
 export const MEASURE_NAME = /^[a-z][a-z0-9_]{0,31}$/;
 
 /**
@@ -72,7 +72,7 @@ export function readMeasures(raw: unknown): Array<{ name: string; max: number; u
         const { name, max, unit, ...rest } = item as Record<string, unknown>;
         const unknownKeys = Object.keys(rest);
         if (unknownKeys.length > 0) return `a measure of the mandate carries a restriction this verifier cannot enforce (${unknownKeys.slice(0, 3).join(', ')}): ignoring it would grant more than was meant`;
-        if (typeof name !== 'string' || !MEASURE_NAME.test(name) || name === 'amount') return `a measure of the mandate has no valid name (${String(name)})`;
+        if (typeof name !== 'string' || !MEASURE_NAME.test(name)) return `a measure of the mandate has no valid name (${String(name)})`;
         if (seen.has(name)) return `the measure "${name}" appears more than once in the mandate: its cap would be ambiguous`;
         seen.add(name);
         if (typeof max !== 'number' || !Number.isFinite(max) || max < 0) return `the cap of "${name}" in the mandate is not a valid number`;
@@ -159,6 +159,8 @@ export function jwtMandateVerifier(options: JwtMandateVerifierOptions): MandateV
                 if (rawMeasures !== undefined) {
                     const checked = readMeasures(rawMeasures);
                     if (typeof checked === 'string') return deny(checked);
+                    // The amount said twice, as limits.amount and as the measure `amount`, is not a cap: which one would hold?
+                    if (amount !== undefined && checked.some(x => x.name === 'amount')) return deny('the mandate caps the amount twice (limits.amount and the measure "amount"): its cap would be ambiguous');
                     limits = { ...limits, measures: checked };
                 }
             }

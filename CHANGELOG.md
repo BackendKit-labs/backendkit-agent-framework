@@ -1,5 +1,33 @@
 # Changelog
 
+## Sin publicar
+
+**El importe es una medida más del apoderamiento (auditoría B-13, primer paso).** `limits.amount` y `amountOf` hacían lo mismo que una medida con unidad, y hacían pensar que los apoderamientos eran sobre todo de pagos.
+
+- **Ahora:** todo tope es una medida, `measures: [{ name, max, unit? }]`, y el importe es `{ name: 'amount', max, unit: 'EUR' }`, que se mide con `measureOf.amount`. El nombre `amount` ya se puede usar como medida en core, en el verificador y en el kit de adaptadores de `agent-mandates`.
+- **Compatible:** `limits.amount` (las credenciales del primer perfil) y `amountOf` siguen funcionando. Se leen como la medida `amount` y se comprueban por el mismo camino; quedan marcados como obsoletos.
+- **Nuevos exports en core:** `mandateMeasures(mandate)`, que devuelve todos los topes como una lista, y el tipo `MandateMeasure`.
+- **Cuidado (más estricto, siempre fallando cerrado):**
+  - un apoderamiento que dice el importe de las dos formas no cubre nada;
+  - `mandatePolicy` no arranca con `amountOf` y `measureOf.amount` a la vez;
+  - un `limits.amount` con un `max` que no sea un número o con una divisa vacía ya no cubre nada (antes se comparaba sin validarlo);
+  - los motivos usan el mismo texto para todas las medidas (`the mandate measures "amount" in EUR and the call in USD`, `does not know how to measure it`).
+- **Sin cambios:** los topes siguen siendo por operación. El total acumulado por apoderamiento queda para una especificación aparte.
+
+**El coste de un paso que falla ya cuenta (auditoría B-13, punto 2).** Antes, el coste de un paso solo se guardaba si terminaba bien. Lo que gastó un paso que fallaba después de llamar al modelo no aparecía ni en `FlowResult.costUsd` ni en el journal.
+
+- **Ahora cuentan:**
+  - el ejecutor que falla después de gastar: lanza `new StepFailure(mensaje, { costUsd })`, o cualquier error con un `costUsd` numérico (`costOfFailure` lo lee);
+  - un gate que rechaza lo producido;
+  - una revisión posterior que rechaza (el coste queda también mientras espera);
+  - un paso cortado por una cancelación que informa su coste;
+  - las compensaciones, que ahora tienen su propio `costUsd`.
+- **Los intentos se suman:** un paso que falla, se reanuda y termina bien cuesta todos sus intentos; antes el último sobrescribía al anterior.
+- **En la cola (`agent-flow-queue`):** el worker guarda en el progreso del job lo que gastaron sus intentos fallidos, y el ejecutor lo vuelve a lanzar como `StepFailure`.
+- **En `agent-protocol`:** `AgentClient.runAndWait` pone en el error el `costUsd` que el servidor ya informaba de una tarea fallida.
+- **Nuevos exports de core:** `StepFailure` y `costOfFailure`.
+- **Sin cambios para quien no informa costes:** un error sin `costUsd` no cuenta nada, como antes.
+
 ## v0.50.26 (2026-11-29)
 
 **`RunJournal.list` con páginas (auditoría B-19).**

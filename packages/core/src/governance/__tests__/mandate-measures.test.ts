@@ -51,10 +51,11 @@ describe('measures: a cap per operation on anything the operator can measure', (
         expect(covers(capped(), ids(1), { measureOf: { rows: () => ({ value: Number.NaN, unit: 'rows' }) } })).toMatchObject({ ok: false });
     });
 
-    it('a cap that cannot be read well covers nothing: bad name, the reserved "amount", a repeated name, a bad maximum', () => {
+    it('a cap that cannot be read well covers nothing: bad name, a repeated name, a bad maximum', () => {
         const bad = (measures: unknown) => covers(mandate({ limits: { measures } as never }), ids(1), { measureOf: { rows, Rows: rows, amount: rows, constructor: rows } as never });
         expect(bad([{ name: 'Rows', max: 1 }])).toMatchObject({ ok: false, reason: expect.stringContaining('no valid name') });
-        expect(bad([{ name: 'amount', max: 1 }])).toMatchObject({ ok: false, reason: expect.stringContaining('no valid name') });
+        // `amount` is a measure like any other now (it used to be reserved for limits.amount).
+        expect(bad([{ name: 'amount', max: 1 }])).toEqual({ ok: true });
         expect(bad([{ name: 'a'.repeat(33), max: 1 }])).toMatchObject({ ok: false });
         expect(bad([{ name: 'rows', max: 5 }, { name: 'rows', max: 9 }])).toMatchObject({ ok: false, reason: expect.stringContaining('more than once') });
         expect(bad([{ name: 'rows', max: -1 }])).toMatchObject({ ok: false, reason: expect.stringContaining('not a valid number') });

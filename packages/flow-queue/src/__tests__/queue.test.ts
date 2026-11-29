@@ -4,7 +4,7 @@ const adds: any[] = [];
 let finish: (() => Promise<any>) | undefined;
 let removed = 0;
 /** What the queue says about a job when it is looked at (the polling fallback). */
-let polled: { completed?: unknown; failed?: string } | undefined;
+let polled: { completed?: unknown; failed?: string; progress?: unknown } | undefined;
 const workerHandlers: { fn?: (job: any) => Promise<any>; opts?: any; name?: string }[] = [];
 
 jest.mock('ioredis', () => ({ Redis: jest.fn().mockImplementation(() => ({ disconnect: jest.fn() })) }));
@@ -17,7 +17,7 @@ jest.mock('bullmq', () => ({
         }),
         getJob: jest.fn(async () => polled ? ({
             isCompleted: async () => polled!.completed !== undefined, returnvalue: polled!.completed,
-            isFailed: async () => polled!.failed !== undefined, failedReason: polled!.failed,
+            isFailed: async () => polled!.failed !== undefined, failedReason: polled!.failed, progress: polled!.progress,
         }) : undefined),
         close: jest.fn(async () => undefined),
     })),
@@ -140,5 +140,41 @@ describe('jobIdFor', () => {
         expect(jobIdFor('a_b:c:1')).not.toBe(jobIdFor('a:b_c:1'));
         expect(jobIdFor('a%3Ab')).not.toBe(jobIdFor('a:b'));
         expect(jobIdFor('r:s1:1')).not.toContain(':');
+    });
+});
+
+describe('the cost of a step that fails on a worker (audit B-13)', () => {
+    it('the worker keeps what a failed attempt spent in the progress of the job, and adds it to the next attempt', async () => {
+        const { StepFailure } = jest.requireActual('@backendkit-labs/agent-core') as typeof import('@backendkit-labs/agent-core');
+        let attempt = 0;
+        const run = jest.fn(async () => { attempt++; if (attempt === 1) throw new StepFailure('first failed', { costUsd: 0.4 }); return { content: 'ok', costUsd: 0.1 }; });
+        createStepWorker({ redis: 'redis://x', agents: ['a'], executor: { run } });
+        const job: { data: unknown; progress: unknown; updateProgress: (p: unknown) => Promise<void> } = {
+            data: { step, prompt: 'hi', idempotencyKey: 'k' }, progress: 0,
+            updateProgress: async p => { job.progress = p; },
+        };
+        await expect(workerHandlers[0].fn!(job)).rejects.toThrow('first failed');
+        expect(job.progress).toEqual({ costUsd: 0.4 });
+        const out = await workerHandlers[0].fn!(job);   // BullMQ retries the same job
+        expect(out.costUsd).toBeCloseTo(0.5);
+    });
+
+    it('an error without a cost leaves the progress alone', async () => {
+        createStepWorker({ redis: 'redis://x', agents: ['a'], executor: { run: async () => { throw new Error('down'); } } });
+        const updateProgress = jest.fn(async () => undefined);
+        await expect(workerHandlers[0].fn!({ data: { step, prompt: 'p', idempotencyKey: 'k' }, progress: 0, updateProgress })).rejects.toThrow('down');
+        expect(updateProgress).not.toHaveBeenCalled();
+    });
+
+    it('the executor that waits for the job rethrows the failure with the cost the worker kept', async () => {
+        const ex = new QueueStepExecutor({ redis: 'redis://x', pollMs: 0 });
+        finish = async () => { throw new Error('the model answered garbage'); };
+        polled = { progress: { costUsd: 0.4 } };
+        const err = await ex.run(step, input()).catch(e => e);
+        expect(err).toMatchObject({ name: 'StepFailure', message: 'the model answered garbage', costUsd: 0.4 });
+        polled = { progress: 3 };   // a number, as BullMQ allows: not a cost
+        const plain = await ex.run(step, input()).catch(e => e);
+        expect(plain.name).toBe('Error');
+        expect(plain.costUsd).toBeUndefined();
     });
 });

@@ -43,7 +43,7 @@ const policy = mandatePolicy({
     trustedIssuers: { 'did:example:acme': company.publicKey },
     credentialFor: () => credential,
   }),
-  amountOf: args => ({ value: Number(args.amount), currency: String(args.currency) }),   // how to read an amount from a call
+  measureOf: { amount: args => ({ value: Number(args.amount), unit: String(args.currency) }) },   // how to read each cap from a call
 });
 
 const audit = new MemoryAuditSink();
@@ -83,10 +83,10 @@ Each one fails closed, with its own reason:
 - a header `typ` of `dc+sd-jwt`, `vc+sd-jwt` or `mandate+jwt`, and `vct` equal to `urn:backendkit:mandate:1`;
 - an issuer (`iss`) that **you** trust, verified with **that issuer's** keys (a list covers rotation). Nothing is trusted by default;
 - `jti` (the id), `sub` (who empowers) and `exp` (an open-ended mandate is not accepted); `nbf` and `exp` against the clock, with a `leewaySeconds` only if you ask;
-- the shape of the `mandate` claim: `actions` (tool names, or `*`), optional `agent`, `resources` and `limits.amount`;
+- the shape of the `mandate` claim: `actions` (tool names, or `*`), optional `agent`, `resources` and `limits` (`measures`, in the second profile; the amount is the measure `amount`, with the currency as unit. The older `limits.amount` is still read, and a mandate with both is refused);
 - your `isRevoked(mandate)` hook, if any. A hook that throws counts as **revoked**: not being able to check is not "fine".
 
-And in the policy (`mandatePolicy`, from `agent-core`): the mandate is for **this** agent and for the person the agent acts for (`identity.userId`), covers this tool, and the call's amount and resource are inside its limits. A mandate that limits something the policy cannot measure (no `amountOf`) covers nothing.
+And in the policy (`mandatePolicy`, from `agent-core`): the mandate is for **this** agent and for the person the agent acts for (`identity.userId`), covers this tool, and the call's resource and every cap (each one per operation) are inside its limits. A mandate that caps something the policy cannot measure (no entry in `measureOf`) covers nothing.
 
 ## The credential profile
 

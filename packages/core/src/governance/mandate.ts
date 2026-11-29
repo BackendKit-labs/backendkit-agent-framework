@@ -31,13 +31,19 @@ export interface Mandate {
     resources?: string[];
     /** Hard limits. Each one needs the matching extractor in the policy, or the call is out of scope. */
     limits?: {
+        /**
+         * The same as the measure `{ name: 'amount', max, unit: currency }`, and checked as one. Kept because credentials of the first profile
+         * and external formats carry it.
+         * @deprecated Write `measures: [{ name: 'amount', max, unit: 'EUR' }]`. A mandate with both is ambiguous and covers nothing.
+         */
         amount?: { max: number; currency?: string };
         /**
-         * Other quantities of a call that the mandate caps, one maximum PER OPERATION each (SPEC-0045): the rows a call deletes, the recipients it
-         * writes to, the size of what it publishes. The policy says how to measure each one (`measureOf`); the framework knows no magnitude.
-         * A measure the policy cannot read leaves the call outside the mandate, like an amount it cannot read.
+         * The quantities of a call the mandate caps, one maximum PER OPERATION each (SPEC-0045), never a total over many calls: the rows a call
+         * deletes, the recipients it writes to, the size of what it publishes, the amount it spends (`amount`, with the currency as `unit`).
+         * The policy says how to measure each one (`measureOf`); the framework knows no magnitude. A measure the policy cannot read leaves the
+         * call outside the mandate.
          */
-        measures?: Array<{ name: string; max: number; unit?: string }>;
+        measures?: MandateMeasure[];
     };
     /** ISO times. Absent `validUntil`: no expiry (the verifier may have decided otherwise). */
     validFrom?: string;
@@ -80,7 +86,10 @@ export interface MandateVerifier {
 
 export interface MandatePolicyOptions {
     verifier: MandateVerifier;
-    /** The amount a call spends, read from its arguments. Without it, a mandate that limits the amount covers nothing. */
+    /**
+     * The amount a call spends, read from its arguments: the same as `measureOf.amount` with the currency as unit.
+     * @deprecated Use `measureOf: { amount: (args) => ({ value, unit: currency }) }`. Giving both is refused.
+     */
     amountOf?: (args: Record<string, unknown>) => { value: number; currency?: string } | undefined;
     /** What a call acts on, read from its arguments. Without it, a mandate that limits resources covers nothing. */
     resourceOf?: (args: Record<string, unknown>) => string | undefined;
@@ -155,8 +164,54 @@ function identityBindingProblem(m: Mandate, principal: Principal): string | unde
     return undefined;
 }
 
-/** The name of a measure: short, stable, lower case (SPEC-0045 D7). `amount` is the amount limit and cannot be a measure. */
+/** The name of a measure: short, stable, lower case (SPEC-0045 D7). */
 const MEASURE_NAME = /^[a-z][a-z0-9_]{0,31}$/;
+
+/** A cap of a mandate on one quantity of a call. */
+export interface MandateMeasure { name: string; max: number; unit?: string }
+
+/**
+ * The caps of a mandate as one list: `limits.amount` is read as the measure `amount`, first, with its currency as unit. A limit that
+ * cannot be read well is the reason the mandate covers nothing: a cap that is ambiguous or not a number is not a cap.
+ */
+export function mandateMeasures(m: Pick<Mandate, 'limits'>): { ok: true; measures: MandateMeasure[] } | { ok: false; reason: string } {
+    const out: MandateMeasure[] = [];
+    const amount = m.limits?.amount;
+    if (amount !== undefined) {
+        if (!amount || typeof amount !== 'object') return { ok: false, reason: 'the amount limit of the mandate is not valid' };
+        if (amount.currency !== undefined && (typeof amount.currency !== 'string' || amount.currency.length === 0)) return { ok: false, reason: 'the currency of the amount limit of the mandate is not valid' };
+        out.push({ name: 'amount', max: amount.max, ...(amount.currency !== undefined ? { unit: amount.currency } : {}) });
+    }
+    const measures = m.limits?.measures;
+    if (measures !== undefined) {
+        if (!Array.isArray(measures)) return { ok: false, reason: 'the measures of the mandate are not a list' };
+        for (const measure of measures) {
+            const name = measure?.name;
+            if (typeof name !== 'string' || !MEASURE_NAME.test(name)) return { ok: false, reason: `a measure of the mandate has no valid name (${String(name)})` };
+            if (name === 'amount' && amount !== undefined) return { ok: false, reason: 'the mandate caps the amount twice (limits.amount and the measure "amount"): its cap would be ambiguous' };
+            out.push({ name, max: measure.max, ...(measure.unit !== undefined ? { unit: measure.unit } : {}) });
+        }
+    }
+    const seen = new Set<string>();
+    for (const measure of out) {
+        if (seen.has(measure.name)) return { ok: false, reason: `the measure "${measure.name}" appears more than once in the mandate: its cap would be ambiguous` };
+        seen.add(measure.name);
+        if (typeof measure.max !== 'number' || !Number.isFinite(measure.max) || measure.max < 0) return { ok: false, reason: `the cap of "${measure.name}" in the mandate is not a valid number` };
+        if (measure.unit !== undefined && (typeof measure.unit !== 'string' || measure.unit.length === 0)) return { ok: false, reason: `the unit of "${measure.name}" in the mandate is not valid` };
+    }
+    return { ok: true, measures: out };
+}
+
+type Measurer = (args: Record<string, unknown>) => { value: number; unit?: string } | undefined;
+
+/** How the policy measures `name`: its `measureOf` entry, or for `amount` the deprecated `amountOf`. Both for `amount` is a conflict. */
+function measurerOf(name: string, options: Pick<MandatePolicyOptions, 'amountOf' | 'measureOf'>): Measurer | 'conflict' | undefined {
+    const own = options.measureOf && Object.prototype.hasOwnProperty.call(options.measureOf, name) ? options.measureOf[name] : undefined;
+    if (name !== 'amount' || !options.amountOf) return own;
+    if (own) return 'conflict';
+    const amountOf = options.amountOf;
+    return args => { const spent = amountOf(args); return spent === undefined ? undefined : { value: spent.value, ...(spent.currency !== undefined ? { unit: spent.currency } : {}) }; };
+}
 
 /** Does the mandate cover this call? The reason is the first thing that does not. */
 export function mandateCovers(
@@ -183,37 +238,21 @@ export function mandateCovers(
         if (!m.resources.includes(resource)) return { ok: false, reason: `the mandate does not cover "${resource}"` };
     }
 
-    const limit = m.limits?.amount;
-    if (limit !== undefined) {
-        const spent = options.amountOf?.(call.args);
-        if (spent === undefined) return { ok: false, reason: 'the mandate limits the amount and this call does not say how much it spends' };
-        if (!Number.isFinite(spent.value) || spent.value < 0) return { ok: false, reason: 'the amount of the call is not a valid number' };
-        if (limit.currency !== undefined && spent.currency !== limit.currency) return { ok: false, reason: `the mandate is in ${limit.currency} and the call in ${spent.currency ?? 'no currency'}` };
-        if (spent.value > limit.max) return { ok: false, reason: `the amount ${spent.value} is above the ${limit.max} the mandate allows` };
-    }
-
-    const measures = m.limits?.measures;
-    if (measures !== undefined) {
-        if (!Array.isArray(measures)) return { ok: false, reason: 'the measures of the mandate are not a list' };
-        const seen = new Set<string>();
-        for (const measure of measures) {
-            const name = measure?.name;
-            // A cap that cannot be read well is not a cap: the mandate covers nothing rather than less than it says.
-            if (typeof name !== 'string' || !MEASURE_NAME.test(name) || name === 'amount') return { ok: false, reason: `a measure of the mandate has no valid name (${String(name)})` };
-            if (seen.has(name)) return { ok: false, reason: `the measure "${name}" appears more than once in the mandate: its cap would be ambiguous` };
-            seen.add(name);
-            if (typeof measure.max !== 'number' || !Number.isFinite(measure.max) || measure.max < 0) return { ok: false, reason: `the cap of "${name}" in the mandate is not a valid number` };
-            if (measure.unit !== undefined && (typeof measure.unit !== 'string' || measure.unit.length === 0)) return { ok: false, reason: `the unit of "${name}" in the mandate is not valid` };
-
-            const measurer = options.measureOf && Object.prototype.hasOwnProperty.call(options.measureOf, name) ? options.measureOf[name] : undefined;
-            if (!measurer) return { ok: false, reason: `the mandate caps "${name}" and this policy does not know how to measure it` };
-            let measured: { value: number; unit?: string } | undefined;
-            try { measured = measurer(call.args); } catch (err) { return { ok: false, reason: `measuring "${name}" failed: ${err instanceof Error ? err.message : String(err)}` }; }
-            if (measured === undefined) return { ok: false, reason: `the mandate caps "${name}" and this call does not say how much it uses` };
-            if (typeof measured.value !== 'number' || !Number.isFinite(measured.value) || measured.value < 0) return { ok: false, reason: `the ${name} of the call is not a valid number` };
-            if (measure.unit !== undefined && measured.unit !== measure.unit) return { ok: false, reason: `the mandate measures "${name}" in ${measure.unit} and the call in ${measured.unit ?? 'no unit'}` };
-            if (measured.value > measure.max) return { ok: false, reason: `the ${name} ${measured.value} is above the ${measure.max} the mandate allows` };
-        }
+    // Every cap, the amount among them, is one measure checked the same way. A cap that cannot be read well is not a cap: the mandate covers
+    // nothing rather than less than it says.
+    const caps = mandateMeasures(m);
+    if (!caps.ok) return caps;
+    for (const measure of caps.measures) {
+        const name = measure.name;
+        const measurer = measurerOf(name, options);
+        if (measurer === 'conflict') return { ok: false, reason: `the policy measures "${name}" twice (measureOf.amount and amountOf): give one` };
+        if (!measurer) return { ok: false, reason: `the mandate caps "${name}" and this policy does not know how to measure it` };
+        let measured: { value: number; unit?: string } | undefined;
+        try { measured = measurer(call.args); } catch (err) { return { ok: false, reason: `measuring "${name}" failed: ${err instanceof Error ? err.message : String(err)}` }; }
+        if (measured === undefined) return { ok: false, reason: `the mandate caps "${name}" and this call does not say how much it uses` };
+        if (typeof measured.value !== 'number' || !Number.isFinite(measured.value) || measured.value < 0) return { ok: false, reason: `the ${name} of the call is not a valid number` };
+        if (measure.unit !== undefined && measured.unit !== measure.unit) return { ok: false, reason: `the mandate measures "${name}" in ${measure.unit} and the call in ${measured.unit ?? 'no unit'}` };
+        if (measured.value > measure.max) return { ok: false, reason: `the ${name} ${measured.value} is above the ${measure.max} the mandate allows` };
     }
     return { ok: true };
 }
@@ -228,6 +267,9 @@ export function mandateCovers(
 export function mandatePolicy(options: MandatePolicyOptions): ToolPolicy {
     if (options.appliesTo !== undefined && typeof options.appliesTo !== 'function') throw new Error('mandatePolicy: appliesTo has to be a function of the tool');
     if (options.otherwise !== undefined && typeof options.otherwise?.decide !== 'function') throw new Error('mandatePolicy: otherwise has to be a ToolPolicy');
+    if (options.amountOf && options.measureOf && Object.prototype.hasOwnProperty.call(options.measureOf, 'amount')) {
+        throw new Error('mandatePolicy: give measureOf.amount or amountOf (deprecated), not both: they measure the same');
+    }
     const who = options.outOfScopeApprover;
     if (who) {
         // A rule about who approves that is wrong must not turn into "anyone" or "no one" without a word: it fails when the policy is built.

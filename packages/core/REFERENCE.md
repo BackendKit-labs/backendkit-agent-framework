@@ -1219,7 +1219,7 @@ createBaseEngine({
   /* ... */
   agentIdentity: identities,
   identity: { userId: 'u-42' },                       // the application's own id for the person
-  policy: mandatePolicy({ verifier, amountOf: (args) => ({ value: Number(args.amount), currency: String(args.currency) }) }),
+  policy: mandatePolicy({ verifier, measureOf: { amount: (args) => ({ value: Number(args.amount), unit: String(args.currency) }) } }),
 });
 ```
 

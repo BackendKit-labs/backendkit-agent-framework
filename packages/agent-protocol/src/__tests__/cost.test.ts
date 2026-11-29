@@ -1,5 +1,5 @@
 import * as net from 'node:net';
-import { AgentServer, type CapabilityDefinition } from '../index';
+import { AgentClient, AgentServer, type CapabilityDefinition } from '../index';
 import { TaskStore } from '../server/TaskStore';
 
 function freePort(): Promise<number> {
@@ -62,6 +62,13 @@ describe('costUsd reported by a handler', () => {
         expect((await task(ok.data.taskId!)).costUsd).toBe(0.1);
         const bad = await post('paid-then-fail');
         expect(await task(bad.data.taskId!)).toMatchObject({ status: 'failed', costUsd: 0.2 });
+    });
+
+    it('runAndWait rejects a failed task with what it spent on the error, so a flow counts it (audit B-13)', async () => {
+        const client = new AgentClient({ url });
+        const err = await client.runAndWait('paid-then-fail', {}, { pollInterval: 10 }).catch((e: unknown) => e) as Error & { costUsd?: number };
+        expect(err.message).toMatch(/^Internal error/);   // ADR-0011: the detail stays in the agent's logs
+        expect(err.costUsd).toBe(0.2);
     });
 
     it('TaskStore keeps costUsd only when given', () => {

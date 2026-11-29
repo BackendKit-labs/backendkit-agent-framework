@@ -85,7 +85,7 @@ With a journal, every step is recorded **before and after** it runs, and one pro
 
 - A failed step **skips what depends on it** and the rest still finish; then the `compensation` entries run. `onStepFailure: 'continue'` runs dependents without its output.
 - A `gate` (or a policy that answers `ask` for `flow.step:<id>`) leaves the run `awaiting_approval`. Decide it, run again with the same `runId`, and it goes on. [A guide walks through it](../../guides/durable-flow-with-approval/).
-- Cost: steps that report `costUsd` add up in `result.costUsd`.
+- Cost: steps that report `costUsd` add up in `result.costUsd`, and so does what a step spent when it failed. To report it, the executor throws `new StepFailure(message, { costUsd })`, or any error with a numeric `costUsd`. A rejected review, a gate that refuses the output, a step cut off by a cancellation and the compensations count too. A step retried after a failure costs all its attempts. Through `agent-flow-queue`, the worker keeps the cost in the job, and `AgentClient.runAndWait` puts it on the error of a failed task.
 
 ## Limits and control
 

@@ -1,6 +1,23 @@
 # Changelog
 
-## Sin publicar
+## v0.50.27 (2026-11-29)
+
+**Auditoría B-13: el importe es una medida más y el coste de los pasos que fallan cuenta.**
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-protocol` | 0.8.1 | `runAndWait` pone en el error el `costUsd` de una tarea fallida |
+| `agent-core` | 0.49.22 | `limits.amount` y `amountOf` se leen como la medida `amount`; `mandateMeasures`; `StepFailure` y `costOfFailure`; un paso cuesta todos sus intentos |
+| `agent-mandates` | 0.1.8 | El nombre `amount` es válido como medida; el importe dicho dos veces se rechaza. Peer `agent-core >=0.49.22` |
+| `agent-flow-queue` | 0.1.10 | El worker conserva el coste de los intentos fallidos y el ejecutor lo relanza como `StepFailure`. Peer `agent-core >=0.49.22` |
+
+Se publican cuatro, en este orden: `agent-protocol`, `agent-core`, `agent-mandates`, `agent-flow-queue`. Tags: `agent-protocol@0.8.1`, `agent-core@0.49.22`, `agent-mandates@0.1.8`, `agent-flow-queue@0.1.10`.
+
+**Cuidado al actualizar:**
+- un apoderamiento que dice el importe de las dos formas no cubre nada;
+- `mandatePolicy` no arranca con `amountOf` y `measureOf.amount` a la vez;
+- un `limits.amount` con un `max` que no sea un número ya no cubre nada;
+- el motivo de una divisa distinta cambia de texto.
 
 **El importe es una medida más del apoderamiento (auditoría B-13, primer paso).** `limits.amount` y `amountOf` hacían lo mismo que una medida con unidad, y hacían pensar que los apoderamientos eran sobre todo de pagos.
 

@@ -1518,7 +1518,14 @@ export class AgentEngine {
                 const settles = new Map<string, SettleHook>();
                 for (const call of askAgentCalls) {
                     const startedAt = Date.now();
-                    const refused = await this.authorizeDelegation(currentProfile, call, callerChain);
+                    let refused: Awaited<ReturnType<AgentEngine['authorizeDelegation']>>;
+                    try {
+                        refused = await this.authorizeDelegation(currentProfile, call, callerChain);
+                    } catch (err) {
+                        // The ones already authorized this turn will not run now: what was set aside for them is released (SPEC-0047 D7).
+                        for (const c of validCalls) await settleDelegation(settles.get(c.id), 'not_started');
+                        throw err;
+                    }
                     if (refused.ok) {
                         validCalls.push(call);
                         if (refused.approval) approvals.set(call.id, refused.approval);

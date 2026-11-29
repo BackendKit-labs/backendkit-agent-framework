@@ -239,3 +239,92 @@ describe('delegations (ask_agent) settle too (found by the independent verificat
         expect(r.ok && r.usage.uses).toEqual({ used: 1, total: 2 });
     });
 });
+
+describe('every path that runs a delegation settles it (the gaps the second verification found)', () => {
+    const helper = { ...testAgent, id: 'helper', name: 'Helper', allowedTools: [], delegatesTo: [] };
+    const used = async (usage: UsageStore) => {
+        const r = await usage.reserve({ mandateId: 'm-1', key: `probe-${Math.random()}`, amounts: [], uses: { total: 1000 }, beyond: true });
+        if (!r.ok) return -1;
+        await usage.settle(r.token, 'released');   // the probe leaves nothing behind
+        return (r.usage.uses?.used ?? 0) - 1;   // minus the probe itself
+    };
+    const askOnly = (deny: string): ToolPolicy => ({ decide: (_p, c) => (c.tool.name === deny ? { effect: 'deny', reason: 'no delegations today' } : { effect: 'allow' }) });
+
+    function build(m: Mandate, usage: UsageStore, script: Turn[], extra: Record<string, unknown> = {}, tools: ToolDefinition[] = [], policies: ToolPolicy[] = []) {
+        const { transport } = createMockTransport();
+        const audit = new MemoryAuditSink();
+        const engine = createBaseEngine({
+            requireAgentIdentity: false, providers: { mock: createScriptedProvider(script) }, defaultProvider: 'mock',
+            agents: [{ ...testAgent, allowedTools: tools.map(t => t.name), delegatesTo: ['helper'] }, helper], defaultAgent: testAgent.id,
+            tools, transport, workingDir: process.cwd(), audit, identity: { userId: 'carlos' },
+            policy: [mandatePolicy({ verifier: { verify: async () => ({ ok: true, mandate: m }) }, usage }), ...policies], ...extra,
+        } as never);
+        return { engine, audit };
+    }
+
+    it('a tool that delegates (ctx.askAgent): counted when it runs, released when another policy denies it', async () => {
+        const research: ToolDefinition = { name: 'research', description: 'r', parameters: { type: 'object' }, destructive: true, execute: async (_a, ctx) => ctx.askAgent!('helper', 'look it up') };
+        const m = mandate({ uses: { total: 10 } }, { actions: ['research', 'ask_agent'] });
+        const script: Turn[] = [{ tool_calls: [{ id: 't1', name: 'research', args: {} }] }, { content: 'found' }, { content: 'done' }];
+
+        const allowed = new MemoryUsageStore();
+        await build(m, allowed, script, {}, [research]).engine.run('go');
+        expect(await allowed.pending('m-1')).toEqual([]);
+        expect(await used(allowed)).toBe(2);   // the tool and its delegation
+
+        const denied = new MemoryUsageStore();
+        await build(m, denied, script, {}, [research], [askOnly('ask_agent')]).engine.run('go');
+        expect(await denied.pending('m-1')).toEqual([]);
+        expect(await used(denied)).toBe(1);    // only the tool: the denied delegation gave its use back
+    });
+
+    it('a delegation run from a stored approval (runApproved): released while it waits, counted once it runs', async () => {
+        const { MemoryApprovalStore } = await import('../approval-store');
+        const approvals = new MemoryApprovalStore();
+        const usage = new MemoryUsageStore();
+        const m = mandate({ uses: { total: 10 } }, { actions: ['ask_agent'] });
+        const asks: ToolPolicy = { decide: (_p, c) => (c.tool.name === 'ask_agent' && !c.approved ? { effect: 'ask', reason: 'a person decides' } : { effect: 'allow' }) };
+        const script: Turn[] = [{ tool_calls: [{ id: 'd1', name: 'ask_agent', args: { agent_id: 'helper', question: 'check it' } }] }, { content: 'done' }, { content: 'helper ok' }];
+        const { engine } = build(m, usage, script, { approvals }, [], [asks]);
+        await engine.run('delegate');
+        expect(await usage.pending('m-1')).toEqual([]);
+        expect(await used(usage)).toBe(0);
+        const [pending] = await approvals.list({ status: 'pending' });
+        await approvals.resolve(pending.id, { decision: 'approve', by: { kind: 'human', id: 'ana' }, at: new Date().toISOString() });
+        await engine.runApproved(pending.id);
+        expect(await usage.pending('m-1')).toEqual([]);
+        expect(await used(usage)).toBe(1);
+    });
+
+    it('delegations in parallel whose run fails: they started, so each counts, and none is left pending', async () => {
+        const usage = new MemoryUsageStore();
+        const m = mandate({ uses: { total: 10 } }, { actions: ['ask_agent'] });
+        const script: Turn[] = [{ tool_calls: [
+            { id: 'd1', name: 'ask_agent', args: { agent_id: 'helper', question: 'one' } },
+            { id: 'd2', name: 'ask_agent', args: { agent_id: 'helper', question: 'two' } },
+        ] }, { content: 'done' }];
+        const { engine } = build(m, usage, script);
+        jest.spyOn((engine as unknown as { bus: { runParallel: () => Promise<unknown> } }).bus, 'runParallel').mockRejectedValue(new Error('bus down'));
+        await engine.run('delegate').catch(() => undefined);
+        expect(await usage.pending('m-1')).toEqual([]);
+        expect(await used(usage)).toBe(2);
+    });
+
+    it('an authorization that throws halfway through a turn: the delegations already authorized are released', async () => {
+        const usage = new MemoryUsageStore();
+        const m = mandate({ uses: { total: 10 } }, { actions: ['ask_agent'] });
+        const script: Turn[] = [{ tool_calls: [
+            { id: 'd1', name: 'ask_agent', args: { agent_id: 'helper', question: 'one' } },
+            { id: 'd2', name: 'ask_agent', args: { agent_id: 'helper', question: 'two' } },
+        ] }, { content: 'done' }];
+        const { engine } = build(m, usage, script);
+        const target = engine as unknown as { authorizeDelegation: (...a: unknown[]) => Promise<unknown> };
+        const real = target.authorizeDelegation.bind(engine);
+        let n = 0;
+        jest.spyOn(target, 'authorizeDelegation').mockImplementation(async (...a: unknown[]) => { if (n++ === 1) throw new Error('directory down'); return real(...a); });
+        await engine.run('delegate').catch(() => undefined);
+        expect(n).toBe(2);
+        expect(await usage.pending('m-1')).toEqual([]);
+        expect(await used(usage)).toBe(0);
+    });
+});

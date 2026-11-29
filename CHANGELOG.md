@@ -1,6 +1,22 @@
 # Changelog
 
-## Sin publicar
+## v0.50.26 (2026-11-29)
+
+**`RunJournal.list` con páginas (auditoría B-19).**
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-core` | 0.49.21 | `list({ limit, after })`, `journalCursor`, `iterateJournalRuns`; orden fijo `(startedAt, runId)`; casos nuevos en `journalConformance` |
+| `agent-flow-sql` | 0.1.5 | Páginas con `LIMIT` sobre un índice nuevo (lo crea `migrate()`); Postgres con `COLLATE "C"`. Peer `agent-core >=0.49.21` |
+| `agent-flow-queue` | 0.1.9 | Índice ordenado `<prefijo>:runs:order` en Redis, reparado automáticamente para las corridas de versiones anteriores. Peer `agent-core >=0.49.21` |
+
+Se publican tres, en este orden: `agent-core`, `agent-flow-sql`, `agent-flow-queue`. Tags: `agent-core@0.49.21`, `agent-flow-sql@0.1.5`, `agent-flow-queue@0.1.9`.
+
+**Cuidado al actualizar:**
+- `agent-flow-sql` y `agent-flow-queue` exigen `agent-core` 0.49.21 o posterior;
+- `list` rechaza un `limit` que no sea un entero positivo;
+- en Redis, una tarea de retención debe borrar la corrida también de `<prefijo>:runs:order`;
+- un journal propio tiene que pasar los casos nuevos de `journalConformance`.
 
 **`RunJournal.list` con páginas (auditoría B-19).** Antes, `list()` devolvía siempre todas las corridas con todo su historial. SQL leía en memoria todos los eventos de todas ellas, y Redis hacía una consulta por corrida y filtraba después.
 

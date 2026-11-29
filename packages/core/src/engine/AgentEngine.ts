@@ -32,6 +32,7 @@ import type {
     AuditSink,
     Identity,
     Principal,
+    SettleHook,
     ToolCall,
     ToolPolicy,
 } from '../governance/types';
@@ -1331,7 +1332,12 @@ export class AgentEngine {
                 // A tool the sandbox refuses outright, or a policy denies, is not offered: the model would only be told it exists.
                 const verdict = this.opts.sandbox?.authorizeTool?.({ agentId: profile.id, sessionId: this.opts.sessionId ?? 'default' }, t.name, toolFacts(t));
                 if (verdict && !verdict.ok) continue;
-                if (this.governed && (await evaluatePolicies(this.policies, principal, { tool: t, args: {} })).effect === 'deny') continue;
+                // A listing only: nothing runs, so a policy that keeps state reserves nothing (SPEC-0047).
+                if (this.governed) {
+                    const d = await evaluatePolicies(this.policies, principal, { tool: t, args: {}, preview: true });
+                    await Promise.resolve(d.settle?.('not_started')).catch(() => undefined);
+                    if (d.effect === 'deny') continue;
+                }
                 candidates.push(t);
             }
             const max = Math.max(1, this.opts.toolSearch?.maxResults ?? TOOL_SEARCH_DEFAULT_RESULTS);
@@ -1849,7 +1855,7 @@ export class AgentEngine {
         const toolDef = isToolSearch ? this.toolSearchTool(profile) : this.opts.tools.get(call.name);
         let principal = this.principalFor(profile.id, chain);
         let result: string;
-        let success: boolean;
+        let success = false;
         let outcome: 'timeout' | 'aborted' | undefined;
         let errorCode: string | undefined;
         let sandboxRefusal: string | undefined;
@@ -1862,7 +1868,12 @@ export class AgentEngine {
         let mandate: AuditMandate | undefined;
         let exceeded: AuditMandate | undefined;
         const sandboxDecisions: AuditSandboxDecision[] = [];
-
+        // What the policies set aside for this call (SPEC-0047 D7): settled exactly once, in the `finally` below, as `not_started` unless the
+        // tool began. An abort BEFORE the tool began releases; one while it runs counts, since its effect may already have happened.
+        let settle: SettleHook | undefined;
+        let started = false;
+        let settleError: string | undefined;
+        try {
         if (!toolDef) {
             result  = `Tool "${call.name}" not found`;
             success = false;
@@ -1923,8 +1934,10 @@ export class AgentEngine {
                 const verdict = !who.ok
                     ? { run: false as const, decision: 'deny' as const, reason: who.reason, message: `Tool call "${call.name}" denied: ${who.reason}` }
                     : this.governed
-                        ? await this.gate.decide(toolDef, effective.args, principal, sandboxDecisions, approved)
+                        ? await this.gate.decide(toolDef, effective.args, principal, sandboxDecisions, approved,
+                            approved?.approvalId ?? hashArgs({ run: this.currentRunId ?? null, agent: profile.id, tool: call.name, args: this.parseArgs(effective.args) }))
                         : await this.decideLegacy(effective, profile.id, sandboxDecisions);
+                settle = (verdict as { settle?: SettleHook }).settle;
                 if (!verdict.run) {
                     result = verdict.message; success = false;
                     decision = verdict.decision;
@@ -1956,6 +1969,7 @@ export class AgentEngine {
                         result = `Tool call "${call.name}" refused: ${held.problem}`;
                     } else {
                         try {
+                            started = true;
                             ({ result, success, outcome, errorCode } = await this.runToolDef(
                                 effective, toolDef, profile.id, depth, sandboxDecisions, principal, verdict.mode === 'dry_run', held?.values,
                                 approval?.id ?? hashArgs({ run: this.currentRunId ?? null, agent: profile.id, tool: call.name, args: this.parseArgs(effective.args) }),
@@ -1978,6 +1992,13 @@ export class AgentEngine {
             }
             call = effective;
         }
+        } finally {
+            if (settle) {
+                // A store that is down does not break the result: the reservation stays pending (it keeps counting) and the audit says so.
+                try { await settle(started ? (outcome ?? (success ? 'ok' : 'error')) : 'not_started'); }
+                catch (err) { settleError = err instanceof Error ? err.message : String(err); }
+            }
+        }
 
         await this.auditLogger.log({ agentId: profile.id, tool: call.name, inputPreview: call.args, success, durationMs: Date.now() - callStart, sessionId: this.opts.sessionId });
         await this.recordAudit({
@@ -1995,6 +2016,7 @@ export class AgentEngine {
             ...(credentials ? { credentials } : {}),
             ...(mandate ? { mandate } : {}),
             ...(exceeded ? { exceeded } : {}),
+            ...(settleError ? { settleError } : {}),
             sandbox: sandboxDecisions,
             meta: toolDef?.meta,
         });
@@ -2151,7 +2173,7 @@ export class AgentEngine {
     private async recordAudit(c: {
         startedAt: number; agentId: string; chain?: string[]; /** Whom the call acted for, when the principal of the engine does not say (a stored approval run by a worker). */ userId?: string; tool: string; rawArgs: string | Record<string, unknown>;
         decision: AuditDecision; reason?: string; outcome?: AuditOutcome; errorCode?: string; sandbox?: AuditSandboxDecision[];
-        approval?: { id: string; by: ApproverRef; authority?: ApproverAuthority; reason?: string }; credentials?: AuditCredential[]; mandate?: AuditMandate; exceeded?: AuditMandate; meta?: Record<string, unknown>;
+        approval?: { id: string; by: ApproverRef; authority?: ApproverAuthority; reason?: string }; credentials?: AuditCredential[]; mandate?: AuditMandate; exceeded?: AuditMandate; settleError?: string; meta?: Record<string, unknown>;
     }): Promise<void> {
         if (!this.audit.enabled) return;
         let args: unknown = c.rawArgs;
@@ -2183,6 +2205,7 @@ export class AgentEngine {
             ...(c.credentials ? { credentials: c.credentials } : {}),
             ...(c.mandate ? { mandate: c.mandate } : {}),
             ...(c.exceeded ? { exceeded: c.exceeded } : {}),
+            ...(c.settleError ? { settleError: c.settleError } : {}),
             ...(c.sandbox && c.sandbox.length > 0 ? { sandbox: c.sandbox } : {}),
             ...(c.meta ? { meta: c.meta } : {}),
         };

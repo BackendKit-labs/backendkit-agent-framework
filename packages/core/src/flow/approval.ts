@@ -1,5 +1,5 @@
 import type {
-    ApprovalOutcome, ApprovalRequest, ApprovalStore, Approver, ApproverDirectory, ApproverRef, Identity, Principal, ToolPolicy,
+    ApprovalOutcome, ApprovalRequest, ApprovalStore, Approver, ApproverDirectory, ApproverRef, Identity, Principal, SettleHook, ToolPolicy,
 } from '../governance/types';
 import { checkApproval } from '../governance/approval';
 import { createHash } from 'node:crypto';
@@ -58,11 +58,15 @@ export interface FlowApprovals {
     forbidSelfApproval?: boolean;
 }
 
+/**
+ * What the approval of a step decided. `settle` is what the policy set aside for the step (SPEC-0047 D7): whoever runs the step settles it once,
+ * with the step's outcome when it ran and `not_started` when it did not.
+ */
 export type StepApproval =
-    | { kind: 'proceed' }
-    | { kind: 'rejected'; reason: string }
-    | { kind: 'denied'; reason: string }
-    | { kind: 'pending'; approvalId: string };
+    | { kind: 'proceed'; settle?: SettleHook }
+    | { kind: 'rejected'; reason: string; settle?: SettleHook }
+    | { kind: 'denied'; reason: string; settle?: SettleHook }
+    | { kind: 'pending'; approvalId: string; settle?: SettleHook };
 
 export function stepApprovalId(runId: string, stepId: string): string {
     return `${runId}-${stepId}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 128);
@@ -70,6 +74,23 @@ export function stepApprovalId(runId: string, stepId: string): string {
 
 export async function decideStepApproval(
     a: FlowApprovals, flow: string, runId: string, step: FlowStep, previous: Record<string, string>, output?: string, call?: StepCall, redact?: (text: string) => string, prompt?: string,
+    /** The idempotency key the step will run with (`runId:stepId:attempt`), so a policy that reserves usage keys it the same way (SPEC-0047 D8). */
+    idempotencyKey?: string,
+): Promise<StepApproval> {
+    const held: { settle?: SettleHook } = {};
+    try {
+        const verdict = await decide(a, flow, runId, step, previous, output, call, redact, prompt, idempotencyKey, held);
+        return held.settle ? { ...verdict, settle: held.settle } : verdict;
+    } catch (err) {
+        // Failed after a policy set something aside: it never started, so give it back before failing.
+        await Promise.resolve(held.settle?.('not_started')).catch(() => undefined);
+        throw err;
+    }
+}
+
+async function decide(
+    a: FlowApprovals, flow: string, runId: string, step: FlowStep, previous: Record<string, string>, output: string | undefined, call: StepCall | undefined,
+    redact: ((text: string) => string) | undefined, prompt: string | undefined, idempotencyKey: string | undefined, held: { settle?: SettleHook },
 ): Promise<StepApproval> {
     const principal: Principal = { agentId: step.agent, sessionId: runId, chain: a.chain ?? [], ...(a.identity ?? {}) };
     const human = step.gate?.approval === 'human';
@@ -83,7 +104,9 @@ export async function decideStepApproval(
             tool: { name: `flow.step:${step.id}`, description: `step "${step.id}" of flow "${flow}"`, parameters: { type: 'object', properties: {} }, execute: async () => '' },
             // For a tool step the policy sees the arguments of the call, so that a limit of amount can measure them.
             args: call ? { ...call.args } : { input: previous, ...(output !== undefined ? { output } : {}) },
+            ...(idempotencyKey !== undefined ? { idempotencyKey } : {}),
         });
+        held.settle = d.settle;
         if (d.effect === 'deny') return { kind: 'denied', reason: d.reason };
         if (d.effect === 'ask') {
             reason = d.reason;

@@ -88,7 +88,7 @@ export type { MCPServerConfig, MCPToolFacts } from './mcp/types';
 // ── Governance contracts (SPEC-0014): principal, policy, approval, audit ─────────
 export type {
     Principal, Identity,
-    ToolCall, PolicyDecision, ToolPolicy,
+    ToolCall, PolicyDecision, ToolPolicy, SettleHook, SettleOutcome,
     ApproverKind, ApproverRef, ApproverProfile, ApproverDirectory, ApproverAuthority, CredentialRequest, CredentialLease, CredentialBroker, AuditCredential, AuditMandate, ApprovalSubject, ApprovalRequest, ApprovalOutcome, Approver,
     ApprovalStatus, StoredApproval, ApprovalStore,
     AuditDecision, AuditOutcome, AuditSandboxDecision, AuditEvent, AuditSink,

@@ -25,6 +25,12 @@ const MINUTE = 60_000;
 const PREFIX = /^[A-Za-z_][A-Za-z0-9_]{0,40}$/;
 const SCHEMA = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
 
+/**
+ * The bound of `bucket > ?` as an integer a BIGINT column takes. A window need not be whole milliseconds (`seconds: 1.0005`) and may be huge,
+ * while `bucket` is whole: `bucket > t` is `bucket > floor(t)`, and below the safest integer nothing is left out anyway.
+ */
+const threshold = (t: number): number => Math.max(Number.MIN_SAFE_INTEGER, Math.floor(t));
+
 export class SqlUsageStore implements UsageStore {
     protected readonly entries: string;
     protected readonly values: string;
@@ -141,7 +147,7 @@ export class SqlUsageStore implements UsageStore {
         if (typeof token !== 'string' || token.length === 0) throw new Error(`usage: no reservation "${String(token)}"`);
         const done = await this.client.query(
             `UPDATE ${this.entries} SET status = ?, settled_at = ?, released_by = ?, released_reason = ? WHERE token = ? AND status = 'pending'`,
-            [how, new Date().toISOString(), by?.id ?? null, by?.reason ?? null, token],
+            [how, new Date(await this.now(this.client)).toISOString(), by?.id ?? null, by?.reason ?? null, token],
         );
         if (done.rowCount > 0) return;
         const known = await this.client.query(`SELECT token FROM ${this.entries} WHERE token = ?`, [token]);
@@ -152,7 +158,7 @@ export class SqlUsageStore implements UsageStore {
     private async usageOf(tx: SqlQueryable, r: UsageReservationRequest, now: number): Promise<Usage> {
         // An entry counts until the END of its minute plus the window: `now < bucket + 1 min + window`, never less than the exact window.
         const since = (windowSeconds: number | undefined): [string, unknown[]] =>
-            windowSeconds === undefined ? ['', []] : [' AND e.bucket > ?', [now - MINUTE - windowSeconds * 1000]];
+            windowSeconds === undefined ? ['', []] : [' AND e.bucket > ?', [threshold(now - MINUTE - windowSeconds * 1000)]];
         const measures: Usage['measures'] = [];
         for (const a of r.amounts) {
             const [cond, args] = since(a.windowSeconds);

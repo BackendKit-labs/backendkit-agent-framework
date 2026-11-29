@@ -38,6 +38,16 @@ afterAll(async () => {
         expect((await s.reserve({ key: 'c', ...hour(10, new Date(realNow.getTime() + 86_400_000)) })).ok).toBe(true);
     });
 
+    it('a window that is not a whole number of milliseconds, or is huge, works as in the stores of core', async () => {
+        const s = new PostgresUsageStore(newPool(2), { schema }); await s.migrate();
+        for (const windowSeconds of [1.0005, 0.0015, 1e20]) {
+            const mandateId = `odd-window-${windowSeconds}-${Math.random()}`;
+            const r = (key: string) => s.reserve({ mandateId, key, amounts: [{ name: 'amount', value: 1, total: 1, windowSeconds }], uses: { total: 1, windowSeconds } });
+            expect((await r('a')).ok).toBe(true);
+            expect((await r('b')).ok).toBe(false);
+        }
+    });
+
     it('two hundred reservations at once over a pool of ten against a total of 25: exactly 25 pass', async () => {
         const s = new PostgresUsageStore(newPool(10), { schema }); await s.migrate();
         const mandateId = `race-${Math.random()}`;

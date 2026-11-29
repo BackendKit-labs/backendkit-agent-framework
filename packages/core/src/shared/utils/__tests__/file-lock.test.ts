@@ -75,7 +75,7 @@ describe('learning stores do not lose concurrent changes (D-03, B-09)', () => {
         const rule = (i: number) => ({ id: `r${i}`, rule: { i }, approvedAt: new Date().toISOString(), approvedBy: { kind: 'human', id: 'ana' } }) as never;
         await Promise.all(Array.from({ length: 20 }, (_, i) => (i % 2 ? one : two).add(rule(i))));
         expect((await one.list()).map(r => r.id).sort()).toEqual(Array.from({ length: 20 }, (_, i) => `r${i}`).sort());
-    });
+    }, 30_000);   // twenty lock files one after another: seconds on a loaded Windows runner
 
     it('lessons too, adds and removes mixed', async () => {
         const path = join(dir, 'lessons.json');

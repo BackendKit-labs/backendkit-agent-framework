@@ -6,7 +6,7 @@ import type {
     LessonUnitInfo, TaughtLesson, TeachInput, ApprovedRule, ApproverRef, Experience, LearnedPattern, Learning, MemoryStoreBackend, ApprovalStore, StoredApproval,
 } from '@backendkit-labs/agent-core';
 import type { GateRecord } from '../flow/ComplianceGate';
-import { ENTERPRISE_DOMAINS, SEVERITY_THRESHOLD } from '../reflection/domains';
+import { ENTERPRISE_DOMAINS, SEVERITY_THRESHOLD } from './domains';
 import { VaultRuleStore } from './VaultRuleStore';
 import type { RuleOutcomes } from './VaultRuleStore';
 
@@ -66,8 +66,6 @@ const asApprover = (who: string | ApproverRef): ApproverRef => typeof who === 's
  * - **Threshold by severity:** critical 1, high 2, medium and low 3.
  * - **A person decides:** a pattern proposes a rule, and it applies only after `approvePromotion`.
  * - **The vault holds the rules** as YAML, so they are auditable and versionable with git.
- *
- * Replaces `EnterpriseReflection`, which stays but is deprecated.
  */
 export class EnterpriseLearning {
     readonly learning: Learning;

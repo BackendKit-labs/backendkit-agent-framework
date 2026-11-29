@@ -22,7 +22,7 @@ import { ReflectionEngine } from '@backendkit-labs/agent-core';
 import { FailureRecord, ReflectionDomain, generateFailureId } from '@backendkit-labs/agent-core';
 
 type Severity = 'critical' | 'high' | 'medium' | 'low';
-import { cwdToProjectKey } from '@backendkit-labs/agent-core';
+import { resolveProjectDir } from '@backendkit-labs/agent-core';
 
 // ── Constantes ───────────────────────────────────────────────────────────────
 
@@ -469,8 +469,7 @@ export class HistoricalLoader {
    */
   private resolveProjectAuditsDir(projectRoot: string): string | null {
     const home = process.env.USERPROFILE ?? process.env.HOME ?? os.homedir();
-    const projectKey = cwdToProjectKey(projectRoot);
-    return path.join(home, `.${this.appName}`, 'projects', projectKey, 'audits');
+    return path.join(resolveProjectDir(path.join(home, `.${this.appName}`, 'projects'), projectRoot), 'audits');
   }
 
   /**

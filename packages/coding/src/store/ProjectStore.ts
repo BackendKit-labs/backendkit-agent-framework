@@ -2,7 +2,7 @@ import { readFileSync, mkdirSync, existsSync, readdirSync } from 'fs';
 import { join, basename } from 'path';
 import { homedir } from 'os';
 import type { ProjectStoreData, SessionUpdates } from './types';
-import { cwdToProjectKey, atomicWriteSync } from '@backendkit-labs/agent-core';
+import { resolveProjectDir, atomicWriteSync } from '@backendkit-labs/agent-core';
 import { compactSessionContent } from '../cli/checkpoint';
 
 const SESSION_COMPACT_THRESHOLD = 8192; // bytes — matches core's SESSION_MAX_BYTES
@@ -13,7 +13,7 @@ export class ProjectStore implements ProjectStoreData {
 
     constructor(cwd: string, appName = 'bk-agent') {
         this.homeDir = join(homedir(), `.${appName}`);
-        this.projectDir = join(this.homeDir, 'projects', cwdToProjectKey(cwd));
+        this.projectDir = resolveProjectDir(join(this.homeDir, 'projects'), cwd);
         mkdirSync(join(this.projectDir, 'audits'), { recursive: true });
         mkdirSync(join(this.projectDir, 'memory'), { recursive: true });
         this.initSessionFile(cwd);

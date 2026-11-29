@@ -28,7 +28,7 @@ import {
 import { ComplianceGate, ComplianceGateError } from './ComplianceGate';
 import type { GateRecord } from './ComplianceGate.js';
 
-/** Something that learns from the outcome of each gate: `EnterpriseLearning` (or the deprecated `EnterpriseReflection`). */
+/** Something that learns from the outcome of each gate: `EnterpriseLearning`. */
 export interface GateOutcomeRecorder {
     recordGateOutcome(record: GateRecord): Promise<unknown>;
 }

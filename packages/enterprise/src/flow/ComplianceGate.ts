@@ -20,7 +20,7 @@ export interface GateCriterion {
     description: string;
     /**
      * Enterprise domain this criterion belongs to (e.g. 'legal', 'rrhh').
-     * Used by GateReflectionBridge to file incidents in the correct domain catalog.
+     * Used by EnterpriseLearning to file what the gate taught in the right domain.
      */
     domain?: string;
     /**

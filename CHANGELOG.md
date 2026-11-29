@@ -9,6 +9,12 @@
 - **Migración automática:** la primera vez que se abre un proyecto, si existe la carpeta de la clave antigua se renombra a la nueva: nadie pierde su memoria al actualizar. Si dos proyectos ya compartían carpeta, se la queda el primero que se abra (lo ya mezclado no se puede separar) y el otro empieza vacío. Si el renombrado falla (carpeta en uso) se sigue usando la antigua y se reintenta la próxima vez.
 - Nuevos exports en core: `resolveProjectDir(projectsRoot, cwd)` y `legacyProjectKey(cwd)`. **Cambio:** `cwdToProjectKey` devuelve la clave nueva (con la huella).
 
+**`EnterpriseReflection` retirado (agent-enterprise).** Estaba obsoleto desde que llegó `EnterpriseLearning`, que hace lo mismo sobre el aprendizaje de core (`recordGateOutcome(record)`, `approvePromotion`, reglas en el YAML del vault).
+
+- **Se borran** `EnterpriseReflection`, `EnterpriseReflectionOptions`, `PendingPromotion`, la función suelta `recordGateOutcome` y `GateBridgeResult`.
+- **Se mantienen** `ENTERPRISE_DOMAINS` y `SEVERITY_THRESHOLD` (ahora en `learning/domains`, mismo export).
+- **Cambio que rompe:** quien use `EnterpriseReflection` pasa a `new EnterpriseLearning({ vaultPath })`; `FlowRunner` acepta cualquiera que tenga `recordGateOutcome`.
+
 ## v0.50.24 (2026-11-28)
 
 **Backlog de la auditoría externa del 2026-11-26.** Seguridad (sal SD-JWT, https para AVAL, raíz de workspace, ruta personal fuera del conector ai-vault), fiabilidad (webhooks que se reintentan, claims con el reloj de la base de datos, streams colgados, razonamiento que no se paga dos veces) y coste.

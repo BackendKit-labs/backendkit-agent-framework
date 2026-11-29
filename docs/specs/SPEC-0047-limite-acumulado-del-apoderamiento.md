@@ -177,3 +177,9 @@ Todas respondidas por el autor el 2026-11-29:
     - la validación de las peticiones es una copia de la de `core`, y la batería mantiene las dos iguales;
     - `schema` solo existe en Postgres.
   - **Pruebas de Postgres:** `REQUIRE_POSTGRES` hace que fallen en lugar de saltarse si falta `TEST_POSTGRES_URL`. La CI lo activa.
+  - **Verificación independiente: PASS**, con una brecha media: una ventana con fracciones de milisegundo, o enorme, hacía fallar a Postgres. Se corrigió redondeando el límite hacia abajo y acotándolo, con su prueba.
+  - **Tres brechas menores, cerradas en el contrato** para que valgan en todos los almacenes:
+    - `mandateId` y `key` tienen como máximo 512 bytes y no pueden llevar NUL, para no superar el tamaño de fila de un índice de Postgres;
+    - el quién y el por qué de `release` tampoco pueden llevar NUL;
+    - `pending` lista por orden de reserva: en SQL lo da un número de secuencia por mandato, asignado bajo el lock.
+  - Tienen dos casos nuevos en la batería. Las 6 mutaciones los rompen.

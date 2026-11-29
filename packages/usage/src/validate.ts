@@ -6,11 +6,14 @@ import type { UsageReservationRequest } from '@backendkit-labs/agent-core';
  */
 const NAME = /^[a-z][a-z0-9_]{0,31}$/;
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+/** An id the shared stores can index and keep as text: non-empty, at most 512 bytes in UTF-8, no NUL. */
+const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && !v.includes('\u0000') && Buffer.byteLength(v, 'utf8') <= 512;
+const isNote = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && !v.includes('\u0000');
 
 export function validateRequest(r: UsageReservationRequest): void {
     if (!r || typeof r !== 'object') throw new Error('usage: a reservation request has to be an object');
-    if (typeof r.mandateId !== 'string' || r.mandateId.length === 0) throw new Error('usage: mandateId has to be a non-empty string');
-    if (typeof r.key !== 'string' || r.key.length === 0) throw new Error('usage: key has to be a non-empty string');
+    if (!isId(r.mandateId)) throw new Error('usage: mandateId has to be a non-empty string of at most 512 bytes, without NUL');
+    if (!isId(r.key)) throw new Error('usage: key has to be a non-empty string of at most 512 bytes, without NUL');
     if (!Array.isArray(r.amounts)) throw new Error('usage: amounts has to be a list');
     const seen = new Set<string>();
     for (const a of r.amounts) {
@@ -33,5 +36,5 @@ export function validateOutcome(how: unknown): asserts how is 'counted' | 'relea
 }
 
 export function validateBy(by: { id: string; reason: string }): void {
-    if (!by || typeof by.id !== 'string' || !by.id || typeof by.reason !== 'string' || !by.reason) throw new Error('usage: release needs who releases it and why');
+    if (!by || !isNote(by.id) || !isNote(by.reason)) throw new Error('usage: release needs who releases it and why, without NUL');
 }

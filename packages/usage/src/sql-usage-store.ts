@@ -64,6 +64,7 @@ export class SqlUsageStore implements UsageStore {
                 token TEXT PRIMARY KEY,
                 mandate_id TEXT NOT NULL,
                 idem_key TEXT NOT NULL,
+                seq BIGINT NOT NULL,
                 bucket BIGINT NOT NULL,
                 at TEXT NOT NULL,
                 status TEXT NOT NULL,
@@ -78,6 +79,8 @@ export class SqlUsageStore implements UsageStore {
                 value DOUBLE PRECISION NOT NULL,
                 PRIMARY KEY (token, name)
             )`,
+            // The order of reservation within a mandate: what `pending` lists by, also for two in one millisecond.
+            `CREATE UNIQUE INDEX IF NOT EXISTS ${this.indexPrefix}_seq_idx ON ${this.entries} (mandate_id, seq)`,
             `CREATE INDEX IF NOT EXISTS ${this.indexPrefix}_live_idx ON ${this.entries} (mandate_id, status, bucket)`,
             // The same key is one reservation while it is not released: what makes a retry count once (D8).
             `CREATE UNIQUE INDEX IF NOT EXISTS ${this.indexPrefix}_key_idx ON ${this.entries} (mandate_id, idem_key) WHERE status <> 'released'`,
@@ -108,9 +111,11 @@ export class SqlUsageStore implements UsageStore {
                 if (before.uses && before.uses.used + 1 > before.uses.total) return { ok: false, usage: before, over: { uses: true, needs: 1 } };
             }
             const token = randomUUID();
+            // Under the lock of the mandate, so two reservations never take the same number.
+            const last = await tx.query(`SELECT COALESCE(MAX(seq), 0) AS n FROM ${this.entries} WHERE mandate_id = ?`, [r.mandateId]);
             await tx.query(
-                `INSERT INTO ${this.entries} (token, mandate_id, idem_key, bucket, at, status, is_use) VALUES (?, ?, ?, ?, ?, 'pending', ?)`,
-                [token, r.mandateId, r.key, Math.floor(now / MINUTE) * MINUTE, new Date(now).toISOString(), r.uses ? 1 : 0],
+                `INSERT INTO ${this.entries} (token, mandate_id, idem_key, seq, bucket, at, status, is_use) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)`,
+                [token, r.mandateId, r.key, Number(last.rows[0]?.n ?? 0) + 1, Math.floor(now / MINUTE) * MINUTE, new Date(now).toISOString(), r.uses ? 1 : 0],
             );
             for (const a of r.amounts) await tx.query(`INSERT INTO ${this.values} (token, name, value) VALUES (?, ?, ?)`, [token, a.name, a.value]);
             // Its own minute is always inside every window, so what is used now is what was used plus this reservation.
@@ -129,7 +134,7 @@ export class SqlUsageStore implements UsageStore {
 
     async pending(mandateId: string): Promise<PendingReservation[]> {
         const { rows } = await this.client.query(
-            `SELECT token, idem_key, at FROM ${this.entries} WHERE mandate_id = ? AND status = 'pending' ORDER BY at, token`, [mandateId],
+            `SELECT token, idem_key, at FROM ${this.entries} WHERE mandate_id = ? AND status = 'pending' ORDER BY seq`, [mandateId],
         );
         // A plain array of this module: a driver's own (node:sqlite builds them in another realm) would not deep-equal one built here.
         const out: PendingReservation[] = [];

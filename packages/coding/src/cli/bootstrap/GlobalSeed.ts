@@ -1,7 +1,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { createHash } from 'crypto';
-import { getFrameworkDir, cwdToProjectKey } from '@backendkit-labs/agent-core';
+import { getFrameworkDir, resolveProjectDir } from '@backendkit-labs/agent-core';
 import { DEFAULT_CONFIG } from './config';
 import { skillToMd } from '../skills/parse-md-skill';
 import type { Skill } from '@backendkit-labs/agent-core';
@@ -155,8 +155,7 @@ export async function runGlobalSeed(
     const skillsGlobal = path.join(skillsDir, 'global');
     const skillsPacks  = path.join(skillsDir, 'packs');
     const projectsDir  = path.join(globalDir, 'projects');
-    const projectKey   = cwdToProjectKey(cwd);
-    const projectDir   = path.join(projectsDir, projectKey);
+    const projectDir   = resolveProjectDir(projectsDir, cwd);
     const projectName  = path.basename(cwd);
 
     const result: SeedResult = {

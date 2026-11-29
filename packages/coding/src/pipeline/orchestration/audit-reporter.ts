@@ -29,7 +29,7 @@ import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs/promises';
 import { TaskContext } from './task-context';
-import { cwdToProjectKey } from '@backendkit-labs/agent-core';
+import { resolveProjectDir } from '@backendkit-labs/agent-core';
 import { sanitizeFilename } from '@backendkit-labs/agent-core';
 import { ReflectionEngine, type Learning } from '@backendkit-labs/agent-core';
 import {
@@ -83,7 +83,7 @@ export class AuditReporter {
 
     if (useGlobal) {
       const home = process.env.USERPROFILE ?? process.env.HOME ?? os.homedir();
-      this.docsDir = path.join(home, `.${appName}`, 'projects', cwdToProjectKey(root), 'audits');
+      this.docsDir = path.join(resolveProjectDir(path.join(home, `.${appName}`, 'projects'), root), 'audits');
     } else {
       this.docsDir = path.join(root, 'docs', 'auditorias');
     }

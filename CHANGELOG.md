@@ -1,5 +1,14 @@
 # Changelog
 
+## Sin publicar
+
+**Cada proyecto tiene su propia carpeta de memoria (auditoría D-06).**
+
+- **Antes:** la carpeta `~/.<app>/projects/<clave>/` se nombraba con la ruta cambiando por `-` todo lo que no fuera letra, número o `-`. Proyectos como `my app` y `my-app`, `a/b` y `a-b` o `api.v2` y `api-v2` compartían carpeta: el agente de código de uno cargaba en el prompt el contexto, la sesión y las lecciones del otro, y mezclaba checkpoints, auditorías y lo aprendido.
+- **Ahora:** la clave lleva además una huella de la ruta exacta (`cwdToProjectKey`), y la carpeta se obtiene con `resolveProjectDir` / `getProjectDir`, que todos los sitios usan (ProjectStore, contexto, sesión, lecciones, learning, auditorías, reflection, arranque).
+- **Migración automática:** la primera vez que se abre un proyecto, si existe la carpeta de la clave antigua se renombra a la nueva: nadie pierde su memoria al actualizar. Si dos proyectos ya compartían carpeta, se la queda el primero que se abra (lo ya mezclado no se puede separar) y el otro empieza vacío. Si el renombrado falla (carpeta en uso) se sigue usando la antigua y se reintenta la próxima vez.
+- Nuevos exports en core: `resolveProjectDir(projectsRoot, cwd)` y `legacyProjectKey(cwd)`. **Cambio:** `cwdToProjectKey` devuelve la clave nueva (con la huella).
+
 ## v0.50.24 (2026-11-28)
 
 **Backlog de la auditoría externa del 2026-11-26.** Seguridad (sal SD-JWT, https para AVAL, raíz de workspace, ruta personal fuera del conector ai-vault), fiabilidad (webhooks que se reintentan, claims con el reloj de la base de datos, streams colgados, razonamiento que no se paga dos veces) y coste.

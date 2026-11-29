@@ -16,7 +16,7 @@ import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs/promises';
 import { FailureRecord, ReflectionDomain, DetectedPattern } from './types';
-import { cwdToProjectKey } from '../shared/utils/project-key';
+import { resolveProjectDir } from '../shared/utils/project-key';
 import { atomicWrite } from '../shared/utils/atomic-write';
 
 // ── Constantes ───────────────────────────────────────────────────────────────
@@ -43,7 +43,7 @@ export class FailureCatalog {
 
     if (useGlobal) {
       const home = process.env.USERPROFILE ?? process.env.HOME ?? os.homedir();
-      this.catalogDir = path.join(home, `.${appName}`, 'projects', cwdToProjectKey(root), 'reflection');
+      this.catalogDir = path.join(resolveProjectDir(path.join(home, `.${appName}`, 'projects'), root), 'reflection');
     } else {
       this.catalogDir = path.join(root, '.reflection');
     }

@@ -13,7 +13,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { atomicWrite } from '../shared/utils/atomic-write';
-import { cwdToProjectKey } from '../shared/utils/project-key';
+import { resolveProjectDir } from '../shared/utils/project-key';
 
 // ── Constantes ───────────────────────────────────────────────────────────────
 
@@ -70,7 +70,7 @@ export class DomainRegistry {
 
     this.globalCatalogPath = path.join(home, `.${appName}`, 'domains', CATALOG_FILENAME);
     this.activeDomainsPath = path.join(
-      home, `.${appName}`, 'projects', cwdToProjectKey(root), 'domains', ACTIVE_FILENAME
+      resolveProjectDir(path.join(home, `.${appName}`, 'projects'), root), 'domains', ACTIVE_FILENAME
     );
   }
 

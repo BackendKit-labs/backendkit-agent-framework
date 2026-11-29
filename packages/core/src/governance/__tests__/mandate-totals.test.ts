@@ -199,3 +199,43 @@ describe('two engines over one usage file (two processes)', () => {
         expect(await new FileUsageStore(file).pending('m-1')).toEqual([]);
     }, 60_000);
 });
+
+describe('delegations (ask_agent) settle too (found by the independent verification of the first slice)', () => {
+    function delegating(m: Mandate, usage: UsageStore, policies: ToolPolicy[] = []) {
+        const { transport } = createMockTransport();
+        const audit = new MemoryAuditSink();
+        const script: Turn[] = [
+            { tool_calls: [{ id: 'd1', name: 'ask_agent', args: { agent_id: 'helper', question: 'check the invoice' } }] },
+            { content: 'the helper answers' },
+            { content: 'done' },
+        ];
+        const e = createBaseEngine({
+            requireAgentIdentity: false, providers: { mock: createScriptedProvider(script) }, defaultProvider: 'mock',
+            agents: [{ ...testAgent, allowedTools: [], delegatesTo: ['helper'] }, { ...testAgent, id: 'helper', name: 'Helper', allowedTools: [], delegatesTo: [] }],
+            defaultAgent: testAgent.id, tools: [], transport, workingDir: process.cwd(), audit, identity: { userId: 'carlos' },
+            policy: [mandatePolicy({ verifier: { verify: async () => ({ ok: true, mandate: m }) }, usage }), ...policies],
+        } as never);
+        return { run: () => e.run('delegate'), audit };
+    }
+    const m = mandate({ uses: { total: 2 } }, { actions: ['ask_agent'] });
+
+    it('an allowed delegation is counted, and nothing is left pending', async () => {
+        const usage = new MemoryUsageStore();
+        const { run, audit } = delegating(m, usage);
+        await run();
+        expect(audit.events.find(e => e.tool === 'ask_agent')).toMatchObject({ decision: 'allow', outcome: 'ok' });
+        expect(await usage.pending('m-1')).toEqual([]);
+        const r = await usage.reserve({ mandateId: 'm-1', key: 'probe', amounts: [], uses: { total: 2 } });
+        expect(r.ok && r.usage.uses).toEqual({ used: 2, total: 2 });   // the delegation used 1, the probe 1
+    });
+
+    it('a delegation another policy denies is released: nothing pending, the total intact', async () => {
+        const usage = new MemoryUsageStore();
+        const { run, audit } = delegating(m, usage, [{ decide: () => ({ effect: 'deny', reason: 'another policy says no' }) }]);
+        await run();
+        expect(audit.events.find(e => e.tool === 'ask_agent')).toMatchObject({ decision: 'deny' });
+        expect(await usage.pending('m-1')).toEqual([]);
+        const r = await usage.reserve({ mandateId: 'm-1', key: 'probe', amounts: [], uses: { total: 2 } });
+        expect(r.ok && r.usage.uses).toEqual({ used: 1, total: 2 });
+    });
+});

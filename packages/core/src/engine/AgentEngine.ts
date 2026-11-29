@@ -33,6 +33,7 @@ import type {
     Identity,
     Principal,
     SettleHook,
+    SettleOutcome,
     ToolCall,
     ToolPolicy,
 } from '../governance/types';
@@ -299,6 +300,12 @@ function metricsEvent(
         ...(usage?.cacheReadTokens !== undefined ? { cache_read_tokens: usage.cacheReadTokens } : {}),
         ...(usage?.cacheWriteTokens !== undefined ? { cache_write_tokens: usage.cacheWriteTokens } : {}),
     };
+}
+
+/** Settles what a policy set aside for a delegation (SPEC-0047 D7). A store that fails does not break the delegation: its error is returned for the audit. */
+async function settleDelegation(settle: SettleHook | undefined, outcome: SettleOutcome): Promise<string | undefined> {
+    if (!settle) return undefined;
+    try { await settle(outcome); return undefined; } catch (err) { return err instanceof Error ? err.message : String(err); }
 }
 
 export class AgentEngine {
@@ -919,10 +926,13 @@ export class AgentEngine {
             await this.recordAudit({ ...audit, decision: verdict.decision, reason: verdict.reason });
             return verdict.message;
         }
-        const result = await this.bus.runSingle({ ...call, fromAgentId: profile.id, chain });
+        let result;
+        try { result = await this.bus.runSingle({ ...call, fromAgentId: profile.id, chain }); }
+        catch (err) { await settleDelegation(verdict.settle, 'error'); throw err; }
+        const settleError = await settleDelegation(verdict.settle, result.error ? 'error' : 'ok');
         await this.recordAudit({
             ...audit, decision: 'allow', ...(verdict.approval ? { approval: verdict.approval } : {}),
-            ...(result.error ? { reason: result.error } : {}), outcome: result.error ? 'error' : 'ok',
+            ...(result.error ? { reason: result.error } : {}), outcome: result.error ? 'error' : 'ok', ...(settleError ? { settleError } : {}),
         });
         return result.error ? `Error: ${result.error}` : result.content;
     }
@@ -1255,7 +1265,7 @@ export class AgentEngine {
     private async authorizeDelegation(
         profile: AgentProfile, call: { agentId: string; question: string; context?: string }, chain: string[], approved?: ToolCall['approved'],
     ): Promise<
-        | { ok: true; approval?: { id: string; by: ApproverRef; authority?: ApproverAuthority; reason?: string } }
+        | { ok: true; approval?: { id: string; by: ApproverRef; authority?: ApproverAuthority; reason?: string }; settle?: SettleHook }
         | { ok: false; message: string; decision: AuditDecision; reason: string }
     > {
         if (call.agentId === profile.id) {
@@ -1281,10 +1291,15 @@ export class AgentEngine {
         if (!who.ok) return { ok: false, message: `Tool call "ask_agent" denied: ${who.reason}`, decision: 'deny', reason: who.reason };
         if (!this.governed) return { ok: true };
         // In the policy path a delegation is a call like any other: the policies may deny it or ask first.
-        const verdict = await this.gate.decide(ASK_AGENT_TOOL, JSON.stringify(delegationArgs(call)), who.identity ? { ...base, agentIdentity: who.identity } : base, [], approved);
-        return verdict.run
-            ? { ok: true, ...(verdict.approval ? { approval: verdict.approval } : {}) }
-            : { ok: false, message: verdict.message, decision: verdict.decision, reason: verdict.reason };
+        // Keyed as a tool call is (SPEC-0047 D8): the stored approval, or this run, agent and question.
+        const key = approved?.approvalId ?? hashArgs({ run: this.currentRunId ?? null, agent: profile.id, tool: ASK_AGENT_TOOL.name, args: delegationArgs(call) });
+        const verdict = await this.gate.decide(ASK_AGENT_TOOL, JSON.stringify(delegationArgs(call)), who.identity ? { ...base, agentIdentity: who.identity } : base, [], approved, key);
+        if (!verdict.run) {
+            // It will not run: what a policy set aside for it is released now (SPEC-0047 D7).
+            await settleDelegation(verdict.settle, 'not_started');
+            return { ok: false, message: verdict.message, decision: verdict.decision, reason: verdict.reason };
+        }
+        return { ok: true, ...(verdict.approval ? { approval: verdict.approval } : {}), ...(verdict.settle ? { settle: verdict.settle } : {}) };
     }
 
     /** Whether `profile` is offered `ask_agent`: only the default agent, and only with someone registered to delegate to. */
@@ -1500,12 +1515,14 @@ export class AgentEngine {
                 const validCalls: typeof askAgentCalls = [];
                 // Who approved each delegation that asked first: its audit event says so, as for any approved tool call.
                 const approvals = new Map<string, { id: string; by: ApproverRef; authority?: ApproverAuthority; reason?: string }>();
+                const settles = new Map<string, SettleHook>();
                 for (const call of askAgentCalls) {
                     const startedAt = Date.now();
                     const refused = await this.authorizeDelegation(currentProfile, call, callerChain);
                     if (refused.ok) {
                         validCalls.push(call);
                         if (refused.approval) approvals.set(call.id, refused.approval);
+                        if (refused.settle) settles.set(call.id, refused.settle);
                         continue;
                     }
                     this.transport.emit({ type: 'tool_result', name: 'ask_agent', agent_id: currentProfile.id, success: false, preview: refused.message.slice(0, 120) });
@@ -1526,9 +1543,16 @@ export class AgentEngine {
                         chain:       callerChain,
                     }));
 
-                    const results = validCalls.length >= 2
-                        ? await this.bus.runParallel(requests)
-                        : [await this.bus.runSingle(requests[0])];
+                    let results;
+                    try {
+                        results = validCalls.length >= 2
+                            ? await this.bus.runParallel(requests)
+                            : [await this.bus.runSingle(requests[0])];
+                    } catch (err) {
+                        // They started: whatever their effect, each counts (SPEC-0047 D6).
+                        for (const c of validCalls) await settleDelegation(settles.get(c.id), 'error');
+                        throw err;
+                    }
 
                     for (let i = 0; i < validCalls.length; i++) {
                         const call = validCalls[i];
@@ -1536,11 +1560,12 @@ export class AgentEngine {
                         const content = result.error ? `Error: ${result.error}` : result.content;
                         this.transport.emit({ type: 'tool_result', name: 'ask_agent', agent_id: currentProfile.id, success: !result.error, preview: content.slice(0, 120) });
                         toolResults.push({ role: 'tool', tool_call_id: call.id, content });
+                        const settleError = await settleDelegation(settles.get(call.id), result.error ? 'error' : 'ok');
                         await this.recordAudit({
                             startedAt, agentId: currentProfile.id, chain: callerChain, tool: 'ask_agent', rawArgs: delegationArgs(call),
                             decision: 'allow', ...(approvals.has(call.id) ? { approval: approvals.get(call.id) } : {}),
                             ...(result.error ? { reason: result.error } : {}),
-                            outcome: result.error ? 'error' : 'ok',
+                            outcome: result.error ? 'error' : 'ok', ...(settleError ? { settleError } : {}),
                         });
                     }
                 }
@@ -2252,10 +2277,14 @@ export class AgentEngine {
                     await this.recordAudit({ startedAt, agentId: id, chain: principal.chain, tool: 'ask_agent', rawArgs: delegationArgs(call), decision: verdict.decision, reason: verdict.reason });
                     throw new Error(verdict.message);
                 }
-                const result = await this.bus.runSingle({ agentId, question, context, fromAgentId: id, depth: depth + 1, chain: principal.chain });
+                const held = verdict.settle;
+                let result;
+                try { result = await this.bus.runSingle({ agentId, question, context, fromAgentId: id, depth: depth + 1, chain: principal.chain }); }
+                catch (err) { await settleDelegation(held, 'error'); throw err; }
+                const settleError = await settleDelegation(held, result.error ? 'error' : 'ok');
                 await this.recordAudit({
                     startedAt, agentId: id, chain: principal.chain, tool: 'ask_agent', rawArgs: delegationArgs(call),
-                    decision: 'allow', ...(result.error ? { reason: result.error } : {}), outcome: result.error ? 'error' : 'ok',
+                    decision: 'allow', ...(result.error ? { reason: result.error } : {}), outcome: result.error ? 'error' : 'ok', ...(settleError ? { settleError } : {}),
                 });
                 return result.content;
             },

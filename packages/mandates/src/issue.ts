@@ -5,7 +5,7 @@
 import { createPublicKey, type KeyObject, randomUUID } from 'node:crypto';
 import type { Mandate } from '@backendkit-labs/agent-core';
 import { signJws, type JwsAlgorithm, type KeyInput } from './jws';
-import { MANDATE_VCT, MANDATE_VCT_V2 } from './verifier';
+import { MANDATE_VCT, MANDATE_VCT_V2, MANDATE_VCT_V3 } from './verifier';
 
 export interface IssueMandateOptions {
     privateKey: KeyInput;
@@ -33,8 +33,9 @@ export interface IssueMandateOptions {
     /** Seconds since the epoch. Required: a mandate has an end. */
     expiresAt: number;
     /**
-     * The credential type. Default: the first profile, or the second when the limits carry `measures` (they cannot travel in the first: a verifier
-     * that does not know them would drop them). Asking for the first profile with measures is an error.
+     * The credential type. Default: the first profile; the second when the limits carry `measures`; the third when they carry a total (a measure
+     * with `total` or `window`, or `uses`, SPEC-0047). What a profile cannot carry is never put in it: a verifier that does not know it would drop
+     * it. Asking for a profile that cannot carry the limits is an error.
      */
     vct?: string;
 }
@@ -47,7 +48,9 @@ function publicJwk(key: KeyObject | string) {
 
 export function issueMandate(o: IssueMandateOptions): string {
     const hasMeasures = (o.limits?.measures?.length ?? 0) > 0;
+    const hasTotals = o.limits?.uses !== undefined || (o.limits?.measures ?? []).some(m => m.total !== undefined || m.window !== undefined);
     if (hasMeasures && o.vct === MANDATE_VCT) throw new Error(`issueMandate: measures need the profile "${MANDATE_VCT_V2}"`);
+    if (hasTotals && o.vct !== undefined && o.vct !== MANDATE_VCT_V3) throw new Error(`issueMandate: totals (total, window, uses) need the profile "${MANDATE_VCT_V3}"`);
     const payload: Record<string, unknown> = {
         iss: o.issuer,
         sub: o.subject,
@@ -56,7 +59,7 @@ export function issueMandate(o: IssueMandateOptions): string {
         nbf: o.notBefore ?? Math.floor(Date.now() / 1000),
         exp: o.expiresAt,
         ...(o.holderKey !== undefined ? { cnf: { jwk: publicJwk(o.holderKey) } } : {}),
-        vct: o.vct ?? (hasMeasures ? MANDATE_VCT_V2 : MANDATE_VCT),
+        vct: o.vct ?? (hasTotals ? MANDATE_VCT_V3 : hasMeasures ? MANDATE_VCT_V2 : MANDATE_VCT),
         mandate: {
             ...(o.agent !== undefined ? { agent: o.agent } : {}),
             ...(o.agentIdentity !== undefined ? { agentIdentity: o.agentIdentity } : {}),

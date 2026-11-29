@@ -22,6 +22,12 @@ import { kbSigningInput, verifyKbJwt } from './sd-jwt';
 export const MANDATE_VCT = 'urn:backendkit:mandate:1';
 /** The second profile (SPEC-0045): the first plus `limits.measures`, one maximum per operation on any quantity the operator can measure. */
 export const MANDATE_VCT_V2 = 'urn:backendkit:mandate:2';
+/**
+ * The third profile (SPEC-0047): the second plus totals. A measure may carry `total` (and `window: { seconds }`) besides, or instead of, `max`, and
+ * `limits.uses: { total, window? }` caps how many times the mandate is used. A verifier that only knows the first two refuses it: a total is never
+ * accepted and dropped.
+ */
+export const MANDATE_VCT_V3 = 'urn:backendkit:mandate:3';
 
 export interface JwtMandateVerifierOptions {
     /** The issuers you trust and their public keys (PEM or `KeyObject`). A list covers key rotation. Nothing is trusted by default. */
@@ -63,21 +69,61 @@ export const MEASURE_NAME = /^[a-z][a-z0-9_]{0,31}$/;
  * The measures of a credential of the second profile, or the reason they are not valid. Anything it does not understand is refused (a key of a
  * measure it does not know would be a restriction that vanishes), and so is a name that is repeated: a cap that is ambiguous must not be accepted.
  */
-export function readMeasures(raw: unknown): Array<{ name: string; max: number; unit?: string }> | string {
+export type ReadMeasure = { name: string; max?: number; total?: number; unit?: string; window?: { seconds: number } };
+
+const isAmount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+
+/** A `window` of the third profile, or why it is not one. Only `seconds`, a positive number: anything else would be a restriction that vanishes. */
+export function readWindow(raw: unknown, what: string): { seconds: number } | string {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return `the window of ${what} is not valid (an object with seconds)`;
+    const { seconds, ...rest } = raw as Record<string, unknown>;
+    if (Object.keys(rest).length > 0) return `the window of ${what} carries a restriction this verifier cannot enforce (${Object.keys(rest).slice(0, 3).join(', ')}): ignoring it would grant more than was meant`;
+    if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) return `the window of ${what} is not a positive number of seconds`;
+    return { seconds };
+}
+
+/** `limits.uses` of the third profile, or why it cannot be read. */
+export function readUses(raw: unknown): { total: number; window?: { seconds: number } } | string {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return 'the uses of the mandate are not valid (an object with a total)';
+    const { total, window, ...rest } = raw as Record<string, unknown>;
+    if (Object.keys(rest).length > 0) return `the uses of the mandate carry a restriction this verifier cannot enforce (${Object.keys(rest).slice(0, 3).join(', ')}): ignoring it would grant more than was meant`;
+    if (!isAmount(total)) return 'the total of uses of the mandate is not a valid number';
+    if (window === undefined) return { total };
+    const w = readWindow(window, 'the uses');
+    return typeof w === 'string' ? w : { total, window: w };
+}
+
+/** The measures of a credential, or why they are not valid. `totals`: the third profile, where a measure may carry `total` and `window`. */
+export function readMeasures(raw: unknown, profile: { totals?: boolean } = {}): ReadMeasure[] | string {
     if (!Array.isArray(raw) || raw.length === 0) return 'the measures of the mandate are not a list with at least one measure';
-    const out: Array<{ name: string; max: number; unit?: string }> = [];
+    const out: ReadMeasure[] = [];
     const seen = new Set<string>();
     for (const item of raw) {
         if (!item || typeof item !== 'object' || Array.isArray(item)) return 'a measure of the mandate is not an object';
-        const { name, max, unit, ...rest } = item as Record<string, unknown>;
+        const { name, max, unit, ...more } = item as Record<string, unknown>;
+        // `total` and `window` exist only in the third profile: in an older one they are restrictions this verifier cannot enforce.
+        // (Not by spreading `more` over defaults: that would take `total` out of `rest` and drop it, the very thing this refuses.)
+        const { total, window, ...extra } = profile.totals ? more : {};
+        const rest = profile.totals ? extra : more;
         const unknownKeys = Object.keys(rest);
         if (unknownKeys.length > 0) return `a measure of the mandate carries a restriction this verifier cannot enforce (${unknownKeys.slice(0, 3).join(', ')}): ignoring it would grant more than was meant`;
         if (typeof name !== 'string' || !MEASURE_NAME.test(name)) return `a measure of the mandate has no valid name (${String(name)})`;
         if (seen.has(name)) return `the measure "${name}" appears more than once in the mandate: its cap would be ambiguous`;
         seen.add(name);
-        if (typeof max !== 'number' || !Number.isFinite(max) || max < 0) return `the cap of "${name}" in the mandate is not a valid number`;
+        if (max === undefined && total === undefined) {
+            return profile.totals ? `the measure "${name}" of the mandate has no cap (neither max nor total)` : `the cap of "${name}" in the mandate is not a valid number`;
+        }
+        if (max !== undefined && !isAmount(max)) return `the cap of "${name}" in the mandate is not a valid number`;
+        if (total !== undefined && !isAmount(total)) return `the total of "${name}" in the mandate is not a valid number`;
+        let w: { seconds: number } | undefined;
+        if (window !== undefined) {
+            if (total === undefined) return `the window of "${name}" in the mandate is not valid: a window needs a total`;
+            const read = readWindow(window, `"${name}"`);
+            if (typeof read === 'string') return read;
+            w = read;
+        }
         if (unit !== undefined && (typeof unit !== 'string' || unit.length === 0)) return `the unit of "${name}" in the mandate is not valid`;
-        out.push({ name, max, ...(unit !== undefined ? { unit } : {}) });
+        out.push({ name, ...(max !== undefined ? { max } : {}), ...(total !== undefined ? { total } : {}), ...(unit !== undefined ? { unit } : {}), ...(w ? { window: w } : {}) });
     }
     return out;
 }
@@ -87,7 +133,7 @@ const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.lengt
 export function jwtMandateVerifier(options: JwtMandateVerifierOptions): MandateVerifier {
     const algorithms = options.algorithms ?? [...ALGORITHMS];
     const types = options.types ?? ['dc+sd-jwt', 'vc+sd-jwt', 'mandate+jwt'];
-    const accepted = options.vct === undefined ? [MANDATE_VCT, MANDATE_VCT_V2] : Array.isArray(options.vct) ? options.vct : [options.vct];
+    const accepted = options.vct === undefined ? [MANDATE_VCT, MANDATE_VCT_V2, MANDATE_VCT_V3] : Array.isArray(options.vct) ? options.vct : [options.vct];
     const leeway = options.leewaySeconds ?? 0;
 
     return {
@@ -115,7 +161,8 @@ export function jwtMandateVerifier(options: JwtMandateVerifierOptions): MandateV
 
             // From here on the signer is who it says it is; what it signed still has to be a mandate.
             if (typeof payload.vct !== 'string' || !accepted.includes(payload.vct)) return deny(`the credential is not a "${accepted.join('" or "')}" credential`);
-            const withMeasures = payload.vct === MANDATE_VCT_V2;
+            const withTotals = payload.vct === MANDATE_VCT_V3;
+            const withMeasures = payload.vct === MANDATE_VCT_V2 || withTotals;
             const { jti, sub, nbf, exp, mandate: claim } = payload;
             if (typeof jti !== 'string' || jti.length === 0) return deny('the credential has no id (jti)');
             if (typeof sub !== 'string' || sub.length === 0) return deny('the credential does not say who empowers (sub)');
@@ -140,7 +187,8 @@ export function jwtMandateVerifier(options: JwtMandateVerifierOptions): MandateV
             if (m.limits !== undefined) {
                 const limitsObject = m.limits as Record<string, unknown> | null;
                 if (limitsObject && typeof limitsObject === 'object' && !Array.isArray(limitsObject)) {
-                    const unknownLimits = Object.keys(limitsObject).filter(k => k !== 'amount' && !(withMeasures && k === 'measures'));
+                    const unknownLimits = Object.keys(limitsObject).filter(k => k !== 'amount' && !(withMeasures && k === 'measures') && !(withTotals && k === 'uses'));
+                    if (unknownLimits.includes('uses')) return deny(`the limits carry uses and the credential is of the profile "${String(payload.vct)}": totals need "${MANDATE_VCT_V3}", and are refused rather than ignored`);
                     if (unknownLimits.includes('measures')) return deny(`the limits carry measures and the credential is of the profile "${String(payload.vct)}": measures need "${MANDATE_VCT_V2}", and are refused rather than ignored`);
                     if (unknownLimits.length > 0) return deny(`the limits of the mandate carry a restriction this verifier cannot enforce (${unknownLimits.slice(0, 3).join(', ')}): ignoring it would grant more than was meant`);
                     const rawAmount = limitsObject.amount;
@@ -157,11 +205,17 @@ export function jwtMandateVerifier(options: JwtMandateVerifierOptions): MandateV
                 limits = amount ? { amount: { max: amount.max as number, ...(amount.currency !== undefined ? { currency: amount.currency as string } : {}) } } : {};
                 const rawMeasures = (m.limits as { measures?: unknown }).measures;
                 if (rawMeasures !== undefined) {
-                    const checked = readMeasures(rawMeasures);
+                    const checked = readMeasures(rawMeasures, { totals: withTotals });
                     if (typeof checked === 'string') return deny(checked);
                     // The amount said twice, as limits.amount and as the measure `amount`, is not a cap: which one would hold?
                     if (amount !== undefined && checked.some(x => x.name === 'amount')) return deny('the mandate caps the amount twice (limits.amount and the measure "amount"): its cap would be ambiguous');
                     limits = { ...limits, measures: checked };
+                }
+                const rawUses = (m.limits as { uses?: unknown }).uses;
+                if (withTotals && rawUses !== undefined) {
+                    const uses = readUses(rawUses);
+                    if (typeof uses === 'string') return deny(uses);
+                    limits = { ...limits, uses };
                 }
             }
 

@@ -21,7 +21,12 @@
   - Si el almacén falla, queda en la auditoría (`settleError`).
 - **Falla cerrado:** un total sin `usage`, un apoderamiento con totales sin `agent` ni `agentIdentity`, o un almacén que no responde hacen que la llamada no se ejecute. Una medida sin `max` ni `total` no vale.
 - **Cambio de tipo:** `MandateMeasure.max` pasa a ser opcional.
-- **Todavía no:** los almacenes de SQL y Redis (F2, paquete `agent-usage`) y el perfil 3 de la credencial en `agent-mandates` (F3). Hasta F3, el verificador de referencia rechaza una credencial con `total` o `uses`, así que el límite acumulado solo se usa con un verificador propio.
+- **Perfil 3 de la credencial (`agent-mandates`, F3):** `urn:backendkit:mandate:3` lleva `total` y `window` en las medidas y `limits.uses`.
+  - `issueMandate` lo emite solo cuando hay totales, y se niega a ponerlos en un perfil anterior.
+  - El verificador lo acepta por defecto. Los perfiles 1 y 2 rechazan una clave `total` o `uses`, y un verificador que solo conoce esos dos rechaza el 3: un total nunca se acepta perdiéndolo por el camino.
+  - El kit de adaptadores admite `total`, `window` y `uses` en un poder.
+  - Nuevos exports: `MANDATE_VCT_V3`, `readUses`, `readWindow` y el tipo `ReadMeasure`; `readMeasures(raw, { totals })`.
+- **Todavía no:** los almacenes de SQL y Redis (F2, paquete `agent-usage`).
 
 ## v0.50.27 (2026-11-29)
 

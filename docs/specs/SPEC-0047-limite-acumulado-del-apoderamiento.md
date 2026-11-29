@@ -1,7 +1,7 @@
 # SPEC-0047: límite acumulado del apoderamiento
 
 **Fecha:** 2026-11-29
-**Estado:** **F0 aprobada por el autor (2026-11-29). F1 implementada (F1a, F1b y F1c), sin publicar.** Quedan F2 (`agent-usage`), F3 (perfil 3 en `agent-mandates`) y F4 (documentación y ejemplo).
+**Estado:** **F0 aprobada por el autor (2026-11-29). F1 y F3 implementadas, sin publicar:** son el primer corte vertical, verificado instalado. Quedan F2 (`agent-usage`) y F4 (documentación y ejemplo).
 **Origen:** auditoría externa del 2026-11-26, hallazgo B-13: «los apoderamientos limitan por operación, nunca en total». SPEC-0045 (D5 y pregunta 3) ya lo dejó fuera y decidió darle una especificación propia con una interfaz `UsageStore`.
 **Depende de:**
 - SPEC-0043 (apoderamiento) y SPEC-0045 (medidas, D11 `appliesTo`);
@@ -150,3 +150,12 @@ Todas respondidas por el autor el 2026-11-29:
     - la liquidación (`settled`) de D13 queda fuera, porque la auditoría ya dice si la llamada empezó (`outcome`);
     - `mandateCovers` conserva su forma pública y los valores medidos van por una función interna;
     - una llamada del servidor MCP se identifica por su petición, porque las herramientas MCP no reciben clave de idempotencia.
+- **2026-11-29, método nuevo («avanzar solo sobre terreno verificado»): F1 y F3 forman el primer corte vertical.** F1 sola no se podía usar: el verificador de referencia rechazaba una credencial con totales. Por eso no se mergea sin F3.
+  - **Escenario**, definido antes de escribir código y ejecutado con `agent-core` y `agent-mandates` instalados desde sus tarballs en una carpeta limpia:
+    1. una credencial firmada con `uses` total 2 y `amount` total 100 EUR deja pasar dos pagos de 40 y rechaza el tercero;
+    2. dos procesos sobre el mismo archivo de uso, con `uses` total 3, no superan el total;
+    3. el `agent-mandates` 0.1.8 publicado rechaza esa credencial.
+  - **Antes del cambio:** fallaron el 1 y el 2; el 3 ya se cumplía.
+  - **Después:** los tres se cumplen (2 + 1 = 3 en el escenario 2).
+  - **F3:** 8 pruebas nuevas en `agent-mandates`, 99 en total. Las rompen dos mutaciones: desactivar el perfil 3 en el verificador y que el emisor no lo elija.
+  - **Un fallo atrapado por las pruebas antes de publicar:** la primera versión de `readMeasures` sacaba `total` de las claves desconocidas en el perfil 2, y así un total se aceptaba y se perdía en silencio. Corregido, con su prueba.

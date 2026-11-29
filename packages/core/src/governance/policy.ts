@@ -1,4 +1,4 @@
-import type { ApproverKind, AuditMandate, PolicyDecision, Principal, ToolCall, ToolPolicy } from './types';
+import type { ApproverKind, AuditMandate, PolicyDecision, Principal, SettleHook, ToolCall, ToolPolicy } from './types';
 
 /**
  * The rule the engine applies when no `policy` is configured but there is someone to ask (an `approver` or an
@@ -43,8 +43,29 @@ function intersectAccepts(a: ApproverKind[] | undefined, b: ApproverKind[] | und
  * Combines decisions of several policies: any `deny` wins; otherwise any `ask` asks (reasons joined, the accepted
  * approver kinds intersected, so the strictest requirement holds); otherwise `allow`. For `allow`, the most
  * restrictive mode wins (`dry_run` over `sandboxed` over `run`). No decisions at all means allow.
+ *
+ * The `settle` of EVERY decision, the losing ones too, is joined into the result (SPEC-0047 D7): a mandate that reserved part of its total
+ * when another policy denies the call still has its reservation released.
  */
 export function combineDecisions(decisions: PolicyDecision[]): PolicyDecision {
+    const combined = combineEffects(decisions);
+    const settles = decisions.map(d => d.settle).filter((s): s is SettleHook => typeof s === 'function');
+    const { settle: _own, ...rest } = combined;
+    if (settles.length === 0) return rest as PolicyDecision;
+    return { ...rest, settle: joinSettles(settles) } as PolicyDecision;
+}
+
+/** Every hook runs, whatever the others do; the first failure is thrown after all of them ran. */
+function joinSettles(settles: SettleHook[]): SettleHook {
+    if (settles.length === 1) return settles[0];
+    return async outcome => {
+        let first: unknown;
+        for (const s of settles) { try { await s(outcome); } catch (err) { first ??= err; } }
+        if (first !== undefined) throw first;
+    };
+}
+
+function combineEffects(decisions: PolicyDecision[]): PolicyDecision {
     const deny = decisions.find(d => d.effect === 'deny');
     if (deny) return deny;
 

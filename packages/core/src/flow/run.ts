@@ -1,4 +1,5 @@
 import type { Transport } from '../transport/Transport';
+import type { SettleHook, SettleOutcome } from '../governance/types';
 import type { FlowDefinition, FlowStep, FlowTransition } from './types';
 import type { ConcurrencyLimiter } from './limiter';
 import { interpolate, interpolateArgs } from './interpolate';
@@ -312,6 +313,10 @@ async function execute(def: FlowDefinition, opts: RunFlowOptions, runId: string,
     const awaiting = new Map<string, string>();
     /** Costs no step result carries: a step cut off by a cancellation that reported its cost, and the compensations (audit B-13). */
     let unattributedCost: number | undefined;
+    /** What the policy of an approval set aside for a step that may now run (SPEC-0047 D7), settled by `executeOne` with the step's outcome. */
+    const approvalSettles = new Map<string, SettleHook>();
+    /** A store that cannot settle does not stop the run: the reservation stays pending, which keeps counting (the closed side). */
+    const settleQuietly = async (s: SettleHook, outcome: SettleOutcome): Promise<void> => { try { await s(outcome); } catch { /* stays pending */ } };
 
     // Resume: what the journal shows as done is not run again; its output feeds the steps that follow.
     if (prior) {
@@ -353,14 +358,21 @@ async function execute(def: FlowDefinition, opts: RunFlowOptions, runId: string,
      * Asks for approval of a step through the `ApprovalStore`. Returns true to go on. On false the step has been settled here
      * (rejected, denied) or left waiting (`awaiting_approval`, with `output` kept in the journal when the review is after the step).
      */
-    const settleApproval = async (step: FlowStep, prev: Record<string, string>, output?: string, call?: { name: string; args: Record<string, unknown> }, costUsd?: number): Promise<boolean> => {
+    const settleApproval = async (step: FlowStep, prev: Record<string, string>, output: string | undefined, call: { name: string; args: Record<string, unknown> } | undefined, costUsd: number | undefined, idempotencyKey: string): Promise<boolean> => {
         // When the review comes after the step, the step already ran: what it spent stays with it whatever the review says.
         const cost = costUsd !== undefined ? { costUsd } : {};
         let verdict;
         try {
-            verdict = await decideStepApproval(opts.approvals!, def.flow, runId, step, prev, output, call, opts.redact, call ? undefined : interpolate(step.prompt, opts.payload));
+            verdict = await decideStepApproval(opts.approvals!, def.flow, runId, step, prev, output, call, opts.redact, call ? undefined : interpolate(step.prompt, opts.payload), idempotencyKey);
         } catch (err) {
             verdict = { kind: 'denied' as const, reason: err instanceof Error ? err.message : String(err) };
+        }
+        // A review AFTER the step: it already ran, so what was set aside for it counts whatever the review says. BEFORE: the step that goes on
+        // settles it with its own outcome; one that does not go on never started.
+        if (verdict.settle) {
+            if (output !== undefined) await settleQuietly(verdict.settle, 'ok');
+            else if (verdict.kind === 'proceed') approvalSettles.set(step.id, verdict.settle);
+            else await settleQuietly(verdict.settle, 'not_started');
         }
         if (verdict.kind === 'proceed') return true;
         if (verdict.kind === 'pending') {
@@ -432,7 +444,7 @@ async function execute(def: FlowDefinition, opts: RunFlowOptions, runId: string,
         }
 
         if (opts.approvals) {
-            if (approvalsWhen === 'before' && !(await settleApproval(step, prev, undefined, call, priorCost.costUsd))) return;
+            if (approvalsWhen === 'before' && !(await settleApproval(step, prev, undefined, call, priorCost.costUsd, `${runId}:${step.id}:${(prior?.steps[step.id]?.attempt ?? 0) + 1}`))) return;
         } else if (step.gate?.approval === 'human') {
             opts.transport?.emit({ type: 'workflow_approval_required', step: step.id });
             record(step.id, 'approval_requested');
@@ -466,6 +478,12 @@ async function execute(def: FlowDefinition, opts: RunFlowOptions, runId: string,
         const releases: Array<() => void> = [];
         let timer: ReturnType<typeof setTimeout> | undefined;
         let unlink: (() => void) | undefined;
+        // What an approval set aside for this step: settled once, in the `finally` below, with how the step ended (SPEC-0047 D7).
+        const approvalSettle = approvalSettles.get(step.id);
+        approvalSettles.delete(step.id);
+        let began = false;
+        let timedOut = false;
+        let stepOutcome: SettleOutcome = 'not_started';
         try {
             await opts.checkpoint?.();
             if (controller.signal.aborted) return; // not started: left out of the results, the run is cancelled
@@ -490,6 +508,7 @@ async function execute(def: FlowDefinition, opts: RunFlowOptions, runId: string,
                 const link = (): void => stepCtl.abort();
                 controller.signal.addEventListener('abort', link, { once: true });
                 unlink = () => controller.signal.removeEventListener('abort', link);
+                began = true;
                 const pendingRun = opts.executor.run(step, {
                     prompt: interpolate(step.prompt, opts.payload),
                     context,
@@ -504,11 +523,12 @@ async function execute(def: FlowDefinition, opts: RunFlowOptions, runId: string,
                 } else {
                     pendingRun.catch(() => undefined); // a late rejection after the deadline is already accounted for
                     const deadline = new Promise<never>((_, reject) => {
-                        timer = setTimeout(() => { stepCtl.abort(); reject(new Error(`timed out after ${limitMs}ms`)); }, limitMs);
+                        timer = setTimeout(() => { timedOut = true; stepCtl.abort(); reject(new Error(`timed out after ${limitMs}ms`)); }, limitMs);
                     });
                     out = normalize(step, await Promise.race([pendingRun, deadline]));
                 }
                 spentNow = out.costUsd;
+                stepOutcome = 'ok';   // it ran: a gate that rejects its output now does not undo its effect
                 if (step.gate && opts.gate) {
                     await opts.gate(step, out.content, { runId, flow: def.flow, record: (e, d) => record(step.id, e, d) });
                 }
@@ -517,7 +537,7 @@ async function execute(def: FlowDefinition, opts: RunFlowOptions, runId: string,
                     await journal?.step(runId, step.id, { status: 'running', attempt, output: out.content, ...spent() });
                 }
             }
-            if (opts.approvals && approvalsWhen === 'after' && !(await settleApproval(step, prev, out.content, call, spent().costUsd))) return;
+            if (opts.approvals && approvalsWhen === 'after' && !(await settleApproval(step, prev, out.content, call, spent().costUsd, `${runId}:${step.id}:${attempt}`))) return;
             record(step.id, 'completed');
             await journal?.step(runId, step.id, {
                 status: 'done', output: out.content, attempt,
@@ -531,6 +551,7 @@ async function execute(def: FlowDefinition, opts: RunFlowOptions, runId: string,
             completed.add(step.id);
             opts.transport?.emit({ type: 'workflow_step_complete', step: step.id, success: true });
         } catch (err) {
+            if (began && stepOutcome === 'not_started') stepOutcome = controller.signal.aborted ? 'aborted' : timedOut ? 'timeout' : 'error';
             if (spentNow === undefined) spentNow = costOfFailure(err);
             // Cancelled while running or waiting for a slot: the step did not fail, the run was stopped. What it reported it spent is kept.
             if (controller.signal.aborted) {
@@ -551,6 +572,7 @@ async function execute(def: FlowDefinition, opts: RunFlowOptions, runId: string,
             if (timer) clearTimeout(timer);
             unlink?.();
             for (const r of releases.reverse()) r();
+            if (approvalSettle) await settleQuietly(approvalSettle, stepOutcome);
         }
     };
 

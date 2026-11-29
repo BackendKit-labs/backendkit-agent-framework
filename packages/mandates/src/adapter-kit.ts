@@ -5,15 +5,20 @@
  */
 import { createHash, verify as edVerify, type KeyObject } from 'node:crypto';
 import { canonicalJson } from './canonical';
-import { readMeasures } from './verifier';
+import { readMeasures, readUses, type ReadMeasure } from './verifier';
 
 /** A power in the neutral vocabulary: a verb, optionally an object, optionally caps (`max` is the measure `amount`, with its currency as unit). */
 export interface Power {
     action: string;
     object?: string;
     max?: { value: number; currency: string };
-    /** Other caps per operation (SPEC-0045): the rows a call deletes, the recipients it writes to. The adapter that translates them opts in to this. */
-    measures?: Array<{ name: string; max: number; unit?: string }>;
+    /**
+     * Caps on quantities of a call (SPEC-0045): the rows a call deletes, the recipients it writes to. Each with `max` per operation, `total` over
+     * many and an optional `window` (SPEC-0047), or both. The adapter that translates them opts in to this.
+     */
+    measures?: ReadMeasure[];
+    /** How many times the power may be used in total, optionally within a window (SPEC-0047). */
+    uses?: { total: number; window?: { seconds: number } };
 }
 
 const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
@@ -45,9 +50,13 @@ export function checkPowers(entries: Array<{ power: unknown; extraKeys: string[]
             if (!nonEmpty(max.currency)) return { ok: false, reason: `the limit of "${p.action}" has no currency` };
         }
         if (p.measures !== undefined) {
-            const checked = readMeasures(p.measures);
+            const checked = readMeasures(p.measures, { totals: true });
             if (typeof checked === 'string') return { ok: false, reason: `the measures of "${p.action}": ${checked}` };
             if (p.max !== undefined && checked.some(x => x.name === 'amount')) return { ok: false, reason: `"${p.action}" caps the amount twice (max and the measure "amount"): its limit would be ambiguous` };
+        }
+        if (p.uses !== undefined) {
+            const uses = readUses(p.uses);
+            if (typeof uses === 'string') return { ok: false, reason: `the uses of "${p.action}": ${uses}` };
         }
         powers.push(p as Power);
     }

@@ -88,7 +88,7 @@ export type { MCPServerConfig, MCPToolFacts } from './mcp/types';
 // ── Governance contracts (SPEC-0014): principal, policy, approval, audit ─────────
 export type {
     Principal, Identity,
-    ToolCall, PolicyDecision, ToolPolicy,
+    ToolCall, PolicyDecision, ToolPolicy, SettleHook, SettleOutcome,
     ApproverKind, ApproverRef, ApproverProfile, ApproverDirectory, ApproverAuthority, CredentialRequest, CredentialLease, CredentialBroker, AuditCredential, AuditMandate, ApprovalSubject, ApprovalRequest, ApprovalOutcome, Approver,
     ApprovalStatus, StoredApproval, ApprovalStore,
     AuditDecision, AuditOutcome, AuditSandboxDecision, AuditEvent, AuditSink,
@@ -115,6 +115,8 @@ export type { CapabilityIdentityGateOptions } from './governance/capability-gate
 export type { AgentProof, ProofCheck, ProofVerifier, AgentSignatureCheckOptions } from './governance/agent-signature';
 export type { AgentIdentity, AgentIdentityProvider, AgentIdentityContext, IdentityCheck } from './governance/agent-identity';
 export { mandatePolicy, mandateCovers, mandateMeasures, auditMandate } from './governance/mandate';
+export { MemoryUsageStore, FileUsageStore } from './governance/usage';
+export type { UsageStore, Usage, UsageReservation, UsageReservationRequest, PendingReservation } from './governance/usage';
 export type { Mandate, MandateRequest, MandateVerification, MandateVerifier, MandatePolicyOptions, MandateMeasure } from './governance/mandate';
 export type { CallbackApprover } from './governance/approval';
 export { FileApprovalStore, MemoryApprovalStore } from './governance/approval-store';

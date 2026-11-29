@@ -1,5 +1,33 @@
 # Changelog
 
+## Sin publicar
+
+**Límite acumulado del apoderamiento (SPEC-0047 F1, auditoría B-13).** Un apoderamiento puede decir «hasta N en total», sobre cualquier medida y sobre su número de usos, y el total se cumple aunque haya llamadas simultáneas, varios procesos o reinicios.
+
+- **En el apoderamiento:**
+  - cada medida acepta `total`, además de `max` por operación (o en lugar de él), y opcionalmente `window: { seconds }` para una ventana deslizante;
+  - `limits.uses: { total, window? }` limita las veces que se usa el apoderamiento.
+- **`mandatePolicy({ usage })`:**
+  - reserva lo que necesita la llamada antes de ejecutarla, en un solo paso atómico, y lo liquida después;
+  - cuenta lo que se ejecutó o pudo ejecutarse (también un fallo, o un aborto a mitad), y libera lo que nunca empezó;
+  - una llamada aprobada por una persona por encima del total también cuenta;
+  - el uso queda en la auditoría (`mandate.usage`).
+- **`UsageStore`:** un contrato nuevo, con `MemoryUsageStore`, `FileUsageStore` (varios procesos de una máquina, con lock) y la batería `usageStoreConformance` en `agent-core/testing`. Las ventanas se guardan en tramos de un minuto. Una reserva sin liquidar sigue contando (`pending` y `release` para el operador).
+- **El gancho `settle`:** cualquier decisión de una política puede traer `settle(outcome)`.
+  - Lo liquida una vez quien ejecuta la llamada: el motor, el servidor MCP y los pasos de herramienta de un flow.
+  - La composición lo reparte a todas las decisiones, también a las que perdieron.
+  - Las comprobaciones que no ejecutan (el listado de `tool_search`, la de si un aprobador podría actuar) pasan `ToolCall.preview` y no reservan.
+  - `ToolCall.idempotencyKey` lleva la clave que recibirá la herramienta.
+  - Si el almacén falla, queda en la auditoría (`settleError`).
+- **Falla cerrado:** un total sin `usage`, un apoderamiento con totales sin `agent` ni `agentIdentity`, o un almacén que no responde hacen que la llamada no se ejecute. Una medida sin `max` ni `total` no vale.
+- **Cambio de tipo:** `MandateMeasure.max` pasa a ser opcional.
+- **Perfil 3 de la credencial (`agent-mandates`, F3):** `urn:backendkit:mandate:3` lleva `total` y `window` en las medidas y `limits.uses`.
+  - `issueMandate` lo emite solo cuando hay totales, y se niega a ponerlos en un perfil anterior.
+  - El verificador lo acepta por defecto. Los perfiles 1 y 2 rechazan una clave `total` o `uses`, y un verificador que solo conoce esos dos rechaza el 3: un total nunca se acepta perdiéndolo por el camino.
+  - El kit de adaptadores admite `total`, `window` y `uses` en un poder.
+  - Nuevos exports: `MANDATE_VCT_V3`, `readUses`, `readWindow` y el tipo `ReadMeasure`; `readMeasures(raw, { totals })`.
+- **Todavía no:** los almacenes de SQL y Redis (F2, paquete `agent-usage`).
+
 ## v0.50.27 (2026-11-29)
 
 **Auditoría B-13: el importe es una medida más y el coste de los pasos que fallan cuenta.**

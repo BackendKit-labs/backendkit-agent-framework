@@ -10,10 +10,11 @@
  * It does not authenticate anyone: `principal.userId` is what the application says. The mandate says what the agent may do on behalf
  * of that person; that the person is who they claim to be is for whoever issued the credential.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { ToolDefinition } from '../types';
 import { defaultToolPolicy } from './policy';
-import type { ApproverKind, AuditMandate, PolicyDecision, Principal, ToolCall, ToolPolicy } from './types';
+import type { ApproverKind, AuditMandate, PolicyDecision, Principal, SettleHook, ToolCall, ToolPolicy } from './types';
+import type { UsageReservationRequest, UsageStore } from './usage';
 
 /** What an agent is empowered to do, in terms that do not depend on the format of the credential. */
 export interface Mandate {
@@ -44,6 +45,11 @@ export interface Mandate {
          * call outside the mandate.
          */
         measures?: MandateMeasure[];
+        /**
+         * How many times the mandate may be used in total (SPEC-0047 D3): each call it covers is one use. Not a measure: nothing of the call is read.
+         * With `window`, over any period of that many seconds; without it, over the whole life of the mandate. Needs a `usage` store in the policy.
+         */
+        uses?: { total: number; window?: { seconds: number } };
     };
     /** ISO times. Absent `validUntil`: no expiry (the verifier may have decided otherwise). */
     validFrom?: string;
@@ -134,6 +140,11 @@ export interface MandatePolicyOptions {
     requireHolderBinding?: boolean;
     /** Require that the mandate is for the person the agent acts for (`principal.userId`). Default true. */
     requireSubject?: boolean;
+    /**
+     * Where what a mandate has used of its totals is kept (SPEC-0047). Needed by a mandate with a `total` on a measure or with `uses`: without it
+     * such a mandate covers nothing. All the processes that use one mandate must share it, or each would spend the total again.
+     */
+    usage?: UsageStore;
     /** Clock, for tests. */
     now?: () => Date;
 }
@@ -167,14 +178,21 @@ function identityBindingProblem(m: Mandate, principal: Principal): string | unde
 /** The name of a measure: short, stable, lower case (SPEC-0045 D7). */
 const MEASURE_NAME = /^[a-z][a-z0-9_]{0,31}$/;
 
-/** A cap of a mandate on one quantity of a call. */
-export interface MandateMeasure { name: string; max: number; unit?: string }
+/**
+ * A cap of a mandate on one quantity of a call: `max` per operation (SPEC-0045), `total` over many (SPEC-0047), or both. A total counts over the
+ * whole life of the mandate, or with `window` over any period of that many seconds; it needs a `usage` store in the policy.
+ */
+export interface MandateMeasure { name: string; max?: number; total?: number; unit?: string; window?: { seconds: number } }
+
+const isAmount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const isWindow = (w: unknown): w is { seconds: number } =>
+    !!w && typeof w === 'object' && typeof (w as { seconds?: unknown }).seconds === 'number' && Number.isFinite((w as { seconds: number }).seconds) && (w as { seconds: number }).seconds > 0;
 
 /**
  * The caps of a mandate as one list: `limits.amount` is read as the measure `amount`, first, with its currency as unit. A limit that
  * cannot be read well is the reason the mandate covers nothing: a cap that is ambiguous or not a number is not a cap.
  */
-export function mandateMeasures(m: Pick<Mandate, 'limits'>): { ok: true; measures: MandateMeasure[] } | { ok: false; reason: string } {
+export function mandateMeasures(m: Pick<Mandate, 'limits'>): { ok: true; measures: MandateMeasure[]; uses?: { total: number; window?: { seconds: number } } } | { ok: false; reason: string } {
     const out: MandateMeasure[] = [];
     const amount = m.limits?.amount;
     if (amount !== undefined) {
@@ -189,17 +207,28 @@ export function mandateMeasures(m: Pick<Mandate, 'limits'>): { ok: true; measure
             const name = measure?.name;
             if (typeof name !== 'string' || !MEASURE_NAME.test(name)) return { ok: false, reason: `a measure of the mandate has no valid name (${String(name)})` };
             if (name === 'amount' && amount !== undefined) return { ok: false, reason: 'the mandate caps the amount twice (limits.amount and the measure "amount"): its cap would be ambiguous' };
-            out.push({ name, max: measure.max, ...(measure.unit !== undefined ? { unit: measure.unit } : {}) });
+            out.push({
+                name, ...(measure.max !== undefined ? { max: measure.max } : {}), ...(measure.total !== undefined ? { total: measure.total } : {}),
+                ...(measure.unit !== undefined ? { unit: measure.unit } : {}), ...(measure.window !== undefined ? { window: measure.window } : {}),
+            });
         }
     }
     const seen = new Set<string>();
     for (const measure of out) {
         if (seen.has(measure.name)) return { ok: false, reason: `the measure "${measure.name}" appears more than once in the mandate: its cap would be ambiguous` };
         seen.add(measure.name);
-        if (typeof measure.max !== 'number' || !Number.isFinite(measure.max) || measure.max < 0) return { ok: false, reason: `the cap of "${measure.name}" in the mandate is not a valid number` };
+        if (measure.max === undefined && measure.total === undefined) return { ok: false, reason: `the measure "${measure.name}" of the mandate has no cap (neither max nor total)` };
+        if (measure.max !== undefined && !isAmount(measure.max)) return { ok: false, reason: `the cap of "${measure.name}" in the mandate is not a valid number` };
+        if (measure.total !== undefined && !isAmount(measure.total)) return { ok: false, reason: `the total of "${measure.name}" in the mandate is not a valid number` };
+        if (measure.window !== undefined && (measure.total === undefined || !isWindow(measure.window))) return { ok: false, reason: `the window of "${measure.name}" in the mandate is not valid (a positive number of seconds, with a total)` };
         if (measure.unit !== undefined && (typeof measure.unit !== 'string' || measure.unit.length === 0)) return { ok: false, reason: `the unit of "${measure.name}" in the mandate is not valid` };
     }
-    return { ok: true, measures: out };
+    const uses = m.limits?.uses;
+    if (uses !== undefined) {
+        if (!uses || typeof uses !== 'object' || !isAmount(uses.total)) return { ok: false, reason: 'the total of uses of the mandate is not a valid number' };
+        if (uses.window !== undefined && !isWindow(uses.window)) return { ok: false, reason: 'the window of uses of the mandate is not valid (a positive number of seconds)' };
+    }
+    return { ok: true, measures: out, ...(uses !== undefined ? { uses: { total: uses.total, ...(uses.window ? { window: { seconds: uses.window.seconds } } : {}) } } : {}) };
 }
 
 type Measurer = (args: Record<string, unknown>) => { value: number; unit?: string } | undefined;
@@ -217,6 +246,14 @@ function measurerOf(name: string, options: Pick<MandatePolicyOptions, 'amountOf'
 export function mandateCovers(
     m: Mandate, principal: Principal, call: ToolCall, options: Pick<MandatePolicyOptions, 'amountOf' | 'resourceOf' | 'measureOf' | 'requireSubject' | 'now'> = {},
 ): { ok: true } | { ok: false; reason: string } {
+    const r = coverage(m, principal, call, options);
+    return r.ok ? { ok: true } : r;
+}
+
+/** `mandateCovers`, and what the call measured of each cap: what a total reserves (SPEC-0047). */
+function coverage(
+    m: Mandate, principal: Principal, call: ToolCall, options: Pick<MandatePolicyOptions, 'amountOf' | 'resourceOf' | 'measureOf' | 'requireSubject' | 'now'> = {},
+): { ok: true; measured: Record<string, number> } | { ok: false; reason: string } {
     const now = (options.now?.() ?? new Date()).getTime();
     if (m.validFrom !== undefined && !(Date.parse(m.validFrom) <= now)) return { ok: false, reason: 'the mandate is not valid yet, or its start cannot be read' };
     if (m.validUntil !== undefined && !(now <= Date.parse(m.validUntil))) return { ok: false, reason: 'the mandate has expired, or its end cannot be read' };
@@ -242,19 +279,22 @@ export function mandateCovers(
     // nothing rather than less than it says.
     const caps = mandateMeasures(m);
     if (!caps.ok) return caps;
+    // What the call uses of each measure: what a total, if the mandate has one, reserves (SPEC-0047).
+    const measured: Record<string, number> = {};
     for (const measure of caps.measures) {
         const name = measure.name;
         const measurer = measurerOf(name, options);
         if (measurer === 'conflict') return { ok: false, reason: `the policy measures "${name}" twice (measureOf.amount and amountOf): give one` };
         if (!measurer) return { ok: false, reason: `the mandate caps "${name}" and this policy does not know how to measure it` };
-        let measured: { value: number; unit?: string } | undefined;
-        try { measured = measurer(call.args); } catch (err) { return { ok: false, reason: `measuring "${name}" failed: ${err instanceof Error ? err.message : String(err)}` }; }
-        if (measured === undefined) return { ok: false, reason: `the mandate caps "${name}" and this call does not say how much it uses` };
-        if (typeof measured.value !== 'number' || !Number.isFinite(measured.value) || measured.value < 0) return { ok: false, reason: `the ${name} of the call is not a valid number` };
-        if (measure.unit !== undefined && measured.unit !== measure.unit) return { ok: false, reason: `the mandate measures "${name}" in ${measure.unit} and the call in ${measured.unit ?? 'no unit'}` };
-        if (measured.value > measure.max) return { ok: false, reason: `the ${name} ${measured.value} is above the ${measure.max} the mandate allows` };
+        let got: { value: number; unit?: string } | undefined;
+        try { got = measurer(call.args); } catch (err) { return { ok: false, reason: `measuring "${name}" failed: ${err instanceof Error ? err.message : String(err)}` }; }
+        if (got === undefined) return { ok: false, reason: `the mandate caps "${name}" and this call does not say how much it uses` };
+        if (typeof got.value !== 'number' || !Number.isFinite(got.value) || got.value < 0) return { ok: false, reason: `the ${name} of the call is not a valid number` };
+        if (measure.unit !== undefined && got.unit !== measure.unit) return { ok: false, reason: `the mandate measures "${name}" in ${measure.unit} and the call in ${got.unit ?? 'no unit'}` };
+        if (measure.max !== undefined && got.value > measure.max) return { ok: false, reason: `the ${name} ${got.value} is above the ${measure.max} the mandate allows` };
+        measured[name] = got.value;
     }
-    return { ok: true };
+    return { ok: true, measured };
 }
 
 /**
@@ -308,17 +348,92 @@ export function mandatePolicy(options: MandatePolicyOptions): ToolPolicy {
             if (options.requireHolderBinding && verdict.mandate.holderBinding !== 'proven') {
                 return { effect: 'deny', reason: 'no valid mandate: the credential is not tied to the key of the agent (a bearer credential) and this deployment requires proof of possession' };
             }
-            const covered = mandateCovers(verdict.mandate, principal, call, options);
-            if (covered.ok) return { effect: 'allow', reason: `covered by mandate ${verdict.mandate.id}`, mandate: auditMandate(verdict.mandate) };
-            return options.outOfScope === 'deny'
-                ? { effect: 'deny', reason: `outside the mandate: ${covered.reason}` }
+            const m = verdict.mandate;
+            const outside = (why: string, settle?: SettleHook): PolicyDecision => options.outOfScope === 'deny'
+                ? { effect: 'deny', reason: `outside the mandate: ${why}` }
                 : {
-                    effect: 'ask', reason: `outside the mandate: ${covered.reason}`, accepts: who?.accepts ? [...who.accepts] : ['human'],
-                    exceeds: auditMandate(verdict.mandate),
+                    effect: 'ask', reason: `outside the mandate: ${why}`, accepts: who?.accepts ? [...who.accepts] : ['human'],
+                    exceeds: auditMandate(m),
                     ...(who?.approverRoles ? { approverRoles: [...who.approverRoles] } : {}),
                     ...(who?.ttlSeconds !== undefined ? { ttlSeconds: who.ttlSeconds } : {}),
+                    ...(settle ? { settle } : {}),
                 };
+            const totals = totalsOf(m);
+            const covered = coverage(m, principal, call, options);
+            // A call beyond the mandate that a person approves still counts against its totals once it ran (SPEC-0047 D10).
+            const beyond = totals && options.usage && !call.preview ? countBeyond(options, options.usage, m, call, totals) : undefined;
+            if (!covered.ok) return outside(covered.reason, beyond);
+            if (!totals) return { effect: 'allow', reason: `covered by mandate ${m.id}`, mandate: auditMandate(m) };
+
+            // Totals (SPEC-0047): kept by a store that every process using the mandate shares, for a mandate bound to one agent.
+            const capped = totals.measures.map(x => x.name).concat(totals.uses ? ['uses'] : []).join('", "');
+            if (!options.usage) return outside(`the mandate caps "${capped}" in total and this policy keeps no usage`);
+            if (m.agent === undefined && m.agentIdentity === undefined) {
+                return outside('the mandate has totals and is not bound to an agent (agent or agentIdentity): two deployments could spend them twice');
+            }
+            // Only a decision (a listing, a check): nothing will run, so nothing is set aside.
+            if (call.preview) return { effect: 'allow', reason: `covered by mandate ${m.id}`, mandate: auditMandate(m) };
+            const usage = options.usage;
+            let reserved;
+            try {
+                reserved = await usage.reserve(requestFor(m, call, totals, covered.measured, options.now));
+            } catch (err) {
+                return { effect: 'deny', reason: `the usage of mandate ${m.id} could not be checked: ${err instanceof Error ? err.message : String(err)}` };
+            }
+            if (!reserved.ok) return outside(overReason(reserved), beyond);
+            const token = reserved.token;
+            return {
+                effect: 'allow', reason: `covered by mandate ${m.id}`, mandate: { ...auditMandate(m), usage: reserved.usage },
+                settle: outcome => usage.settle(token, outcome === 'not_started' ? 'released' : 'counted'),
+            };
         },
+    };
+}
+
+type Totals = { measures: Array<{ name: string; total: number; window?: { seconds: number } }>; uses?: { total: number; window?: { seconds: number } } };
+
+/** The totals of a mandate, or nothing when it has none (or its caps cannot be read: then `mandateCovers` says why). */
+function totalsOf(m: Mandate): Totals | undefined {
+    const caps = mandateMeasures(m);
+    if (!caps.ok) return undefined;
+    const measures = caps.measures.filter((x): x is MandateMeasure & { total: number } => x.total !== undefined)
+        .map(x => ({ name: x.name, total: x.total, ...(x.window ? { window: x.window } : {}) }));
+    if (measures.length === 0 && !caps.uses) return undefined;
+    return { measures, ...(caps.uses ? { uses: caps.uses } : {}) };
+}
+
+function requestFor(m: Mandate, call: ToolCall, totals: Totals, measured: Record<string, number>, now?: () => Date): UsageReservationRequest {
+    return {
+        mandateId: m.id,
+        // The key the tool gets (SPEC-0047 D8): a retry of the same call is the same reservation, two calls are two.
+        key: call.idempotencyKey ?? randomUUID(),
+        amounts: totals.measures.map(t => ({ name: t.name, value: measured[t.name] ?? 0, total: t.total, ...(t.window ? { windowSeconds: t.window.seconds } : {}) })),
+        ...(totals.uses ? { uses: { total: totals.uses.total, ...(totals.uses.window ? { windowSeconds: totals.uses.window.seconds } : {}) } } : {}),
+        ...(now ? { at: now() } : {}),
+    };
+}
+
+function overReason(r: Extract<Awaited<ReturnType<UsageStore['reserve']>>, { ok: false }>): string {
+    if (r.over.uses) return `the mandate allows ${r.usage.uses?.total} uses in total, ${r.usage.uses?.used} used`;
+    const m = r.usage.measures.find(x => x.name === r.over.measure);
+    return `the mandate allows ${m?.total} ${r.over.measure} in total, ${m?.used} used, this call needs ${r.over.needs}`;
+}
+
+/**
+ * The settle of an `ask` for a call outside the mandate: if a person approved it and it ran, it is counted against the totals, whether it fits or
+ * not (D10). What the call does not say (a measure it cannot be read for) is counted as 0; the use is always counted.
+ */
+function countBeyond(options: MandatePolicyOptions, usage: UsageStore, m: Mandate, call: ToolCall, totals: Totals): SettleHook {
+    return async outcome => {
+        if (outcome === 'not_started') return;
+        const measured: Record<string, number> = {};
+        for (const t of totals.measures) {
+            const measurer = measurerOf(t.name, options);
+            if (!measurer || measurer === 'conflict') continue;
+            try { const got = measurer(call.args); if (got && Number.isFinite(got.value) && got.value >= 0) measured[t.name] = got.value; } catch { /* counted as 0 */ }
+        }
+        const r = await usage.reserve({ ...requestFor(m, call, totals, measured, options.now), beyond: true });
+        if (r.ok) await usage.settle(r.token, 'counted');
     };
 }
 

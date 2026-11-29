@@ -52,7 +52,23 @@ export interface ToolCall {
      * sets it when executing it; the engine never derives it from what the model sent.
      */
     approved?: { by: ApproverRef; approvalId: string; /** The reason the approver gave, as the stored decision recorded it. */ reason?: string; /** Who asked, as the stored request recorded it (`principal.userId`). */ requestedBy?: string; /** When the stored request expires (ISO). */ expiresAt?: string };
+    /**
+     * Only a decision: nothing will run (a listing, a check of whether an approver could act). A policy that keeps state, a mandate with totals
+     * (SPEC-0047), reserves nothing for it.
+     */
+    preview?: boolean;
+    /** The idempotency key the tool will get, as far as it is known when the policies decide: what a reservation of usage is keyed by (SPEC-0047 D8). */
+    idempotencyKey?: string;
 }
+
+/** How a call ended, for `PolicyDecision.settle`: the audit outcomes, and `not_started` when the tool never began. */
+export type SettleOutcome = AuditOutcome | 'not_started';
+
+/**
+ * Called once, by whoever runs the call, after it ran or once it is known it never will (SPEC-0047 D7). A policy that set something aside
+ * before the call (a reservation of a mandate's total) settles it here. Any decision may carry it, including one that lost the combination.
+ */
+export type SettleHook = (outcome: SettleOutcome) => void | Promise<void>;
 
 export type PolicyDecision =
     | {
@@ -65,8 +81,9 @@ export type PolicyDecision =
         mode?: 'run' | 'sandboxed' | 'dry_run';
         /** The mandate that covered the call (SPEC-0043): it goes to the audit event. */
         mandate?: AuditMandate;
+        settle?: SettleHook;
     }
-    | { effect: 'deny'; reason: string }
+    | { effect: 'deny'; reason: string; settle?: SettleHook }
     | {
         effect: 'ask';
         reason: string;
@@ -90,6 +107,7 @@ export type PolicyDecision =
          * event as `exceeded`, never as `mandate`: the call was not covered by it.
          */
         exceeds?: AuditMandate;
+        settle?: SettleHook;
     };
 
 export interface ToolPolicy {
@@ -261,6 +279,8 @@ export interface AuditMandate {
     validUntil?: string;
     /** SHA-256 of the credential the mandate came from: a third party who holds the credential can compare. */
     evidenceHash?: string;
+    /** What is used of its totals, counting this call (SPEC-0047 D13). Uses go apart from the measures. */
+    usage?: { measures: Array<{ name: string; used: number; total: number }>; uses?: { used: number; total: number } };
 }
 
 export interface AuditEvent {
@@ -284,6 +304,8 @@ export interface AuditEvent {
     reason?: string;
     /** Present when the call ran. */
     outcome?: AuditOutcome;
+    /** A policy could not settle what it set aside for this call (SPEC-0047 D7): the reservation stays pending, which keeps counting. */
+    settleError?: string;
     /**
      * Present when the call failed with an error that has a string `code` (e.g. `ECONNRESET`, `ERP_PERIOD_CLOSED`) or
      * a name other than `Error` (e.g. `TypeError`). Never the message: it may carry data the arguments' hash keeps out.

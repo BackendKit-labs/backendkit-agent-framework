@@ -24,6 +24,7 @@ import type {
     CredentialLease,
     PolicyDecision,
     Principal,
+    SettleHook,
     ToolCall,
     ToolPolicy,
 } from '../governance/types';
@@ -37,8 +38,9 @@ export type GovernedVerdict =
         run: true; mode?: 'run' | 'sandboxed' | 'dry_run'; approval?: { id: string; by: ApproverRef; authority?: ApproverAuthority; reason?: string }; mandate?: AuditMandate;
         /** Why a person was asked, and the mandate the call went beyond, when that was the reason: they go to the audit event of the approved call. */
         asked?: { reason: string; exceeds?: AuditMandate };
+        settle?: SettleHook;
     }
-    | { run: false; decision: 'deny' | 'ask' | 'sandbox_denied'; reason: string; message: string };
+    | { run: false; decision: 'deny' | 'ask' | 'sandbox_denied'; reason: string; message: string; settle?: SettleHook };
 
 /** The only things the gate takes from the engine. */
 export interface GovernanceGateDeps {
@@ -90,6 +92,8 @@ export class GovernanceGate {
     async decide(
         tool: ToolDefinition, rawArgs: string, principal: Principal, sandboxDecisions: AuditSandboxDecision[],
         approved?: ToolCall['approved'],
+        /** The idempotency key the tool will get, so that a policy that reserves usage keys it the same way (SPEC-0047 D8). */
+        idempotencyKey?: string,
     ): Promise<GovernedVerdict> {
         // Arguments that are valid JSON but not an object would reach the policies as `{}`: refuse them instead.
         try {
@@ -100,12 +104,20 @@ export class GovernanceGate {
             }
         } catch { /* not JSON at all: the tool reports it when it runs */ }
         // `approved` is never taken from what the model sent: only `runApproved`, which holds a stored approval, sets it.
-        const call: ToolCall = { tool, args: this.parseArgs(rawArgs), ...(approved ? { approved } : {}) };
+        const call: ToolCall = { tool, args: this.parseArgs(rawArgs), ...(approved ? { approved } : {}), ...(idempotencyKey !== undefined ? { idempotencyKey } : {}) };
         const sandboxAsk = this.deps.sandboxApprovalFor?.({ agentId: principal.agentId, sessionId: principal.sessionId }, tool) === 'ask';
 
         let d = await evaluatePolicies(this.deps.policies, principal, call);
         if (sandboxAsk) d = combineDecisions([d, { effect: 'ask', reason: 'the sandbox policy requires approval' }]);
+        // What the policies set aside goes with the verdict, whatever it is: whoever runs the call settles it (SPEC-0047 D7).
+        const verdict = await this.verdictOf(d, tool, principal, call, sandboxAsk, sandboxDecisions, approved);
+        return d.settle ? { ...verdict, settle: d.settle } : verdict;
+    }
 
+    private async verdictOf(
+        d: PolicyDecision, tool: ToolDefinition, principal: Principal, call: ToolCall, sandboxAsk: boolean,
+        sandboxDecisions: AuditSandboxDecision[], approved?: ToolCall['approved'],
+    ): Promise<GovernedVerdict> {
         if (d.effect === 'deny') {
             return { run: false, decision: 'deny', reason: d.reason, message: `Tool call "${tool.name}" denied by policy: ${d.reason}` };
         }
@@ -287,7 +299,9 @@ export class GovernanceGate {
         const approverProfile = this.deps.agents.get(by.id);
         if (!approverProfile) return false;
         if (!approverProfile.allowedTools.includes(call.tool.name)) return false;
-        const d = await evaluatePolicies(this.deps.policies, this.deps.principalFor(by.id, by.chain ?? [by.id]), { tool: call.tool, args: call.args });
+        // Only a check: nothing runs as the approver, so nothing is reserved for it.
+        const d = await evaluatePolicies(this.deps.policies, this.deps.principalFor(by.id, by.chain ?? [by.id]), { tool: call.tool, args: call.args, preview: true });
+        await Promise.resolve(d.settle?.('not_started')).catch(() => undefined);
         return agentCouldPerform(d);
     }
 }

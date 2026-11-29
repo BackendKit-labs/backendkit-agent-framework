@@ -11,7 +11,7 @@ import { checkApproval } from '../governance/approval';
 import { IdentityResolver, type AgentIdentity, type AgentIdentityContext, type AgentIdentityProvider } from '../governance/agent-identity';
 import { eventSigningMessage } from '../governance/agent-signature';
 import type {
-    ApprovalRequest, Approver, ApproverAuthority, ApproverDirectory, ApproverRef, AuditDecision, AuditEvent, AuditMandate, AuditOutcome, AuditSink, Identity, PolicyDecision, Principal, ToolPolicy,
+    ApprovalRequest, Approver, ApproverAuthority, ApproverDirectory, ApproverRef, AuditDecision, AuditEvent, AuditMandate, AuditOutcome, AuditSink, Identity, PolicyDecision, Principal, SettleHook, ToolPolicy,
 } from '../governance/types';
 import { randomUUID } from 'node:crypto';
 import { ToolError } from '../tools/tool-error';
@@ -329,6 +329,10 @@ async function runCall(
     // Why a person was asked, and which mandate the call went beyond: they go to the audit event of the approved call.
     let asked: { reason: string; exceeds?: AuditMandate } | undefined;
     let policyDecision: AuditDecision = 'allow';
+    // What the policies set aside for this call (SPEC-0047 D7), settled once in `finish`: `not_started` unless the tool began.
+    let settle: SettleHook | undefined;
+    let toolStarted = false;
+    let settleError: string | undefined;
     // SPEC-0044: who executes this call, and for whom. Resolved before anything else runs; the audit event is attributed to it.
     const identityContext = { sessionId: principal.sessionId, ...(principal.tenantId !== undefined ? { tenantId: principal.tenantId } : {}), ...(principal.userId !== undefined ? { userId: principal.userId } : {}) };
     const who = await gov.identities.check(opts.name, identityContext);
@@ -349,6 +353,11 @@ async function runCall(
     let failedCode: string | undefined;
 
     const finish = async (outcome: ToolCallOutcome, text: string, error?: string): Promise<CallToolResult> => {
+        if (settle) {
+            const s = settle; settle = undefined;
+            try { await s(toolStarted && outcome !== 'denied' ? outcome : 'not_started'); }
+            catch (err) { settleError = err instanceof Error ? err.message : String(err); }
+        }
         await audit(opts, {
             at: new Date(started).toISOString(),
             server: opts.name,
@@ -380,6 +389,7 @@ async function runCall(
                 durationMs: Date.now() - started,
                 ...(approval ? { approval } : {}),
                 ...(asked?.exceeds ? { exceeded: asked.exceeds } : {}),
+                ...(settleError ? { settleError } : {}),
                 ...(tool.meta ? { meta: tool.meta } : {}),
             };
             const attributed = who.ok ? who.identity : gov.identities.peek(opts.name);
@@ -413,7 +423,9 @@ async function runCall(
     // 2. Policy (SPEC-0014 contract): deny, ask (to the approver, validated) or allow, with an optional mode.
     let mode: 'run' | 'sandboxed' | 'dry_run' | undefined;
     if (gov.policies.length > 0) {
-        const d = await evaluatePolicies(gov.policies, principal, { tool, args });
+        // An MCP tool gets no idempotency key: each request is its own call, so a reservation is keyed by the request.
+        const d = await evaluatePolicies(gov.policies, principal, { tool, args, idempotencyKey: `mcp:${principal.sessionId}:${String(extra.requestId)}` });
+        settle = d.settle;
         if (d.effect === 'deny') return finish('denied', `Tool "${tool.name}" denied: ${d.reason}`, d.reason);
         if (d.effect === 'ask') {
             const resolved = await resolveAsk(opts, gov, principal, tool, args, d, (err) => internal(err, 'approver'));
@@ -456,6 +468,7 @@ async function runCall(
             policyDecision = 'deny';
             return finish('denied', `Tool "${tool.name}" denied: ${reason}`, reason);
         }
+        toolStarted = true;
         const output = await Promise.race([tool.execute(args, ctx), timedOut]);
         const text = typeof output === 'string' ? output : JSON.stringify(output);
         if (text.length > maxOutputChars) {
@@ -515,7 +528,9 @@ async function resolveAsk(
     if (answer.decision !== 'approve') return { ok: false, reason: answer.reason ?? 'rejected by the approver' };
     const checked = await checkApproval(answer, request, {
         canAgentAct: async (by) => {
-            const asAgent = await evaluatePolicies(gov.policies, { ...principal, agentId: by.id, chain: by.chain ?? [by.id] }, { tool, args });
+            // Only a check: nothing runs as the approver, so nothing is reserved for it (SPEC-0047).
+            const asAgent = await evaluatePolicies(gov.policies, { ...principal, agentId: by.id, chain: by.chain ?? [by.id] }, { tool, args, preview: true });
+            await Promise.resolve(asAgent.settle?.('not_started')).catch(() => undefined);
             return agentCouldPerform(asAgent);
         },
         ...(opts.approverDirectory ? { approverDirectory: opts.approverDirectory } : {}),

@@ -26,6 +26,13 @@ describe('the issuer: totals travel in the third profile', () => {
         expect(vctOf(credential({ measures: [{ name: 'rows', max: 5 }] }))).toBe(MANDATE_VCT_V2);
         expect(vctOf(credential({ amount: { max: 10, currency: 'EUR' } }))).toBe(MANDATE_VCT);
     });
+    it('refuses, when there are totals, an id the usage stores could not keep (over 512 bytes, or with a NUL); 512 bytes are issued', () => {
+        expect(() => credential({ uses: { total: 2 } }, { id: 'é'.repeat(257) })).toThrow(/id .* at most 512 bytes/);
+        expect(() => credential({ uses: { total: 2 } }, { id: 'm\u0000x' })).toThrow(/id .* NUL/);
+        expect(vctOf(credential({ uses: { total: 2 } }, { id: 'x'.repeat(512) }))).toBe(MANDATE_VCT_V3);
+        expect(() => credential({ amount: { max: 10, currency: 'EUR' } }, { id: 'é'.repeat(257) })).not.toThrow();   // without totals nothing stores it
+    });
+
     it('refuses to put totals in an older profile', () => {
         expect(() => credential({ uses: { total: 2 } }, { vct: MANDATE_VCT_V2 })).toThrow(/totals .* need the profile "urn:backendkit:mandate:3"/);
         expect(() => credential({ measures: [{ name: 'amount', total: 1 }] }, { vct: MANDATE_VCT })).toThrow();

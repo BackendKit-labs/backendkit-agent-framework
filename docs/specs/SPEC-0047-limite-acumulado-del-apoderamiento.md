@@ -1,7 +1,7 @@
 # SPEC-0047: límite acumulado del apoderamiento
 
 **Fecha:** 2026-11-29
-**Estado:** **F0 aprobada por el autor (2026-11-29). F1 y F3 implementadas, sin publicar:** son el primer corte vertical, verificado instalado. Quedan F2 (`agent-usage`) y F4 (documentación y ejemplo).
+**Estado:** **F0 aprobada por el autor (2026-11-29). F1 y F3 publicadas** (`agent-core` 0.49.23, `agent-mandates` 0.1.9). **F2 en dos cortes:** el primero, SQL (SQLite y Postgres), implementado y sin publicar; queda el segundo, Redis. Queda F4 (documentación y ejemplo).
 **Origen:** auditoría externa del 2026-11-26, hallazgo B-13: «los apoderamientos limitan por operación, nunca en total». SPEC-0045 (D5 y pregunta 3) ya lo dejó fuera y decidió darle una especificación propia con una interfaz `UsageStore`.
 **Depende de:**
 - SPEC-0043 (apoderamiento) y SPEC-0045 (medidas, D11 `appliesTo`);
@@ -159,3 +159,27 @@ Todas respondidas por el autor el 2026-11-29:
   - **Después:** los tres se cumplen (2 + 1 = 3 en el escenario 2).
   - **F3:** 8 pruebas nuevas en `agent-mandates`, 99 en total. Las rompen dos mutaciones: desactivar el perfil 3 en el verificador y que el emisor no lo elija.
   - **Un fallo atrapado por las pruebas antes de publicar:** la primera versión de `readMeasures` sacaba `total` de las claves desconocidas en el perfil 2, y así un total se aceptaba y se perdía en silencio. Corregido, con su prueba.
+- **2026-11-29, F2 primer corte: `@backendkit-labs/agent-usage` con `SqliteUsageStore` y `PostgresUsageStore`, sin publicar.** F2 se parte en dos cortes verticales, cada uno usable por sí solo: SQL ahora y Redis después.
+  - **Escenario**, definido antes del código:
+    1. la batería de `core` pasa contra SQLite (`node:sqlite` y `better-sqlite3`) y contra un Postgres real con pools de 10 conexiones;
+    2. cuatro procesos que reservan 10 usos cada uno contra un total de 7, sobre un mismo archivo SQLite y sobre un mismo Postgres, dejan pasar exactamente 7;
+    3. instalado desde el tarball junto a los paquetes publicados, `npm ls pg better-sqlite3 ioredis` sale vacío, y dos procesos con un motor real y una credencial firmada de `uses` total 3 ejecutan 3 pagos de 6 intentos. Con un almacén en memoria por proceso se ejecutan 6.
+  - **Mutaciones que rompen las pruebas:**
+    - quitar el lock del mandato en Postgres;
+    - contar lo liberado;
+    - quitar la ventana o correrla un minuto;
+    - no buscar la misma clave;
+    - reservar fuera de una transacción;
+    - usar el reloj del proceso en Postgres.
+  - **Detalles de la implementación:**
+    - en Postgres, las reservas de un mismo mandato toman `pg_advisory_xact_lock`; en SQLite basta `BEGIN IMMEDIATE`;
+    - la misma clave es una sola reserva gracias a un índice único parcial (`WHERE status <> 'released'`);
+    - la validación de las peticiones es una copia de la de `core`, y la batería mantiene las dos iguales;
+    - `schema` solo existe en Postgres.
+  - **Pruebas de Postgres:** `REQUIRE_POSTGRES` hace que fallen en lugar de saltarse si falta `TEST_POSTGRES_URL`. La CI lo activa.
+  - **Verificación independiente: PASS**, con una brecha media: una ventana con fracciones de milisegundo, o enorme, hacía fallar a Postgres. Se corrigió redondeando el límite hacia abajo y acotándolo, con su prueba.
+  - **Tres brechas menores, cerradas en el contrato** para que valgan en todos los almacenes:
+    - `mandateId` y `key` tienen como máximo 512 bytes y no pueden llevar NUL, para no superar el tamaño de fila de un índice de Postgres;
+    - el quién y el por qué de `release` tampoco pueden llevar NUL;
+    - `pending` lista por orden de reserva: en SQL lo da un número de secuencia por mandato, asignado bajo el lock.
+  - Tienen dos casos nuevos en la batería. Las 6 mutaciones los rompen.

@@ -72,10 +72,13 @@ interface State { version: 1; entries: Record<string, Entry> }
 
 const empty = (): State => ({ version: 1, entries: {} });
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+/** An id the shared stores can index and keep as text: non-empty, at most 512 bytes in UTF-8, no NUL. */
+const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && !v.includes('\u0000') && Buffer.byteLength(v, 'utf8') <= 512;
+const isNote = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && !v.includes('\u0000');
 
 function validate(r: UsageReservationRequest): void {
-    if (typeof r.mandateId !== 'string' || r.mandateId.length === 0) throw new Error('usage: mandateId has to be a non-empty string');
-    if (typeof r.key !== 'string' || r.key.length === 0) throw new Error('usage: key has to be a non-empty string');
+    if (!isId(r.mandateId)) throw new Error('usage: mandateId has to be a non-empty string of at most 512 bytes, without NUL');
+    if (!isId(r.key)) throw new Error('usage: key has to be a non-empty string of at most 512 bytes, without NUL');
     if (!Array.isArray(r.amounts)) throw new Error('usage: amounts has to be a list');
     const seen = new Set<string>();
     for (const a of r.amounts) {
@@ -147,7 +150,7 @@ const pendingIn = (state: State, mandateId: string): PendingReservation[] =>
     Object.entries(state.entries).filter(([, e]) => e.mandateId === mandateId && e.status === 'pending').map(([token, e]) => ({ token, key: e.key, at: e.at }));
 
 function checkBy(by: { id: string; reason: string }): void {
-    if (!by || typeof by.id !== 'string' || !by.id || typeof by.reason !== 'string' || !by.reason) throw new Error('usage: release needs who releases it and why');
+    if (!by || !isNote(by.id) || !isNote(by.reason)) throw new Error('usage: release needs who releases it and why, without NUL');
 }
 
 // ── In memory ────────────────────────────────────────────────────────────────────────────────────────────────

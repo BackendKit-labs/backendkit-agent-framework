@@ -195,6 +195,36 @@ export function usageConformanceCases(opts: UsageConformanceOptions): UsageConfo
             },
         },
         {
+            name: 'refuses an id or key longer than 512 bytes or with a NUL, and a release whose who or why has a NUL; 512 bytes fit',
+            async run() {
+                const store = await opts.make(); const mandateId = uid('m');
+                const long = 'é'.repeat(257);   // 514 bytes in UTF-8, 257 characters
+                const bad = [
+                    { mandateId: long, key: 'k', amounts: [] },
+                    { mandateId, key: long, amounts: [] },
+                    { mandateId: `${mandateId}\u0000x`, key: 'k', amounts: [] },
+                    { mandateId, key: 'k\u0000', amounts: [] },
+                ];
+                for (const r of bad) await assert.rejects(Promise.resolve().then(() => store.reserve(r as never)), `accepted ${JSON.stringify(r).slice(0, 80)}`);
+                const edge = `${mandateId}-`.padEnd(512, 'x');
+                const ok = await store.reserve({ mandateId: edge, key: 'k'.repeat(512), amounts: [], uses: { total: 1 } });
+                assert.ok(ok.ok, '512 bytes fit');
+                await assert.rejects(Promise.resolve().then(() => store.release(ok.token, { id: 'ops\u0000', reason: 'x' })));
+                await assert.rejects(Promise.resolve().then(() => store.release(ok.token, { id: 'ops', reason: 'x\u0000' })));
+                assert.equal((await store.pending(edge)).length, 1, 'the refused releases changed nothing');
+            },
+        },
+        {
+            name: 'pending lists in the order of reservation, also within one millisecond',
+            async run() {
+                const store = await opts.make(); const mandateId = uid('m');
+                const at = new Date('2026-01-01T10:00:00.000Z');
+                const keys = Array.from({ length: 8 }, (_, i) => `${uid('k')}-${i}`);
+                for (const key of keys) assert.ok((await store.reserve({ mandateId, key, amounts: [], at })).ok);
+                assert.deepEqual((await store.pending(mandateId)).map(p => p.key), keys);
+            },
+        },
+        {
             name: 'a hundred reservations at once against a total of ten: exactly ten pass',
             async run() {
                 const store = await opts.make(); const mandateId = uid('m');

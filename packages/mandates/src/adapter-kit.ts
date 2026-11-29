@@ -7,7 +7,7 @@ import { createHash, verify as edVerify, type KeyObject } from 'node:crypto';
 import { canonicalJson } from './canonical';
 import { readMeasures } from './verifier';
 
-/** A power in the neutral vocabulary: a verb, optionally an object, optionally an amount limit. */
+/** A power in the neutral vocabulary: a verb, optionally an object, optionally caps (`max` is the measure `amount`, with its currency as unit). */
 export interface Power {
     action: string;
     object?: string;
@@ -47,6 +47,7 @@ export function checkPowers(entries: Array<{ power: unknown; extraKeys: string[]
         if (p.measures !== undefined) {
             const checked = readMeasures(p.measures);
             if (typeof checked === 'string') return { ok: false, reason: `the measures of "${p.action}": ${checked}` };
+            if (p.max !== undefined && checked.some(x => x.name === 'amount')) return { ok: false, reason: `"${p.action}" caps the amount twice (max and the measure "amount"): its limit would be ambiguous` };
         }
         powers.push(p as Power);
     }

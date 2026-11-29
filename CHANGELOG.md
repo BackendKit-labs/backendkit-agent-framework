@@ -1,5 +1,19 @@
 # Changelog
 
+## Sin publicar
+
+**El importe es una medida más del apoderamiento (auditoría B-13, primer paso).** `limits.amount` y `amountOf` hacían lo mismo que una medida con unidad, y hacían pensar que los apoderamientos eran sobre todo de pagos.
+
+- **Ahora:** todo tope es una medida, `measures: [{ name, max, unit? }]`, y el importe es `{ name: 'amount', max, unit: 'EUR' }`, que se mide con `measureOf.amount`. El nombre `amount` ya se puede usar como medida en core, en el verificador y en el kit de adaptadores de `agent-mandates`.
+- **Compatible:** `limits.amount` (las credenciales del primer perfil) y `amountOf` siguen funcionando. Se leen como la medida `amount` y se comprueban por el mismo camino; quedan marcados como obsoletos.
+- **Nuevos exports en core:** `mandateMeasures(mandate)`, que devuelve todos los topes como una lista, y el tipo `MandateMeasure`.
+- **Cuidado (más estricto, siempre fallando cerrado):**
+  - un apoderamiento que dice el importe de las dos formas no cubre nada;
+  - `mandatePolicy` no arranca con `amountOf` y `measureOf.amount` a la vez;
+  - un `limits.amount` con un `max` que no sea un número o con una divisa vacía ya no cubre nada (antes se comparaba sin validarlo);
+  - los motivos usan el mismo texto para todas las medidas (`the mandate measures "amount" in EUR and the call in USD`, `does not know how to measure it`).
+- **Sin cambios:** los topes siguen siendo por operación. El total acumulado por apoderamiento queda para una especificación aparte.
+
 ## v0.50.26 (2026-11-29)
 
 **`RunJournal.list` con páginas (auditoría B-19).**

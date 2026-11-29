@@ -52,7 +52,6 @@ describe('the verifier reads the measures of the second profile', () => {
         const bad = (measures: unknown) => reason(handmade(MANDATE_VCT_V2, { actions: ['purge'], limits: { measures } }));
         expect(await bad([{ name: 'rows', max: 5, per: 'day' }])).toMatch(/restriction this verifier cannot enforce.*per/);
         expect(await bad([{ name: 'Rows', max: 5 }])).toMatch(/no valid name/);
-        expect(await bad([{ name: 'amount', max: 5 }])).toMatch(/no valid name/);
         expect(await bad([{ name: 'rows', max: 5 }, { name: 'rows', max: 9 }])).toMatch(/more than once/);
         expect(await bad([{ name: 'rows', max: -1 }])).toMatch(/not a valid number/);
         expect(await bad([{ name: 'rows', max: '5' }])).toMatch(/not a valid number/);
@@ -106,5 +105,37 @@ describe('with an engine: the cap is enforced and the audit says under which man
         const { ran, event } = await run(500);
         expect(ran).toHaveLength(0);
         expect(event.reason).toMatch(/outside the mandate.*the rows 500 is above the 100/);
+    });
+});
+
+describe('the amount as a measure (B-13, first step)', () => {
+    it('a credential of the second profile may cap the amount as the measure "amount"', async () => {
+        const c = credential({ limits: { measures: [{ name: 'amount', max: 100, unit: 'EUR' }, { name: 'rows', max: 5 }] } });
+        const r = await verifier(c).verify(request);
+        expect(r).toMatchObject({ ok: true, mandate: { limits: { measures: [{ name: 'amount', max: 100, unit: 'EUR' }, { name: 'rows', max: 5 }] } } });
+    });
+
+    it('the amount said twice, as limits.amount and as the measure, is refused: which cap would hold?', async () => {
+        const both = handmade(MANDATE_VCT_V2, { actions: ['purge'], limits: { amount: { max: 100, currency: 'EUR' }, measures: [{ name: 'amount', max: 1_000_000, unit: 'EUR' }] } });
+        expect(await reason(both)).toMatch(/caps the amount twice/);
+    });
+
+    it('in the adapter kit too: max and the measure "amount" on one power are refused', () => {
+        expect(checkPowers([{ power: { action: 'pay', max: { value: 100, currency: 'EUR' }, measures: [{ name: 'amount', max: 9, unit: 'EUR' }] }, extraKeys: [] }]))
+            .toMatchObject({ ok: false, reason: expect.stringContaining('caps the amount twice') });
+        expect(checkPowers([{ power: { action: 'pay', measures: [{ name: 'amount', max: 9, unit: 'EUR' }] }, extraKeys: [] }])).toMatchObject({ ok: true });
+    });
+
+    it('a first-profile credential (limits.amount) and a second-profile one (measure amount) decide the same with a real engine', async () => {
+        const decide = async (limits: Record<string, unknown>, amount: number) => {
+            const c = credential({ limits });
+            const policy = mandatePolicy({ verifier: verifier(c), measureOf: { amount: (a) => ({ value: Number(a.amount), unit: 'EUR' }) } });
+            return (await policy.decide(request.principal as never, { tool: { name: 'purge' } as never, args: { amount } })).effect;
+        };
+        for (const amount of [1, 100, 101]) {
+            expect(await decide({ amount: { max: 100, currency: 'EUR' } }, amount)).toBe(await decide({ measures: [{ name: 'amount', max: 100, unit: 'EUR' }] }, amount));
+        }
+        expect(await decide({ measures: [{ name: 'amount', max: 100, unit: 'EUR' }] }, 100)).toBe('allow');
+        expect(await decide({ measures: [{ name: 'amount', max: 100, unit: 'EUR' }] }, 101)).toBe('ask');
     });
 });

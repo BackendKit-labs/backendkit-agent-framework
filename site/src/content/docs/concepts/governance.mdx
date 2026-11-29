@@ -177,7 +177,7 @@ createBaseEngine({
   identity: { userId: 'carlos' },                       // the person the mandate must empower
   policy: mandatePolicy({
     verifier: jwtMandateVerifier({ trustedIssuers: { 'did:example:acme': acmePublicKey }, credentialFor: () => credential }),
-    amountOf: (args) => ({ value: Number(args.amount), currency: String(args.currency) }),
+    measureOf: { amount: (args) => ({ value: Number(args.amount), unit: String(args.currency) }) },   // how to read each cap the mandate may carry
   }),
 });
 ```
@@ -194,22 +194,24 @@ By default `mandatePolicy` asks for a mandate on every call. To keep it for what
 mandatePolicy({
   verifier,
   appliesTo: (tool) => tool.destructive === true || tool.meta?.critical === true,   // yours to decide: by name, by destructive, by what the tool declares
-  amountOf: (args) => ({ value: Number(args.amount), currency: String(args.currency) }),
-  measureOf: { rows: (args) => ({ value: (args.ids as string[]).length, unit: 'rows' }) },   // a cap that is not money
+  measureOf: {
+    amount: (args) => ({ value: Number(args.amount), unit: String(args.currency) }),
+    rows: (args) => ({ value: (args.ids as string[]).length, unit: 'rows' }),
+  },
 });
 ```
 
 What a mandate says is the same in any business, only the nouns change:
 
-| Agent | `actions` (what) | `resources` (on what) | A cap that is not money (`measures`) |
+| Agent | `actions` (what) | `resources` (on what) | A cap (`measures`) |
 |---|---|---|---|
 | Support | `send_email`, `issue_refund` | customers of one region | recipients per message |
 | Code | `edit_file`, `merge` | paths under `src/` | files changed per operation |
 | Operations | `restart_service` | the `staging` environment | instances restarted at once |
 | Data | `delete_rows` | one table | rows deleted per operation |
-| Trading | `place_order` | one portfolio | shares per order, besides the amount |
+| Trading | `place_order` | one portfolio | shares per order, and the amount |
 
-Forgetting a critical tool in `appliesTo` is annoying, never permissive: it falls to `otherwise` and asks a person. The mandate can cap more than an amount: `limits.measures` is a list of `{ name, max, unit? }`, one maximum **per operation**, and `measureOf` says how to read each one from the call. A cap the policy cannot measure leaves the call outside the mandate. Counters per period and time windows are not in the mandate (they need state, or a calendar): they are yours. [SPEC-0045](https://github.com/BackendKit-labs/backendkit-agent-framework/blob/master/docs/specs/SPEC-0045-limites-generales-del-apoderamiento.md) has the reasoning.
+Forgetting a critical tool in `appliesTo` is annoying, never permissive: it falls to `otherwise` and asks a person. Every cap of a mandate is a **measure**: `limits.measures` is a list of `{ name, max, unit? }`, and `measureOf` says how to read each one from the call. The amount is one more, `{ name: 'amount', max, unit: 'EUR' }`; nothing in the framework treats money apart. Each cap is a maximum **per operation**, never a total over many calls. A cap the policy cannot measure leaves the call outside the mandate. The older `limits.amount` (and `amountOf` in the policy) still work and are read as the measure `amount`; a mandate that says the amount both ways covers nothing, since its cap would be ambiguous. Counters per period and time windows are not in the mandate (they need state, or a calendar): they are yours. [SPEC-0045](https://github.com/BackendKit-labs/backendkit-agent-framework/blob/master/docs/specs/SPEC-0045-limites-generales-del-apoderamiento.md) has the reasoning.
 
 The credential of an identity provider (a wallet, a corporate directory) is an **adapter** to the same `Mandate`: your agent, the policy and the audit do not change when you swap one for another, which is why `core` is tied to none. An adapter fails closed: a power with a restriction the framework cannot enforce (a daily cap, a time window) is refused, never ignored. The mandate is matched to the person in `identity.userId`, and the audit event names the mandate next to the identity of the agent (next section). What a mandate does **not** do yet: it is not bound to the identity of the agent that presents it, so a credential issued for one agent is not refused by `core` when another presents it (SPEC-0044 F3; the adapters compare it themselves). See the [package page](/packages/mandates/) for the full example and the [guide](/guides/controls-for-an-agent-without-steward/) for where it fits among the other controls.
 

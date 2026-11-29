@@ -1,6 +1,21 @@
 # Changelog
 
-## Sin publicar
+## v0.50.28 (2026-11-29)
+
+**Límite acumulado del apoderamiento (SPEC-0047, auditoría B-13): primer corte vertical.** Un apoderamiento firmado puede decir «hasta N en total», sobre cualquier medida y sobre su número de usos, y la política lo cumple aunque haya llamadas simultáneas, varios procesos o reinicios. Es el primer cambio hecho con el método «avanzar solo sobre terreno verificado»: se probó instalado desde los tarballs y lo revisó un verificador independiente en dos rondas.
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-core` | 0.49.23 | `UsageStore` (memoria y archivo), `mandatePolicy({ usage })`, `total`/`window`/`uses` en el apoderamiento, el gancho `settle` en las decisiones de política |
+| `agent-mandates` | 0.1.9 | Perfil 3 de la credencial (`urn:backendkit:mandate:3`) con totales. Peer `agent-core >=0.49.23` |
+
+Se publican dos, en este orden: `agent-core`, `agent-mandates`. Tags: `agent-core@0.49.23`, `agent-mandates@0.1.9`.
+
+**Cuidado al actualizar:**
+- `agent-mandates` 0.1.9 exige `agent-core` 0.49.23 o posterior, porque un core anterior ignoraría los totales en silencio;
+- `MandateMeasure.max` pasa a ser opcional;
+- un apoderamiento con totales sin `usage` en la política, o sin `agent`/`agentIdentity`, no cubre nada;
+- una política que guarde estado debe respetar `ToolCall.preview`.
 
 **Límite acumulado del apoderamiento (SPEC-0047 F1, auditoría B-13).** Un apoderamiento puede decir «hasta N en total», sobre cualquier medida y sobre su número de usos, y el total se cumple aunque haya llamadas simultáneas, varios procesos o reinicios.
 

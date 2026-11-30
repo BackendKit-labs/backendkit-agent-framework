@@ -1,7 +1,7 @@
 # SPEC-0047: límite acumulado del apoderamiento
 
 **Fecha:** 2026-11-29
-**Estado:** **F0 aprobada por el autor (2026-11-29). F1 y F3 publicadas** (`agent-core` 0.49.23, `agent-mandates` 0.1.9). **F2 implementada en sus dos cortes, sin publicar:** SQL (SQLite y Postgres, #390) y Redis. Queda F4 (documentación y ejemplo).
+**Estado:** **Implementada.** F0 aprobada por el autor (2026-11-29). F1 y F3 publicadas en v0.50.28 (`agent-core` 0.49.23, `agent-mandates` 0.1.9). F2 publicada en v0.50.29 (`agent-core` 0.49.24, `agent-usage` 0.1.0, `agent-mandates` 0.1.10), con medidas exactas en millonésimas. F4, la guía «Cap a mandate in total» y la documentación de los conceptos, sin publicar en la web.
 **Origen:** auditoría externa del 2026-11-26, hallazgo B-13: «los apoderamientos limitan por operación, nunca en total». SPEC-0045 (D5 y pregunta 3) ya lo dejó fuera y decidió darle una especificación propia con una interfaz `UsageStore`.
 **Depende de:**
 - SPEC-0043 (apoderamiento) y SPEC-0045 (medidas, D11 `appliesTo`);
@@ -223,3 +223,14 @@ Todas respondidas por el autor el 2026-11-29:
     - **Una regresión del `max` por llamada:** pasaba por `toMillionths`, y el `max` no está acotado al tope. Perdía exactitud en magnitudes grandes, y desde 1.8e302 los dos lados eran `Infinity`, así que una llamada de 1e308 quedaba cubierta con un `max` de 1e303. Ahora se compara con `millionthsExact`, en BigInt, exacto en cualquier magnitud. Tiene tests en 9e9, 1e12, 1e303 y `Number.MAX_VALUE`.
     - **«Exacto hasta el tope» era falso:** por encima de 2^33 un double no puede llevar seis decimales. El tope baja de 9 007 199 254 a 8 589 934 592 (2^33), y en todo ese rango lo escrito es lo contado.
     - **Oráculo independiente:** 300 000 casos de 1e-320 a 1e300 sin ningún fallo, y 300 000 decimales de seis cifras por debajo del tope, todos exactos. Cinco mutaciones rompen las pruebas.
+- **2026-11-30, F4: documentación y ejemplo.**
+  - **La guía «Cap a mandate in total»** tiene dos dominios: tres borrados al día (`limits.uses` con ventana de un día) y 1000 EUR al mes (la medida `amount` con `total`, `window` y `max`).
+    - Sus bloques los compila y los **ejecuta** el CI (`scripts/check-doc-snippets.mjs`), que comprueba lo que imprimen: «deleted 3 of 5; a person was asked 2 times» y «paid 400 + 500 + 200 + 10 = 1110 EUR; the CFO was asked 2 times».
+    - Incluye una prueba con `node:assert`.
+    - **Mutación:** al quitar el `usage` de la política, fallan la prueba y la salida de los pagos.
+  - **Afirmaciones desactualizadas** («el tope es solo por operación», «los contadores son tuyos»), corregidas en cuatro sitios:
+    - `concepts/mandates`, que además gana una sección «Up to N in total» y una columna de totales en la tabla de dominios;
+    - `concepts/governance`;
+    - la guía sin Steward;
+    - el README de `agent-mandates`.
+  - **La página del paquete `agent-usage`** entra en el orden de la web.

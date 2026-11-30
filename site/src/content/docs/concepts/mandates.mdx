@@ -30,18 +30,32 @@ A mandate is worth keeping for what **cannot be undone**: moving money, deleting
 
 What a mandate says is the same in any business; only the nouns change:
 
-| Agent | What it may do | On what | A cap that is not money |
-|---|---|---|---|
-| Support | `send_email`, `issue_refund` | customers of one region | recipients per message |
-| Code | `edit_file`, `merge` | paths under `src/` | files changed per operation |
-| Operations | `restart_service` | the `staging` environment | instances restarted at once |
-| Data | `delete_rows` | one table | rows deleted per operation |
-| Trading | `place_order` | one portfolio | shares per order, besides the amount |
+| Agent | What it may do | On what | A cap per call | A total |
+|---|---|---|---|---|
+| Support | `send_email`, `issue_refund` | customers of one region | recipients per message | 200 emails a day |
+| Code | `edit_file`, `merge` | paths under `src/` | files changed per operation | 10 merges a week |
+| Operations | `restart_service` | the `staging` environment | instances restarted at once | 5 restarts an hour |
+| Data | `delete_rows` | one table | rows deleted per operation | 10,000 rows a day |
+| Trading | `place_order` | one portfolio | shares per order, besides the amount | 5,000 EUR a month |
+
+## Up to N in total
+
+A cap per call says how much **one** call may use. A **total** says how much all the calls of the mandate may use together: over its whole life, or over a sliding window ("a day", "30 days"). It can be on any measure, or on the number of uses (`limits.uses`).
+
+The policy keeps what was used in a **usage store**, so the total holds when calls run at the same time, when several processes or hosts share the mandate, and after a restart. Inside the total the agent acts alone. The call that would pass it asks a person, and if that person approves, the call counts too.
+
+- **Where to keep it:**
+  - in memory, for one process;
+  - in a file, for the processes of one host;
+  - SQLite, Postgres or Redis ([`agent-usage`](/packages/usage/)), for several hosts.
+- **Measures are counted exactly**, in millionths: a payment of 0.10 and one of 0.20 fill a total of 0.30.
+
+[Cap a mandate in total](/guides/cap-a-mandate-in-total/) builds two of them, runs them and tests them: three deletions a day, and 1,000 EUR a month.
 
 ## Details that matter
 
-- **The maximum is per operation.** `limits.measures` caps **one call**: rows per delete, recipients per message. A cap the policy cannot measure leaves the call outside the mandate (fail closed).
-- **Counters and calendars are yours.** "Up to 50 emails a day" or "only on weekdays" need state or a clock; they belong to your agent's business logic, not to a signed power.
+- **A `max` is per call; a `total` is over many.** A cap the policy cannot measure leaves the call outside the mandate (fail closed). A mandate with totals and no usage store in the policy covers nothing: the policy will not enforce a total it cannot keep.
+- **Calendars are yours.** A window slides ("the last 24 hours"); "only on weekdays" or "reset on the 1st of the month" is your agent's business logic, not a signed power.
 - **The credential can be tied to the agent's key** (`holderBinding`). A copy of the credential in another agent's hands is useless without the key. Say you require it with `requireHolderBinding: true`; it is off by default, because it needs credentials issued that way.
 - **Fail closed everywhere.** A restriction the framework cannot enforce is refused, never ignored: a credential that says something the verifier does not understand does not become "no limit".
 - **Who may take the responsibility of going past it** is the [approval](/concepts/approval/) rule: a role of the directory, never the person who asked.
@@ -50,7 +64,7 @@ What a mandate says is the same in any business; only the nouns change:
 ## What it does not do
 
 - It does **not** decide who the agent is: that is the [identity](/concepts/agent-identity/).
-- It does **not** count over time or schedule anything (see above).
+- It does **not** follow a calendar or schedule anything (see above).
 - It does **not** replace approval: outside the mandate someone still answers.
 - The reference credential is a profile of our own; an official format from an identity service is still to be adapted.
 

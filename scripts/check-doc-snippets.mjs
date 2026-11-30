@@ -37,6 +37,16 @@ const PAGES = [
             { file: 'audit.ts', expect: 'acted for ana, as urn:agent:treasurer (self-asserted)' },
         ],
     },
+    {
+        // SPEC-0047 F4: the totals of a mandate, run. check.ts fails if the total is not enforced (no `usage` in the policy).
+        page: 'site/src/content/docs/guides/cap-a-mandate-in-total.md',
+        files: ['mandate.ts', 'cleanup.ts', 'run-cleanup.ts', 'payments.ts', 'check.ts'],
+        run: [
+            { file: 'run-cleanup.ts', expect: 'deleted 3 of 5 (r1, r2, r3); a person was asked 2 times' },
+            { file: 'payments.ts', expect: 'paid 400 + 500 + 200 + 10 = 1110 EUR; the CFO was asked 2 times' },
+            { file: 'check.ts', expect: 'ok: the total holds' },
+        ],
+    },
 ];
 
 const CONSTRUCTORS = /\b(createBaseEngine|new AgentEngine|createCodingEngine|createEnterpriseSetup)\(/;

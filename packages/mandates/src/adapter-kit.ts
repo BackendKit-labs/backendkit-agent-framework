@@ -25,8 +25,8 @@ const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.length 
 
 /**
  * Checks a list of powers already translated to the neutral shape. FAILS CLOSED on what it cannot enforce: `extraKeys` are the fields of the
- * original power that the adapter did not translate. A restriction the framework does not understand (a daily cap, a time window, a
- * counterparty list) cannot be ignored: ignoring it would grant MORE than the issuer meant. So a power that carries one is refused.
+ * original power that the adapter did not translate. A restriction the framework does not understand (a calendar such as "weekdays only", a
+ * counterparty list) cannot be ignored (caps per call and totals over a window are understood: `measures` and `uses`): ignoring it would grant MORE than the issuer meant. So a power that carries one is refused.
  */
 export function checkPowers(entries: Array<{ power: unknown; extraKeys: string[] }>): { ok: true; powers: Power[] } | { ok: false; reason: string } {
     const powers: Power[] = [];

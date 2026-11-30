@@ -46,7 +46,7 @@ When an `ask` carries `approverRoles`, only a person holding that role can answe
 
 Without a mandate, an agent either asks every time or has a blanket permission. A mandate sits between the two: **inside the limits it signed, the agent acts alone; outside them it asks; without a valid one it does nothing.** Every audit event then names the mandate (id, issuer, the person it acts for, validity and a hash of the credential, never the credential itself).
 
-`agent-mandates` is published on npm as a **reference verifier**: it reads a signed credential in a profile of our choosing, shaped like an SD-JWT VC. It is **not** the credential of any specific provider, and its reference verifier does not do selective disclosure or key binding (a credential that carries them is rejected). The credential of a wallet or an identity provider is an adapter to the same `Mandate`, and the package ships the pieces to write one (SD-JWT, and the rules every adapter applies); no adapter of a real provider exists yet. The limit it enforces is **per operation**, not accumulated. The [Governance concept page](/concepts/governance/) explains how a mandate fits with the identity of the agent.
+`agent-mandates` is published on npm as a **reference verifier**: it reads a signed credential in a profile of our choosing, shaped like an SD-JWT VC. It is **not** the credential of any specific provider, and its reference verifier does not do selective disclosure (a credential that carries disclosures is rejected). It does key binding: a credential tied to the agent's key (`cnf`) needs proof that the agent holds it. The credential of a wallet or an identity provider is an adapter to the same `Mandate`, and the package ships the pieces to write one (SD-JWT, and the rules every adapter applies); no adapter of a real provider exists yet. It enforces a limit per operation and, from profile 3, a total over many operations, which the policy keeps in a usage store ([Cap a mandate in total](/guides/cap-a-mandate-in-total/)). The [Governance concept page](/concepts/governance/) explains how a mandate fits with the identity of the agent.
 
 ## 5. Revocation
 
@@ -60,7 +60,6 @@ If the agent runs commands, run them through [`agent-sandbox`](/packages/sandbox
 
 - **Keys and their custody.** Where keys live, who rotates them and how they are recovered are yours.
 - **Regulatory dates and exact requirements.** The eIDAS 2 regulation was published in 2024; the specific implementing acts and what they ask of an agent acting for a person were **not verified** here.
-- **An accumulated limit** ("up to 1000 in total"): the verifier compares each operation. Keeping what has been spent is a state somebody has to store.
 - **Another currency** than the one in the mandate is outside its scope and asks.
 
 The design and the reasons are in SPEC-0043 in the repository.

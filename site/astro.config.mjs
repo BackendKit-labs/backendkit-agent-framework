@@ -79,6 +79,7 @@ export default defineConfig({
           label: 'Guides',
           items: [
             { slug: 'guides/govern-a-payment-tool' },
+            { slug: 'guides/cap-a-mandate-in-total' },
             { slug: 'guides/durable-flow-with-approval' },
             { slug: 'guides/flows-across-processes' },
             { slug: 'guides/choose-a-journal' },

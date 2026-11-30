@@ -155,7 +155,7 @@ Se comprobó que los tests tienen dientes: debilitaciones deliberadas del adapta
 
 ## Lo que NO hace (a propósito)
 
-- **El límite es por operación, no acumulado.** Dos compras de 600 pasan bajo un mandato de 1000. Es lo que hace el verificador de referencia (SPEC-0043 §6, pregunta 2) y hay un test que lo documenta. Si la credencial real significa un **total**, el adaptador tiene que guardar lo gastado y ese test cambia con él.
+- **El límite de este adaptador es por operación, no acumulado.** Dos compras de 600 pasan bajo un mandato de 1000, y hay un test que lo documenta. El formato supuesto del sistema compatible con eIDAS 2 no tiene totales. El verificador de referencia sí los tiene desde el perfil 3 (SPEC-0047), y la política los guarda en un `UsageStore`; la guía [Cap a mandate in total](https://backendkit-agent-framework.vercel.app/guides/cap-a-mandate-in-total/) lo muestra. Si la credencial real significa un **total**, el adaptador tiene que traducirlo a `total` y ese test cambia con él.
 - **El objeto se compara por texto exacto.** Si el modelo dice «TV» en vez de «television», **pregunta**: es seguro pero incómodo. La normalización (o un catálogo de objetos) es una decisión de quien despliega el agente.
 - **No autentica a nadie.** `identity.userId` es lo que dice la aplicación; el mandato dice qué puede hacer el agente por esa persona.
 - **No gestiona claves ni la fuente de revocación.** La lista de emisores confiables y dónde se consulta el estado son del operador.

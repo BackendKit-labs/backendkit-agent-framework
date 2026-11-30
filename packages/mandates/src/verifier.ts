@@ -144,7 +144,7 @@ export function jwtMandateVerifier(options: JwtMandateVerifierOptions): MandateV
 
             // An SD-JWT is `<jwt>~<disclosure>~...~<key binding jwt>`. With no disclosures it is `<jwt>~` (or just the JWT).
             const [token, ...rest] = credential.split('~');
-            if (rest.some(part => part.length > 0)) return deny('credentials with selective disclosures or key binding are not supported by this verifier yet');
+            if (rest.some(part => part.length > 0)) return deny('credentials with selective disclosures, or with a key binding JWT appended, are not supported by this verifier yet (a credential tied to a key is proven through its cnf instead)');
 
             const parsed = parseJws(token!);
             if (!parsed.ok) return deny(`the credential is malformed: ${parsed.reason}`);
@@ -175,8 +175,8 @@ export function jwtMandateVerifier(options: JwtMandateVerifierOptions): MandateV
 
             if (!claim || typeof claim !== 'object' || Array.isArray(claim)) return deny('the credential has no mandate claim');
             const m = claim as Record<string, unknown>;
-            // What this profile does not know is refused, not ignored: a restriction the issuer wrote and this verifier cannot enforce (a daily cap, a time
-            // window, a counterparty) would otherwise vanish and the mandate would grant MORE than was meant. The same rule as the adapter kit.
+            // What this profile does not know is refused, not ignored: a restriction the issuer wrote and this verifier cannot enforce (a calendar,
+            // a counterparty) would otherwise vanish and the mandate would grant MORE than was meant. The same rule as the adapter kit.
             const unknownInMandate = Object.keys(m).filter(k => !MANDATE_KEYS.includes(k));
             if (unknownInMandate.length > 0) return deny(`the mandate carries a restriction this verifier cannot enforce (${unknownInMandate.slice(0, 3).join(', ')}): ignoring it would grant more than was meant`);
             if (!isStringArray(m.actions)) return deny('the mandate does not list what the agent may do (actions)');

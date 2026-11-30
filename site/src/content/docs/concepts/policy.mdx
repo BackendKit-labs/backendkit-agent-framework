@@ -54,7 +54,7 @@ On every way a tool can run: the engine, a stored approval run later (`runApprov
 
 - It does **not** make the tool safe inside: a tool that does the wrong thing when allowed still does it. The policy decides whether it runs, not what it does.
 - It does **not** verify arguments semantically (that an IBAN is the company's). It sees them; your rule has to know what to look for.
-- It does **not** keep state: "no more than 10 refunds today" needs a counter of yours.
+- A policy of yours does **not** keep state: "no more than 10 refunds today" needs a counter. A mandate keeps it for you with `limits.uses` and a sliding `window` (one day back, not the calendar day), if its policy has a `UsageStore` ([Cap a mandate in total](/guides/cap-a-mandate-in-total/)); a calendar rule stays yours.
 
 ## In one line
 

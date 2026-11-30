@@ -15,6 +15,7 @@ import type { ToolDefinition } from '../types';
 import { defaultToolPolicy } from './policy';
 import type { ApproverKind, AuditMandate, PolicyDecision, Principal, SettleHook, ToolCall, ToolPolicy } from './types';
 import type { UsageReservationRequest, UsageStore } from './usage';
+import { toMillionths } from './usage';
 
 /** What an agent is empowered to do, in terms that do not depend on the format of the credential. */
 export interface Mandate {
@@ -291,7 +292,8 @@ function coverage(
         if (got === undefined) return { ok: false, reason: `the mandate caps "${name}" and this call does not say how much it uses` };
         if (typeof got.value !== 'number' || !Number.isFinite(got.value) || got.value < 0) return { ok: false, reason: `the ${name} of the call is not a valid number` };
         if (measure.unit !== undefined && got.unit !== measure.unit) return { ok: false, reason: `the mandate measures "${name}" in ${measure.unit} and the call in ${got.unit ?? 'no unit'}` };
-        if (measure.max !== undefined && got.value > measure.max) return { ok: false, reason: `the ${name} ${got.value} is above the ${measure.max} the mandate allows` };
+        // Counted in millionths, as the totals are: 0.1 + 0.2 is within a max of 0.3, and never more than signed passes.
+        if (measure.max !== undefined && toMillionths(got.value, 'up') > toMillionths(measure.max, 'down')) return { ok: false, reason: `the ${name} ${got.value} is above the ${measure.max} the mandate allows` };
         measured[name] = got.value;
     }
     return { ok: true, measured };

@@ -88,7 +88,8 @@ export const MAX_MEASURE = Math.floor(Number.MAX_SAFE_INTEGER / MEASURE_SCALE);
 export function toMillionths(value: number, round: 'up' | 'down'): number {
     const x = value * MEASURE_SCALE;
     const near = Math.round(x);
-    if (Math.abs(x - near) <= Math.max(1e-6, Math.abs(x) * 1e-12)) return near;
+    // The noise of one multiplication is a few ulps of x: wider would take a genuine fraction (500000.0000004) for noise.
+    if (Math.abs(x - near) <= Math.max(1e-9, Math.abs(x) * 8 * Number.EPSILON)) return near;
     return round === 'up' ? Math.ceil(x) : Math.floor(x);
 }
 

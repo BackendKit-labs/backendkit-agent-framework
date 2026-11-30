@@ -168,11 +168,12 @@ export class SqlUsageStore implements UsageStore {
         for (const a of r.amounts) {
             const [cond, args] = since(a.windowSeconds);
             const { rows } = await tx.query(
-                `SELECT COALESCE(SUM(v.millionths), 0) AS used FROM ${this.values} v JOIN ${this.entries} e ON e.token = v.token
+                `SELECT CAST(COALESCE(SUM(v.millionths), 0) AS DOUBLE PRECISION) AS used FROM ${this.values} v JOIN ${this.entries} e ON e.token = v.token
                  WHERE e.mandate_id = ? AND e.status <> 'released' AND v.name = ?${cond}`,
                 [r.mandateId, a.name, ...args],
             );
-            // Whole millionths: SQLite and Postgres add integers exactly (Postgres gives the sum of a BIGINT as text).
+            // Whole millionths: SQLite and Postgres add integers exactly. Read as a double, which holds them exactly up to MAX_MEASURE and does
+            // not throw past it (node:sqlite refuses an integer over 2^53), where approved calls beyond the mandate can take a sum.
             const used = Number(rows[0]?.used ?? 0);
             millionths.push(used);
             measures.push({ name: a.name, used: used / MEASURE_SCALE, total: a.total });

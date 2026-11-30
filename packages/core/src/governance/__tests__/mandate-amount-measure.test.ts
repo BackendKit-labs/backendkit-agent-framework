@@ -94,3 +94,14 @@ describe('limits.amount is now checked as strictly as a measure (it used to comp
             .toMatchObject({ ok: false, reason: expect.stringContaining(reason) });
     });
 });
+
+describe('the cap of one call is counted in millionths, as the totals are (SPEC-0047)', () => {
+    const capped = mandate({ measures: [{ name: 'amount', max: 0.3, unit: 'EUR' }] });
+    const covers = (amount: number) => mandateCovers(capped, principal, call({ amount, currency: 'EUR' }), { measureOf: measureAmount, now: () => now }).ok;
+    it('0.1 + 0.2 (0.30000000000000004 in floating point) is within a max of 0.3; one millionth more is not', () => {
+        expect(covers(0.1 + 0.2)).toBe(true);
+        expect(covers(0.3)).toBe(true);
+        expect(covers(0.300001)).toBe(false);
+        expect(covers(0.3000001)).toBe(false);   // a fraction of a millionth counts up
+    });
+});

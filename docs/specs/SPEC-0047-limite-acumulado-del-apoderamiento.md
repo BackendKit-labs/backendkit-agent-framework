@@ -208,3 +208,9 @@ Todas respondidas por el autor el 2026-11-29:
     - Con el `agent-core` 0.49.23 publicado se rechazaba el de 0.20.
     - Con el cambio pasan 0.10 y 0.20, y se rechaza 0.01 («0.3 used»), igual con `FileUsageStore`, Postgres y Redis.
   - **Pruebas:** tres casos nuevos en la batería. Nueve mutaciones los rompen: sin tolerancia al ruido de la coma flotante, el total hacia arriba, el valor hacia abajo, sin tope, y guardar el valor crudo en SQL o en Redis.
+  - **Verificación independiente: FAIL**, aunque el escenario pasaba entero y un diferencial aleatorio de 499 operaciones sobre los cinco almacenes no dio ninguna discrepancia. Huecos cerrados:
+    - **Una tolerancia demasiado ancha:** con un margen de `|x|·1e-12`, a partir de unas 500 000 unidades una fracción real se tomaba por ruido (500000.0000004 cabía en 500000). Ahora el margen es proporcional a unos pocos ulps. Se comprobó con un millón de decimales aleatorios hasta el tope, sin ningún fallo, y hay un caso de magnitud grande en la batería.
+    - **La batería no detectaba un almacén que guardaba menos de lo que comprobaba:** un caso nuevo acumula reservas de menos de una millonésima y lee lo usado.
+    - **`node:sqlite` lanzaba una excepción con sumas por encima de 2^53**, posibles con `beyond`: ahora la suma se lee como número de coma flotante. Caso nuevo en la batería.
+    - **El `max` por llamada seguía en coma flotante:** ahora también se compara en millonésimas.
+    - **El tope (aceptado al elegir B):** `issueMandate` rechaza al emitir un total que lo supera. El CHANGELOG lo marca como cambio que rompe. Los usos son un conteo y no tienen tope.

@@ -13,10 +13,11 @@
 **También para ese bump de `agent-core`: las medidas se cuentan exactas.**
 - En millonésimas enteras, en todos los almacenes: 0.1 + 0.2 cabe en un total de 0.3, que antes se rechazaba por la coma flotante.
 - Un valor más fino que una millonésima cuenta hacia arriba y un total hacia abajo.
-- Un valor o un total de más de 9 007 199 254 se rechaza.
+- **Cuidado: rompe.** Un valor o un total de más de 9 007 199 254 se rechaza, y una credencial ya emitida con un total así deniega todas sus llamadas («could not be checked»). Medidas como tokens o bytes pueden pasar de esa cifra: hay que emitirlas en una unidad mayor (miles, MB).
+- El `max` por llamada de una medida también se compara en millonésimas: 0.1 + 0.2 cabe en un `max` de 0.3.
 - Nuevas exportaciones: `MEASURE_SCALE`, `MAX_MEASURE` y `toMillionths`.
 
-**Pendiente para el próximo bump de `agent-mandates`:** con totales, `issueMandate` rechaza un `id` de más de 512 bytes o con NUL, al emitir y no como una denegación en cada llamada.
+**Pendiente para el próximo bump de `agent-mandates`:** con totales, `issueMandate` rechaza un `id` de más de 512 bytes o con NUL, al emitir y no como una denegación en cada llamada. También rechaza el total de una medida por encima de 9 007 199 254.
 
 ## v0.50.28 (2026-11-29)
 

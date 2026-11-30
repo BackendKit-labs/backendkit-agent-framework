@@ -128,6 +128,16 @@ export function usageConformanceCases(opts: UsageConformanceOptions): UsageConfo
                 m = uid('m');
                 assert.ok((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(1, 1)] })).ok);
                 assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(0.0000001, 1)] })).ok, false, 'at the total, even a tenth of a millionth does not fit');
+                // What it sets aside is what it checked: three of 0.0000004 are three millionths, not nothing.
+                m = uid('m');
+                for (let i = 0; i < 3; i++) assert.ok((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(0.0000004, 1)] })).ok);
+                const after = await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(0, 1)] });
+                assert.equal(after.usage.measures[0].used, 0.000003, 'each sub-millionth reservation set aside one millionth');
+                // A genuine fraction is never taken for noise, at large magnitudes too.
+                m = uid('m');
+                assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(500000.0000004, 500000)] })).ok, false, '500000.0000004 does not fit 500000');
+                m = uid('m');
+                assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(1000000, 999999.9999996)] })).ok, false, '1000000 does not fit 999999.9999996');
                 m = uid('m');
                 assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(1.000001, 1.0000019)] })).ok, true);
                 assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(0.000001, 1.0000019)] })).ok, false, 'the total counts as 1.000001');
@@ -142,6 +152,12 @@ export function usageConformanceCases(opts: UsageConformanceOptions): UsageConfo
                 const max = await store.reserve({ mandateId, key: uid('k'), amounts: [amount(9_007_199_254, 9_007_199_254)] });
                 assert.ok(max.ok);
                 assert.equal(max.usage.measures[0].used, 9_007_199_254);
+                // Approved calls beyond the mandate can take what is used past the largest: the store keeps answering, and refuses what follows.
+                const big = uid('m');
+                for (let i = 0; i < 3; i++) assert.ok((await store.reserve({ mandateId: big, key: uid('k'), amounts: [amount(9_007_199_254, 1)], beyond: true })).ok);
+                const next = await store.reserve({ mandateId: big, key: uid('k'), amounts: [amount(1, 9_007_199_254)] });
+                assert.equal(next.ok, false);
+                assert.ok(next.usage.measures[0].used > 9_007_199_254 * 2);
             },
         },
         {

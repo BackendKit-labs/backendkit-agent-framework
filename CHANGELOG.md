@@ -1,23 +1,28 @@
 # Changelog
 
-## Sin publicar
+## v0.50.29 (2026-11-30)
 
-**Límite acumulado del apoderamiento sobre SQL y Redis (SPEC-0047 F2).** Un paquete nuevo guarda lo usado de los totales de un apoderamiento en la base de datos o el Redis que ya usas: el total se cumple entre procesos y hosts.
+**Límite acumulado del apoderamiento sobre SQL y Redis, con medidas exactas (SPEC-0047 F2).** Un paquete nuevo, `agent-usage`, guarda lo usado de los totales de un apoderamiento en la base de datos o el Redis que ya usas, así que el total se cumple entre procesos y hosts. Todos los almacenes cuentan ahora las medidas exactas, en millonésimas enteras, y deciden igual en el borde de un total. Cada paso se verificó instalado desde los tarballs y lo revisó un verificador independiente; #392 necesitó cuatro rondas.
 
 | Paquete | Versión | |
 |---|---|---|
-| `agent-usage` | 0.1.0 | Paquete nuevo: `SqliteUsageStore`, `PostgresUsageStore` y `RedisUsageStore`. No depende de ningún driver; peer `agent-core >=0.49.23` |
+| `agent-core` | 0.49.24 | Medidas exactas en millonésimas en `MemoryUsageStore` y `FileUsageStore` y en el `max` por llamada; validación de ids; tres casos más en la batería `usageStoreConformance`; exporta `MEASURE_SCALE`, `MAX_MEASURE`, `toMillionths`, `millionthsExact` |
+| `agent-usage` | 0.1.0 | Paquete nuevo: `SqliteUsageStore`, `PostgresUsageStore`, `RedisUsageStore`. No depende de ningún driver. Peer `agent-core >=0.49.24` |
+| `agent-mandates` | 0.1.10 | `issueMandate` rechaza al emitir un id, un total o un tope que los almacenes no pueden llevar. Peer `agent-core >=0.49.24` |
 
-**Pendiente para el próximo bump de `agent-core`:** los almacenes de uso (`MemoryUsageStore`, `FileUsageStore`) rechazan un `mandateId` o una `key` de más de 512 bytes o con NUL, y un `release` cuyo quién o por qué lleva NUL. La batería `usageStoreConformance` comprueba eso, que `pending` liste por orden de reserva y que liberar un uso lo devuelva.
+Se publican tres, en este orden: `agent-core`, `agent-usage`, `agent-mandates`. Tags: `agent-core@0.49.24`, `agent-usage@0.1.0`, `agent-mandates@0.1.10`.
 
-**También para ese bump de `agent-core`: las medidas se cuentan exactas.**
-- En millonésimas enteras, en todos los almacenes: una reserva de 0.1 y otra de 0.2 llenan un total de 0.3, que antes se rechazaba por la coma flotante.
-- Un valor se lee como su decimal (`String(value)`), exacto en cualquier magnitud. Más allá del sexto decimal, un valor cuenta hacia arriba y un total hacia abajo. Una suma que haga el que llama en coma flotante (0.1 + 0.2 = 0.30000000000000004) cuenta como 0.300001.
-- **Cuidado: rompe.** Un valor o un total de más de 8 589 934 592 (2^33) se rechaza, y una credencial ya emitida con un total así deniega todas sus llamadas («could not be checked»). Medidas como tokens o bytes pueden pasar de esa cifra: hay que emitirlas en una unidad mayor (miles, MB).
-- El `max` por llamada de una medida también se compara en millonésimas, con la misma lectura y exacto a cualquier magnitud (no tiene tope).
-- Nuevas exportaciones: `MEASURE_SCALE`, `MAX_MEASURE`, `toMillionths` (exacta hasta el tope) y `millionthsExact` (en BigInt, exacta a cualquier magnitud).
+**Las medidas se cuentan exactas:**
+- En millonésimas enteras, en todos los almacenes: una reserva de 0.1 y otra de 0.2 llenan un total de 0.3. Antes, la coma flotante lo rechazaba.
+- Un valor se lee como su decimal (`String(value)`), exacto en cualquier magnitud. Más allá del sexto decimal, un valor cuenta hacia arriba y un total hacia abajo.
+- Una suma que haga el que llama en coma flotante (0.1 + 0.2 = 0.30000000000000004) cuenta como 0.300001.
+- El `max` por llamada de una medida se compara igual, exacto a cualquier magnitud; no tiene tope.
 
-**Pendiente para el próximo bump de `agent-mandates`:** con totales, `issueMandate` rechaza un `id` de más de 512 bytes o con NUL, al emitir y no como una denegación en cada llamada. También rechaza el total de una medida por encima de 8 589 934 592, y un tope (`max` o `total`) con más de seis decimales: con un tope así, ni una llamada igual cabría.
+**Cuidado al actualizar:**
+- Un valor o un total de una medida por encima de 8 589 934 592 (2^33) se rechaza, y una credencial ya emitida con un total así deniega todas sus llamadas («could not be checked»). Medidas como tokens o bytes pueden pasar de esa cifra: emítelas en una unidad mayor (miles, MB).
+- Los almacenes de uso rechazan un `mandateId` o una `key` de más de 512 bytes o con NUL.
+- `issueMandate` rechaza, cuando hay totales, un `id` de más de 512 bytes o con NUL, y siempre un tope (`max` o `total`) con más de seis decimales.
+- `agent-usage` y `agent-mandates` 0.1.10 exigen `agent-core` 0.49.24 o posterior: con un core anterior, los almacenes no decidirían igual.
 
 ## v0.50.28 (2026-11-29)
 

@@ -1,6 +1,6 @@
 {
   "name": "@backendkit-labs/agent-flow-queue",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "BullMQ StepExecutor for @backendkit-labs/agent-core flows: run each step on a worker in another process",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -27,7 +27,7 @@
     "ioredis": "^5.0.0"
   },
   "peerDependencies": {
-    "@backendkit-labs/agent-core": ">=0.49.22 <0.50.0"
+    "@backendkit-labs/agent-core": ">=0.49.22 <0.51.0"
   },
   "devDependencies": {
     "@types/jest": "^29.0.0",

@@ -47,6 +47,17 @@ const PAGES = [
             { file: 'check.ts', expect: 'ok: the total holds' },
         ],
     },
+    {
+        // Guardrails: each run asserts on what the model was given (provider.calls), so it fails without the guardrail.
+        page: 'site/src/content/docs/concepts/guardrails.md',
+        files: ['pii.ts', 'secret.ts', 'injection.ts', 'check.ts'],
+        run: [
+            { file: 'pii.ts', expect: 'the model read: Ticket 42 from [REDACTED:email]' },
+            { file: 'secret.ts', expect: 'send_report:false, approver asked 0 times' },
+            { file: 'injection.ts', expect: 'the model read it as data: true' },
+            { file: 'check.ts', expect: 'ok: no address reaches the model' },
+        ],
+    },
 ];
 
 const CONSTRUCTORS = /\b(createBaseEngine|new AgentEngine|createCodingEngine|createEnterpriseSetup)\(/;

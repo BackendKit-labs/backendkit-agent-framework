@@ -175,8 +175,8 @@ export function jwtMandateVerifier(options: JwtMandateVerifierOptions): MandateV
 
             if (!claim || typeof claim !== 'object' || Array.isArray(claim)) return deny('the credential has no mandate claim');
             const m = claim as Record<string, unknown>;
-            // What this profile does not know is refused, not ignored: a restriction the issuer wrote and this verifier cannot enforce (a daily cap, a time
-            // window, a counterparty) would otherwise vanish and the mandate would grant MORE than was meant. The same rule as the adapter kit.
+            // What this profile does not know is refused, not ignored: a restriction the issuer wrote and this verifier cannot enforce (a calendar,
+            // a counterparty) would otherwise vanish and the mandate would grant MORE than was meant. The same rule as the adapter kit.
             const unknownInMandate = Object.keys(m).filter(k => !MANDATE_KEYS.includes(k));
             if (unknownInMandate.length > 0) return deny(`the mandate carries a restriction this verifier cannot enforce (${unknownInMandate.slice(0, 3).join(', ')}): ignoring it would grant more than was meant`);
             if (!isStringArray(m.actions)) return deny('the mandate does not list what the agent may do (actions)');

@@ -175,6 +175,9 @@ jobs:
       - name: Manual retry loops
         run: node scripts/check-resilience.mjs
 
+      - name: Every package cleans dist before it builds (no stale file is published)
+        run: node scripts/check-clean-build.mjs --static
+
   # The documentation site. The agent designer is tested above; this builds the whole site, so a broken page, import or
   # content collection fails in the pull request and not when someone deploys.
   site:

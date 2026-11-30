@@ -63,9 +63,6 @@ import { MCPClientManager } from '../mcp/MCPClientManager';
 import type { ObservabilityManager } from '../observability/ObservabilityManager';
 import type { MemorySystem } from '../agent-memory/MemorySystem';
 import type { CommandContext } from '../commands/SlashCommandRegistry';
-import { WorkflowRunner } from '../workflow/WorkflowRunner';
-import type { WorkflowDef, WorkflowResult, WorkflowRunOptions } from '../workflow/types';
-import type { WorkflowBuilder } from '../workflow/WorkflowBuilder';
 import { IterationManager, type IterationMode, type IterationStats } from './IterationManager';
 import { errorCodeOf } from './error-code';
 import { RunRecorder } from './run-recorder';
@@ -133,7 +130,7 @@ export interface AgentEngineOptions extends EngineOptions {
      * roots to the agent without changing workingDir.
      */
     additionalRoots?: string[];
-    /** Called once on the first run/runWorkflow to load discovered agents from disk or remote. */
+    /** Called once on the first run to load discovered agents from disk or remote. */
     loadAgents?: () => Promise<import('../types').AgentProfile[]>;
     /**
      * Path to an append-only NDJSON file for tool call audit records.
@@ -842,35 +839,6 @@ export class AgentEngine {
         return this.runCtx
             ? { ...this.runCtx, principal }
             : { principal, input: '', state: new Map(), signal: new AbortController().signal, hasAgent: (id) => this.opts.agents.has(id), emit: (e) => this.transport.emit(e) };
-    }
-
-    async runWorkflow(
-        defOrBuilder: WorkflowDef | WorkflowBuilder,
-        opts: WorkflowRunOptions = {},
-    ): Promise<WorkflowResult> {
-        if (this.pendingContextLoad) await this.pendingContextLoad;
-        await this.mcpRegistrar.ensureInitialized();
-        await this.ensureAgentsLoaded();
-        const def = 'build' in defOrBuilder ? defOrBuilder.build() : defOrBuilder;
-        const runner = new WorkflowRunner(def, {
-            ...opts,
-            runAgent: (agentId, input, context) => this.runAgentInternal(agentId, input, context, 0),
-            transport: this.transport,
-        });
-        // A workflow uses the same shared state as a turn (the run id its audit events carry, the agents' sessions): it
-        // waits for the turn in progress and holds the engine like one, with an id of its own (audit B-10).
-        let release!: () => void;
-        const slot = new Promise<void>(r => { release = r; });
-        const prev = this.runMutex;
-        this.runMutex = prev.then(() => slot);
-        await prev;
-        this.currentRunId = randomUUID();
-        try {
-            return await runner.run();
-        } finally {
-            this.currentRunId = undefined;
-            release();
-        }
     }
 
     /**

@@ -133,11 +133,6 @@ export type { ToolServerHttpOptions, RunningToolServer } from './mcp/tool-server
 export { runToolServer, parseToolServerArgs, toolServerUsage } from './mcp/tool-server-cli';
 export type { ToolServerCliArgs, ToolServerCliOptions, RunningToolServerCli } from './mcp/tool-server-cli';
 
-// ── Workflow — WorkflowBuilder/Def in AgentEngine.runWorkflow public API ────────
-export { workflow, agent, WorkflowBuilder } from './workflow/WorkflowBuilder';
-export type { StepOptions } from './workflow/WorkflowBuilder';
-export { WorkflowRunner } from './workflow/WorkflowRunner';
-export type { WorkflowDef, WorkflowResult, WorkflowRunOptions } from './workflow/types';
 export {
     FlowTriggerSchema, FlowGateSchema, FlowStepSchema, FlowToolCallSchema, FlowCompensationSchema, FlowDefinitionSchema, parseFlow, loadFlow, loadFlowsFromDir, validateFlow, FlowLoadError,
 } from './flow';

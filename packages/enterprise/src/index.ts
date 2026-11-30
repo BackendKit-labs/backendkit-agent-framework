@@ -29,41 +29,17 @@ export {
     VAULT_FOLDERS,
 } from './profiles';
 
-// ── Declarative flows ─────────────────────────────────────────────────────────
+// ── Compliance gates of a flow (the flow runs in core: runFlow) ───────────────
 
-export {
-    FlowTriggerSchema,
-    FlowGateSchema,
-    FlowStepSchema,
-    FlowCompensationSchema,
-    FlowDefinitionSchema,
-    parseFlow,
-    loadFlow,
-    loadFlowsFromDir,
-    FlowLoadError,
-    FlowRunner,
-    interpolate,
-    ComplianceGate,
-    ComplianceGateError,
-} from './flow';
+export { ComplianceGate, ComplianceGateError, complianceGate } from './flow';
 export type {
-    FlowTrigger,
-    FlowGate,
-    FlowStep,
-    FlowCompensation,
-    FlowDefinition,
-    FlowTransition,
-    FlowTransitionEvent,
-    FlowStepResult,
-    FlowCompensationResult,
-    FlowResult,
-    FlowRunOptions,
-    FlowAgentRunner,
     GateCriterion,
     GateLogEvent,
     GateLogEntry,
     GateRecord,
     ComplianceGateOptions,
+    ComplianceGateHookOptions,
+    GateOutcomeRecorder,
 } from './flow';
 
 // ── Policies-in-vault ─────────────────────────────────────────────────────────

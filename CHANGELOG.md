@@ -1,5 +1,13 @@
 # Changelog
 
+## Sin publicar
+
+**Un solo motor de flows: `runFlow`.** Se retiran el constructor de workflows de `agent-core` y el `FlowRunner` de `agent-enterprise`, que hacían lo mismo que `runFlow` sin journal, sin reanudar y sin pasos de tool.
+
+**Cuidado: rompe.**
+- **`agent-core`:** ya no existen `workflow()`, `agent()`, `WorkflowBuilder`, `WorkflowRunner`, sus tipos (`WorkflowDef`, `WorkflowResult`, `WorkflowRunOptions`, `StepOptions`) ni `engine.runWorkflow()`. En su lugar: un flow (`parseFlow` o un objeto `FlowDefinition`) con `runFlow(def, { executor })`; `dependsOn` es `after` y `requireApproval` es `gate: { approval: human }` con `approve` o `approvals`.
+- **`agent-enterprise`:** ya no existen `FlowRunner`, `interpolate`, ni las reexportaciones de la definición y el cargador de flows (`parseFlow`, `loadFlow`, los esquemas, `FlowLoadError`...): se importan de `agent-core`. El `ComplianceGate` de un flow se da como el `gate` de `runFlow` con `complianceGate({ onGateRequired, audit, reflection })`, que hace lo que hacía `FlowRunner` (`gateAudit` pasa a ser `audit`).
+
 ## v0.50.30 (2026-11-30)
 
 **La documentación del límite acumulado del apoderamiento (SPEC-0047 F4).** Una guía nueva en la web, [Cap a mandate in total](https://backendkit-agent-framework.vercel.app/guides/cap-a-mandate-in-total/), que el CI ejecuta. Lo que se publica en npm es solo texto que ya no era cierto: no cambia ningún comportamiento.

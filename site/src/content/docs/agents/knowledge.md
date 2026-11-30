@@ -74,17 +74,20 @@ A RAG pipeline indexes the vault into a vector store and searches it per questio
 
 Business processes across departments (onboarding an employee involves HR and finance, for example) are [flows](../../concepts/flows/) defined in YAML with `gate.approval: human` where a person must decide, and the enterprise agents as the executors of the steps.
 
-A step with criteria goes through a `ComplianceGate`: the evaluator must differ from the executor, and every attempt is recorded. The gate also writes a readable note in the vault (`auditoria/`), but a note is a file anyone with access to the vault can edit. For a record a third party can verify, give the flow run an audit sink, and every event of every gate becomes a link of a signed-chain log:
+The flow runs in `agent-core` (`runFlow`); a step with criteria goes through a `ComplianceGate`, given as the `gate` of the run with `complianceGate()`. The evaluator must differ from the executor (the agent of the step), and every attempt is recorded. The gate can also write a readable note in the vault (`gate.persist()` into `auditoria/`), but a note is a file anyone with access to the vault can edit. For a record a third party can verify, give the gate an audit sink, and every event of every gate becomes a link of a signed-chain log:
 
 ```ts
-import { HashChainAuditSink } from '@backendkit-labs/agent-core';
-import { FlowRunner } from '@backendkit-labs/agent-enterprise';
+import { runFlow, HashChainAuditSink } from '@backendkit-labs/agent-core';
+import { complianceGate } from '@backendkit-labs/agent-enterprise';
 
-const runner = new FlowRunner(flowDefinition, {
-  runAgent, transport, onGateRequired,
-  gateAudit: new HashChainAuditSink('./gates.audit.ndjson'),   // one audit event per gate event, chained
+const result = await runFlow(flowDefinition, {
+  executor, approve,
+  gate: complianceGate({
+    onGateRequired,                                         // the evaluator weighs each criterion
+    audit: new HashChainAuditSink('./gates.audit.ndjson'),  // one audit event per gate event, chained
+    reflection: learning,                                   // EnterpriseLearning: recurring failures become rules
+  }),
 });
-await runner.run();
 ```
 
 A sink that fails stops the evaluation: a decision that cannot be recorded is not taken.

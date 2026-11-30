@@ -15,7 +15,6 @@ The detailed reference of [@backendkit-labs/agent-core](https://github.com/Backe
 - [SessionMemory](#sessionmemory)
 - [MCP client](#mcp-client)
 - [MCP tool server (tools without a model)](#mcp-tool-server-tools-without-a-model)
-- [Workflow engine](#workflow-engine)
 - [Flows — declarative and durable](#flows--declarative-and-durable)
 - [Advanced memory system](#advanced-memory-system)
 - [Observability](#observability)
@@ -687,79 +686,6 @@ startToolServerHttp({
 The policies, the audit events and four-eyes approval then see the real caller. A function that throws denies the call (`internal error (<errorId>)`, the detail to `onInternalError`). The headers include the server's own bearer: never log them. The `audit` hook receives one record per call, including denied and failed ones, with a SHA-256 of the arguments rather than the arguments themselves; if the hook throws, the failure goes to stderr and the result does not change (the tool has already run).
 
 **HTTP guards.** Without `authToken` the server refuses to listen anywhere but loopback. Bound to loopback, requests whose `Host` or `Origin` is not loopback get 403 (DNS rebinding, cross-site POST). Only `POST <path>` is served: a stateless server has no SSE stream to open and no session to delete. Bodies above `maxBodyBytes` (1 MiB) get 413.
-
----
-
-## Workflow engine
-
-Build declarative multi-agent workflows with `WorkflowBuilder`. Steps can run sequentially, in parallel, or conditionally.
-
-### Sequential workflow
-
-```typescript
-import { workflow, agent } from '@backendkit-labs/agent-core';
-
-const reviewPipeline = workflow('code-review')
-  .step('fetch',   agent('general',           'List all TypeScript files in src/'))
-  .step('analyze', agent('security-reviewer', 'Review the files for security issues'))
-  .step('report',  agent('general',           'Summarize the findings into a report'));
-
-const result = await engine.runWorkflow(reviewPipeline);
-console.log(result.steps.report.output);
-```
-
-### Context passing between steps
-
-Steps reference previous outputs with `{{stepName.output}}`:
-
-```typescript
-const dataPipeline = workflow('etl')
-  .step('ingest',    agent('data-agent', 'Read /data/sales.csv'))
-  .step('transform', agent('data-agent', 'Clean {{ingest.output}}: fix nulls, normalize dates'))
-  .step('analyze',   agent('analyst',    'Find the top 5 trends in: {{transform.output}}'));
-```
-
-### Parallel steps
-
-```typescript
-const auditWorkflow = workflow('full-audit')
-  .parallel([
-    agent('frontend-agent',  'Audit React components for accessibility'),
-    agent('backend-agent',   'Audit API endpoints for security'),
-    agent('database-agent',  'Audit database schema for missing indexes'),
-  ])
-  .step('merge', agent('general', 'Synthesize all three audit reports'));
-```
-
-### Conditional steps
-
-```typescript
-const smartReview = workflow('smart-review')
-  .step('classify', agent('general', 'Classify this PR: feature, bug fix, or refactor. Reply with just the type.'))
-  .when('{{classify.output}} includes "bug"',
-    agent('qa-engineer', 'Focus on regression risk and edge cases')
-  )
-  .otherwise(
-    agent('general', 'Perform a standard code quality review')
-  );
-```
-
-### WorkflowRunner (direct usage)
-
-```typescript
-import { WorkflowRunner } from '@backendkit-labs/agent-core';
-
-const runner = new WorkflowRunner(engine);
-const result = await runner.run(myWorkflow, {
-  initialContext: { projectName: 'my-app', version: '2.0' },
-  onStepStart:    (name) => console.log(`▶ ${name}`),
-  onStepDone:     (name, out) => console.log(`✓ ${name}: ${out.slice(0, 80)}`),
-});
-
-// result.steps  — Map<stepName, { output, durationMs }>
-// result.total  — total wall time in ms
-// result.failed — boolean
-```
 
 ---
 
@@ -1626,11 +1552,6 @@ Pattern                   // Procedural memory entry
 
 // MCP
 MCPServerConfig           // { name, command, args, env?, baseUrl?, url? }
-
-// Workflows
-WorkflowDef               // Compiled workflow definition
-WorkflowResult            // { steps, total, failed }
-WorkflowRunOptions        // WorkflowRunner.run() options
 
 // Iteration
 IterationMode             // 'auto' | 'step-by-step' | 'interactive'

@@ -2,13 +2,13 @@
 
 ## Sin publicar
 
-**Límite acumulado del apoderamiento sobre SQL (SPEC-0047 F2, primer corte).** Un paquete nuevo guarda lo usado de los totales de un apoderamiento en la base de datos que ya usas: el total se cumple entre procesos y hosts.
+**Límite acumulado del apoderamiento sobre SQL y Redis (SPEC-0047 F2).** Un paquete nuevo guarda lo usado de los totales de un apoderamiento en la base de datos o el Redis que ya usas: el total se cumple entre procesos y hosts.
 
 | Paquete | Versión | |
 |---|---|---|
-| `agent-usage` | 0.1.0 | Paquete nuevo: `SqliteUsageStore` y `PostgresUsageStore`. No depende de ningún driver; peer `agent-core >=0.49.23` |
+| `agent-usage` | 0.1.0 | Paquete nuevo: `SqliteUsageStore`, `PostgresUsageStore` y `RedisUsageStore`. No depende de ningún driver; peer `agent-core >=0.49.23` |
 
-**Pendiente para el próximo bump de `agent-core`:** los almacenes de uso (`MemoryUsageStore`, `FileUsageStore`) rechazan un `mandateId` o una `key` de más de 512 bytes o con NUL, y un `release` cuyo quién o por qué lleva NUL. La batería `usageStoreConformance` comprueba eso y que `pending` liste por orden de reserva.
+**Pendiente para el próximo bump de `agent-core`:** los almacenes de uso (`MemoryUsageStore`, `FileUsageStore`) rechazan un `mandateId` o una `key` de más de 512 bytes o con NUL, y un `release` cuyo quién o por qué lleva NUL. La batería `usageStoreConformance` comprueba eso, que `pending` liste por orden de reserva y que liberar un uso lo devuelva.
 
 **Pendiente para el próximo bump de `agent-mandates`:** con totales, `issueMandate` rechaza un `id` de más de 512 bytes o con NUL, al emitir y no como una denegación en cada llamada.
 

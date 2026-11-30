@@ -83,6 +83,25 @@ export function usageConformanceCases(opts: UsageConformanceOptions): UsageConfo
             },
         },
         {
+            name: 'a released use is given back, over the whole life and within a window; a counted one is not',
+            async run() {
+                const store = await opts.make();
+                for (const windowSeconds of [undefined, 3600]) {
+                    const mandateId = uid('m');
+                    const use = { total: 1, ...(windowSeconds ? { windowSeconds } : {}) };
+                    const first = await store.reserve({ mandateId, key: uid('k'), amounts: [], uses: use });
+                    assert.ok(first.ok);
+                    assert.equal((await store.reserve({ mandateId, key: uid('k'), amounts: [], uses: use })).ok, false);
+                    await store.release(first.token, { id: 'ops', reason: 'never started' });
+                    const again = await store.reserve({ mandateId, key: uid('k'), amounts: [], uses: use });
+                    assert.ok(again.ok, `the released use is free again (window ${windowSeconds ?? 'none'})`);
+                    assert.deepEqual(again.usage.uses, { used: 1, total: 1 });
+                    await store.settle(again.token, 'counted');
+                    assert.equal((await store.reserve({ mandateId, key: uid('k'), amounts: [], uses: use })).ok, false, 'the counted one stays');
+                }
+            },
+        },
+        {
             name: 'the same key is the same reservation (counted once); two keys are two (counted twice)',
             async run() {
                 const store = await opts.make(); const mandateId = uid('m'); const key = uid('k');

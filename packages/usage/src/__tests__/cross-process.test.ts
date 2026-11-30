@@ -56,4 +56,15 @@ describe('across processes', () => {
             await pool.end();
         }
     }, 60_000);
+
+    const redisHost = process.env.REDIS_HOST ?? 'localhost';
+    const redisPort = process.env.REDIS_PORT ?? '6379';
+    it('four processes reserving 10 uses each against a total of 7 on one Redis: exactly 7 pass', async () => {
+        const up = await new Promise<boolean>(res => { const s = require('node:net').connect(Number(redisPort), redisHost); s.once('connect', () => { s.destroy(); res(true); }); s.once('error', () => res(false)); });
+        if (!up && process.env.REQUIRE_REDIS) throw new Error('REQUIRE_REDIS is set and Redis is not reachable');
+        if (!up) return;
+        const prefix = `usage-xp-${Date.now().toString(36)}`;
+        const results = await Promise.all([0, 1, 2, 3].map(() => run(['redis', `${redisHost}:${redisPort}`, prefix, 'm-xp', '10', '7'])));
+        expect(results.reduce((s, r) => s + r.passed, 0)).toBe(7);
+    }, 60_000);
 });

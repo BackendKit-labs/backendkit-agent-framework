@@ -1,7 +1,7 @@
 # SPEC-0047: límite acumulado del apoderamiento
 
 **Fecha:** 2026-11-29
-**Estado:** **F0 aprobada por el autor (2026-11-29). F1 y F3 publicadas** (`agent-core` 0.49.23, `agent-mandates` 0.1.9). **F2 en dos cortes:** el primero, SQL (SQLite y Postgres), implementado y sin publicar; queda el segundo, Redis. Queda F4 (documentación y ejemplo).
+**Estado:** **F0 aprobada por el autor (2026-11-29). F1 y F3 publicadas** (`agent-core` 0.49.23, `agent-mandates` 0.1.9). **F2 implementada en sus dos cortes, sin publicar:** SQL (SQLite y Postgres, #390) y Redis. Queda F4 (documentación y ejemplo).
 **Origen:** auditoría externa del 2026-11-26, hallazgo B-13: «los apoderamientos limitan por operación, nunca en total». SPEC-0045 (D5 y pregunta 3) ya lo dejó fuera y decidió darle una especificación propia con una interfaz `UsageStore`.
 **Depende de:**
 - SPEC-0043 (apoderamiento) y SPEC-0045 (medidas, D11 `appliesTo`);
@@ -183,3 +183,18 @@ Todas respondidas por el autor el 2026-11-29:
     - el quién y el por qué de `release` tampoco pueden llevar NUL;
     - `pending` lista por orden de reserva: en SQL lo da un número de secuencia por mandato, asignado bajo el lock.
   - Tienen dos casos nuevos en la batería. Las 6 mutaciones los rompen.
+- **2026-11-29, F2 segundo corte: `RedisUsageStore`, sin publicar.**
+  - **Escenario**, definido antes del código:
+    1. la batería pasa contra un Redis real, con un cliente por almacén;
+    2. cuatro procesos que reservan 10 usos cada uno contra un total de 7 dejan pasar exactamente 7;
+    3. una reserva sin `at` usa el reloj de Redis (`TIME`), no el del proceso;
+    4. desde el tarball no se instala ningún driver, y dos procesos con un motor real y `uses` total 3 ejecutan 3 de 6 intentos. El control en memoria ejecuta 6.
+  - **Detalles de la implementación:**
+    - la reserva y la liquidación son scripts Lua;
+    - las claves de un mandato llevan el mismo hash tag (el id en base64url), así que funciona en Redis Cluster;
+    - los totales de toda la vida se llevan como sumas acumuladas, y las ventanas leen solo las reservas que caen dentro;
+    - el token lleva el mandato, así que `settle` sabe dónde buscar sin una clave más.
+  - **Mutaciones:** las nueve rompen las pruebas.
+    - Hubo dos que no las rompían al principio:
+      - **no devolver el uso al liberar:** la batería no tenía ese caso para ningún almacén. Se añadió a la batería de `core`;
+      - **no quitarlo de la cola de pendientes:** era equivalente, porque `pending` también filtraba por estado. Se quitó el filtro redundante, y ahora la cola es la única fuente.

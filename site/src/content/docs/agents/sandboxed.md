@@ -99,7 +99,7 @@ The package's own tests run this matrix against a real daemon in CI (writes, esc
 
 ## In an engine
 
-Give the engine the service as `sandbox`. Every tool reaches it through `ctx.sandbox`, and the engine asks it before each call: in `read-only` a tool with an effect is refused before it runs; in `ask` a command needs a person, and with nobody to ask it is refused.
+Give the engine the service as `sandbox`. Every tool reaches it through `ctx.sandbox`, and the engine asks it before each call: in `read-only` a tool with an effect is refused before it runs (a command tool such as `run_command` is not refused: it runs confined by the backend, which cannot write); in `ask` a command needs a person, and with nobody to ask it is refused.
 
 ```ts
 import { createBaseEngine, defineTool, selfAssertedIdentities, z, type AgentProfile } from '@backendkit-labs/agent-core';
@@ -166,7 +166,7 @@ An agent that creates another agent cannot hand it more power than it has. `chec
 Say this out loud before relying on it:
 
 - Tools that start processes **on their own**. Only calls through `ctx.sandbox.run(...)` are confined (`run_command` is). A custom or MCP tool that spawns a process itself is outside.
-- `read-only` refuses tools **by name**: the ones listed as writing tools. Your own tools that write are not blocked unless you list them.
+- `read-only` refuses a tool by what it **declares**, not by what it does: only a tool with `readOnly: true` (and not `destructive`) gets through. A tool that writes but declares `readOnly: true` is believed, so declare it honestly.
 - File tools run in the host process, so a backend does not confine them; the service judges the path instead, following symlinks and junctions.
 
 Host processes also start from a scrubbed environment: variables named like `KEY`, `SECRET`, `TOKEN`, `PASSWORD`, `CREDENTIAL`, cookies, private values or DSNs are dropped, and so is any variable whose **value** is a connection string with credentials (`postgres://user:pass@host`), whatever it is called. A policy lets chosen names through with `env.allow`.

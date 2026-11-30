@@ -1,6 +1,42 @@
 # Changelog
 
-## Sin publicar
+## v0.51.0 (2026-11-30)
+
+**Un solo motor de flows, y paquetes que se instalan limpios.** Este release:
+- retira de `agent-core` y `agent-enterprise` las dos formas viejas de ejecutar flows;
+- hace que cada paquete publique solo lo que su código produce hoy;
+- hace que sus tipos se resuelvan sin `skipLibCheck`.
+
+`agent-core` pasa a 0.50 y `agent-enterprise` a 0.12, porque las dos versiones rompen. Los demás paquetes sacan un parche: con el rango de `agent-core` ampliado a `<0.51.0`, todos se instalan con el core nuevo.
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-protocol` | 0.8.2 | `@types/express` pasa a dependencia |
+| `agent-core` | 0.50.0 | Sin `workflow()`, `WorkflowBuilder`, `WorkflowRunner` ni `runWorkflow` (rompe). Declara él mismo las formas del protocolo de `capabilityIdentityGate` |
+| `agent-providers` | 0.3.20 | Core `>=0.27.0 <0.51.0` |
+| `agent-sandbox` | 0.1.27 | Core `>=0.49.15 <0.51.0` |
+| `agent-flow-queue` | 0.1.11 | Core `>=0.49.22 <0.51.0` |
+| `agent-flow-sql` | 0.1.6 | Core `>=0.49.21 <0.51.0` |
+| `agent-usage` | 0.1.1 | Core `>=0.49.24 <0.51.0` |
+| `agent-mandates` | 0.1.12 | Core `>=0.49.24 <0.51.0` |
+| `agent-otel` | 0.1.24 | `tracer` toma `OtelTracerPort`; sus tipos no necesitan `@opentelemetry/api`. Core `>=0.27.0 <0.51.0` |
+| `agent-testkit` | 0.1.22 | Core `>=0.49.0 <0.51.0` |
+| `agent-coding` | 0.32.19 | Core `>=0.49.15 <0.51.0` |
+| `agent-enterprise` | 0.12.0 | Sin `FlowRunner` (rompe); `complianceGate()` es el gate de `runFlow`. Core `>=0.50.0 <0.51.0` |
+| `document-extract` | 0.1.17 | Core `>=0.48.0 <0.51.0` |
+| `aval-tools` | 0.1.31 | Core `>=0.48.0 <0.51.0` |
+| `agent-web` | 0.6.19 | `@types/ws` y `@types/jsonwebtoken` pasan a dependencias. Core `>=0.24.0 <0.51.0` |
+| `agent-web-ui` | 0.1.5 | Sus tipos ya no usan el alias interno `@/hooks` |
+| `mcp-server` | 0.19.17 | Core `>=0.49.17 <0.51.0` |
+| `mcp-connectors` | 0.2.11 | Enterprise `>=0.11.0 <0.13.0` |
+| `create-bk-agent` | 0.24.10 | Los proyectos generados usan core `^0.50.0` y enterprise `^0.12.0`. Core `>=0.24.0 <0.51.0` |
+
+Se publican los 19 desde master, en este orden:
+1. `agent-protocol`, `agent-core`, `agent-providers`, `agent-sandbox`, `agent-flow-queue`, `agent-flow-sql`, `agent-usage`, `agent-mandates`, `agent-otel`, `agent-testkit`;
+2. `agent-coding`, `agent-enterprise`, `document-extract`, `aval-tools`, `agent-web`, `agent-web-ui`, `mcp-server`, `mcp-connectors`;
+3. `create-bk-agent`, al final.
+
+Cada build borra antes su `dist/`; `agent-web-ui` compila su librería en `prepublishOnly`. Tags: `<paquete>@<versión>`.
 
 **Un solo motor de flows: `runFlow`.** Se retiran el constructor de workflows de `agent-core` y el `FlowRunner` de `agent-enterprise`, que hacían lo mismo que `runFlow` sin journal, sin reanudar y sin pasos de tool.
 

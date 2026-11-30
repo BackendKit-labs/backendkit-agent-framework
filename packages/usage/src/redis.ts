@@ -60,8 +60,12 @@ local function entry(token)
 end
 local function usedOf(name, w)
   if w < 0 then return tonumber(redis.call('HGET', KEYS[4], name) or '0') end
+  -- Added in the order they were made, not the order of the set (by token within a minute): the same history gives the same sum.
+  local list = {}
+  for _, t in ipairs(inWindow(w)) do local e = entry(t); if e.values[name] then list[#list + 1] = e end end
+  table.sort(list, function(a, b) return a.seq < b.seq end)
   local sum = 0
-  for _, t in ipairs(inWindow(w)) do local v = entry(t).values[name]; if v then sum = sum + tonumber(v) end end
+  for _, e in ipairs(list) do sum = sum + tonumber(e.values[name]) end
   return sum
 end
 local function usesUsed(w)

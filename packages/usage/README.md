@@ -1,6 +1,6 @@
 # @backendkit-labs/agent-usage
 
-Where a mandate keeps what it has used of its totals, on **SQLite, Postgres and Redis**. A mandate of [`@backendkit-labs/agent-core`](https://www.npmjs.com/package/@backendkit-labs/agent-core) can say "up to 5 000 EUR in total" or "50 uses a day". `mandatePolicy({ usage })` enforces that, and this package lets the total hold for every process and host that shares the database, and across restarts ([SPEC-0047](../../docs/specs/SPEC-0047-limite-acumulado-del-apoderamiento.md)).
+Where a mandate keeps what it has used of its totals, on **SQLite, Postgres and Redis**. A mandate of [`@backendkit-labs/agent-core`](https://www.npmjs.com/package/@backendkit-labs/agent-core) can say "up to 5 000 EUR in total" or "50 uses a day". `mandatePolicy({ usage })` enforces that, and this package lets the total hold for every process and host that shares the database, and across restarts ([SPEC-0047](https://github.com/BackendKit-labs/backendkit-agent-framework/blob/master/docs/specs/SPEC-0047-limite-acumulado-del-apoderamiento.md)).
 
 For one process, `MemoryUsageStore` in core is enough. For the processes of one host, use `FileUsageStore` in core. This package is for totals that several hosts share, or that live in the database you already run.
 
@@ -48,7 +48,7 @@ const usage = new RedisUsageStore({ redis: new Redis(url) });   // nothing to mi
 - **Atomic:** a reservation is one Lua script.
 - **Redis Cluster:** every key of a mandate carries the same hash tag, so they live in one slot.
 - **Totals over the whole life** are kept as running sums. A window reads only the reservations inside it.
-- **Decimal amounts:** the running sums are added by Redis. They agree with the stores of core except, at most, in the last digit of a floating-point number.
+- **Decimal amounts** are added as floating-point numbers, as in every store. The order of the additions differs between stores: SQL adds in the order of the database, and Redis keeps running sums. So the result can differ in the last digits, and a call that lands exactly on a total can be accepted by one store and refused by another. No store lets more than that rounding through. A window adds its reservations in the order they were made, so the same history gives the same sum.
 
 ## What it guarantees
 

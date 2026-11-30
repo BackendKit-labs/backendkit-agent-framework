@@ -91,6 +91,44 @@ describe('RedisUsageStore (real Redis)', () => {
         await expect(s.settle(r.token, 'counted')).rejects.toThrow(/no reservation/);
     });
 
+    it('every key of a mandate falls in one Redis Cluster slot, whatever the id holds; two mandates do not share keys', async () => {
+        if (!up) return;
+        const slotOf = require('cluster-key-slot') as (key: string) => number;
+        const own = `${prefix}-slots-${Math.random().toString(36).slice(2, 6)}`;
+        const s = new RedisUsageStore({ redis: client(), prefix: own });
+        const ids = ['plain', 'a}{b', '{x}', 'a:{b}:c', 'ñ', '\u{1F600}'];
+        for (const mandateId of ids) {
+            const r = await s.reserve({ mandateId, key: 'k', amounts: [{ name: 'amount', value: 1, total: 5 }], uses: { total: 2 } });
+            if (r.ok) await s.release(r.token, { id: 'ops', reason: 'test' });
+            await s.reserve({ mandateId, key: 'k2', amounts: [{ name: 'amount', value: 1, total: 5 }], uses: { total: 2 } });
+        }
+        const keys = await client().keys(`${own}:*`);
+        const byMandate = new Map<string, Set<number>>();
+        for (const k of keys) {
+            const tag = k.slice(own.length + 1, k.lastIndexOf(':'));
+            if (!byMandate.has(tag)) byMandate.set(tag, new Set());
+            byMandate.get(tag)!.add(slotOf(k));
+        }
+        expect(byMandate.size).toBe(ids.length);
+        for (const slots of byMandate.values()) expect(slots.size).toBe(1);
+    });
+
+    it('a window adds its reservations in the order they were made: the same history gives the same sum', async () => {
+        if (!up) return;
+        const sums = new Set<number>();
+        const at = new Date('2026-01-01T10:00:00.000Z');
+        const values = [0.1, 0.7, 0.2, 1 / 3, 0.07, 0.13, 0.3, 1 / 7, 0.01, 0.09];
+        for (let round = 0; round < 12; round++) {
+            const s = new RedisUsageStore({ redis: client(), prefix });
+            const mandateId = `order-${round}-${Math.random()}`;
+            for (const [i, value] of values.entries()) await s.reserve({ mandateId, key: `k${i}`, amounts: [{ name: 'amount', value, total: 100, windowSeconds: 3600 }], at });
+            const probe = await s.reserve({ mandateId, key: 'probe', amounts: [{ name: 'amount', value: 0, total: 100, windowSeconds: 3600 }], at });
+            sums.add(probe.usage.measures[0]!.used);
+        }
+        expect(sums.size).toBe(1);
+        expect([...sums][0]).toBe(values.reduce((a, b) => a + b, 0));
+    });
+
     it('rejects a prefix it cannot put in a key', () => {
         expect(() => new RedisUsageStore({ redis: {} as never, prefix: 'a b' })).toThrow(/invalid prefix/);
     });

@@ -34,6 +34,8 @@ export interface CapabilityContextPort {
     requestId?: string;
     userId?: string;
     agentIdentity?: { id: string; kid?: string; issuer?: string; assurance?: string };
+    /** Adds the USD this run spent (set by `AgentServer` on capability runs). */
+    reportCost?: (usd: number) => void;
 }
 
 /** The answer of a gate (`CapabilityGateResult` of the protocol): let the run start, or refuse it. */

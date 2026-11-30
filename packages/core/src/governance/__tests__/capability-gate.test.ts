@@ -4,16 +4,18 @@
  */
 import * as net from 'node:net';
 import { generateKeyPairSync } from 'node:crypto';
-import { AgentServer, type CapabilityDefinition, type CapabilityCall, type CapabilityGate, type CapabilityGateResult } from '@backendkit-labs/agent-protocol';
+import { AgentServer, type AgentContext, type CapabilityDefinition, type CapabilityCall, type CapabilityGate, type CapabilityGateResult } from '@backendkit-labs/agent-protocol';
 import { MemoryAuditSink } from '../audit';
-import { capabilityIdentityGate, type CapabilityIdentityGateOptions, type CapabilityCallPort, type CapabilityGatePort, type CapabilityGateResultPort } from '../capability-gate';
+import { capabilityIdentityGate, type CapabilityIdentityGateOptions, type CapabilityCallPort, type CapabilityContextPort, type CapabilityGatePort, type CapabilityGateResultPort } from '../capability-gate';
 
-// Core declares the shapes of the protocol itself (its types must resolve without agent-protocol installed): they stay equal both ways.
-type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+// Core declares the shapes of the protocol itself (its types must resolve without agent-protocol installed): they stay identical. Strict
+// identity, not assignability both ways, which would miss an optional field added on one side only.
+type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
+const sameContext: Same<CapabilityContextPort, AgentContext> = true;
 const sameCall: Same<CapabilityCallPort, CapabilityCall> = true;
 const sameResult: Same<CapabilityGateResultPort, CapabilityGateResult> = true;
 const sameGate: Same<CapabilityGatePort, CapabilityGate> = true;
-void [sameCall, sameResult, sameGate];
+void [sameContext, sameCall, sameResult, sameGate];
 import { ed25519AgentIdentities, selfAssertedIdentities, type AgentIdentityProvider } from '../agent-identity';
 import { agentSignatureProblem } from '../agent-signature';
 

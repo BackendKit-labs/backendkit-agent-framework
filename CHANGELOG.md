@@ -11,6 +11,7 @@
 - `agent-protocol` expone tipos de `express`: `@types/express` pasa a dependencia.
 - `agent-web` expone tipos de `ws` y `jsonwebtoken`: `@types/ws` y `@types/jsonwebtoken` pasan a dependencias.
 - `agent-web-ui` publicaba en 5 `.d.ts` un alias interno (`@/hooks/...`) que nadie más puede resolver.
+- `agent-otel` exponía en `otelApiSpanExporter({ tracer })` el tipo `Tracer` de `@opentelemetry/api`, un peer opcional: sin instalarlo, sus tipos fallaban. Ahora la opción toma `OtelTracerPort`, la parte del `Tracer` que usa; un `Tracer` real la cumple.
 
 El CI lo comprueba en cada paquete.
 

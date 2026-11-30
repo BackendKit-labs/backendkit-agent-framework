@@ -4,7 +4,8 @@
 //   - declared: a dependency or a peer of the package (or Node's own, or itself), and
 //   - typed, when it is a dependency (our install brings it): it ships its types, or its @types/ package is declared too. A peer is
 //     installed by the user, with its types (react and @types/react), so only its being declared is checked.
-// A declared @types/X alone is enough for a type-only import of X.
+// A declared @types/X alone is enough for a type-only import of X. An OPTIONAL peer is not enough: a user who does not install it
+// gets the error, so a type import of it is a problem (declare the shape the package needs instead).
 // Otherwise the user gets "Cannot find module" (TS2307) or "Could not find a declaration file" (TS7016) from inside our package.
 // Reads the built dist/**/*.d.ts. Usage: node scripts/check-dts-deps.mjs [packages/core ...]   (build first)
 import { builtinModules } from 'node:module';
@@ -50,7 +51,8 @@ for (const dir of dirs) {
     const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
     if (pkg.private) continue;
     const deps = new Set(Object.keys(pkg.dependencies ?? {}));
-    const declared = new Set([...deps, ...Object.keys(pkg.peerDependencies ?? {})]);
+    const optional = new Set(Object.entries(pkg.peerDependenciesMeta ?? {}).filter(([, m]) => m?.optional).map(([k]) => k));
+    const declared = new Set([...deps, ...Object.keys(pkg.peerDependencies ?? {}).filter(k => !optional.has(k))]);
     const found = new Map();
     for (const file of dts(join(dir, 'dist'))) {
         const text = stripComments(readFileSync(file, 'utf8'));
@@ -62,7 +64,9 @@ for (const dir of dirs) {
         }
     }
     for (const [name, file] of found) {
-        if (!declared.has(name) && !declared.has(typesName(name))) {
+        if (optional.has(name) && !declared.has(name)) {
+            problems.push(`${pkg.name}: its types import "${name}" (${file}), an optional peer a user may not have installed`);
+        } else if (!declared.has(name) && !declared.has(typesName(name))) {
             problems.push(`${pkg.name}: its types import "${name}" (${file}), which is not a dependency or a peer`);
         } else if (deps.has(name) && !shipsTypes(name, dir) && !declared.has(typesName(name))) {
             problems.push(`${pkg.name}: its types import "${name}" (${file}), which ships no types, and ${typesName(name)} is not a dependency`);

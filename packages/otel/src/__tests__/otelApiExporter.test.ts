@@ -1,6 +1,11 @@
 import { SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
 import type { Context, SpanOptions } from '@opentelemetry/api';
-import { otelApiSpanExporter } from '../otelApiExporter';
+import type { Tracer } from '@opentelemetry/api';
+import { otelApiSpanExporter, type OtelTracerPort } from '../otelApiExporter';
+
+// The option takes a port, so the types of the package resolve without @opentelemetry/api; a real Tracer must still fit it.
+const realTracerFits = (t: Tracer): OtelTracerPort => t;
+void realTracerFits;
 import { span } from './helpers';
 
 interface Made {

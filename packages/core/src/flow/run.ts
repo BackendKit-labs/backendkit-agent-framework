@@ -122,7 +122,7 @@ export interface RunFlowOptions {
     signal?: AbortSignal;
     /** Awaited before each step starts: a supervisor holds it while the flow is paused (`FlowControl.checkpoint`). */
     checkpoint?: () => Promise<void>;
-    /** Transport for `workflow_*` events, as `WorkflowRunner` emits. */
+    /** Transport for the `workflow_*` events of the run (start, each step, approvals, end). */
     transport?: Transport;
     /** Approval through the `ApprovalStore` (F5); replaces `approve`. A step can stop the run as `awaiting_approval`. */
     approvals?: FlowApprovals;
@@ -606,7 +606,7 @@ async function execute(def: FlowDefinition, opts: RunFlowOptions, runId: string,
             }
             for (const step of runnable) remaining.delete(step.id);
 
-            // Human-approval steps go one at a time after the parallel ones of the wave, as WorkflowRunner does.
+            // Human-approval steps go one at a time after the parallel ones of the wave.
             await runLimited(runnable.filter(s => s.gate?.approval !== 'human'));
             for (const step of runnable.filter(s => s.gate?.approval === 'human')) await executeOne(step);
         }

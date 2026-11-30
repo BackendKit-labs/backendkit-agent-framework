@@ -18,7 +18,7 @@ export interface AutonomousAgentOptions extends BaseEngineOptions {
 }
 
 export interface AutonomousAgent {
-    /** Underlying engine — available for direct engine.run() or engine.runWorkflow() calls. */
+    /** Underlying engine — available for direct engine.run() calls. */
     engine: AgentEngine;
     /** Start all trigger listeners (webhook server, cron scheduler, event subscriptions). */
     start(): Promise<void>;

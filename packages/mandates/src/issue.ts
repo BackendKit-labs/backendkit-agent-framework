@@ -46,11 +46,33 @@ function publicJwk(key: KeyObject | string) {
     return pub.export({ format: 'jwk' });
 }
 
+/** How many decimals the written form of a number has: `String(1e-7)` is "1e-7", seven. */
+function decimalsOf(value: number): number {
+    const [mantissa, exp = '0'] = String(value).toLowerCase().split('e');
+    const fraction = (mantissa!.split('.')[1] ?? '').replace(/0+$/, '');
+    return Math.max(0, fraction.length - Number(exp));
+}
+
 export function issueMandate(o: IssueMandateOptions): string {
     const hasMeasures = (o.limits?.measures?.length ?? 0) > 0;
     const hasTotals = o.limits?.uses !== undefined || (o.limits?.measures ?? []).some(m => m.total !== undefined || m.window !== undefined);
     if (hasMeasures && o.vct === MANDATE_VCT) throw new Error(`issueMandate: measures need the profile "${MANDATE_VCT_V2}"`);
     if (hasTotals && o.vct !== undefined && o.vct !== MANDATE_VCT_V3) throw new Error(`issueMandate: totals (total, window, uses) need the profile "${MANDATE_VCT_V3}"`);
+    // A usage store counts measures in whole millionths, exactly up to 2^33 = 8589934592 (agent-core MAX_MEASURE; kept here so this package still
+    // works with a core that does not export it). A larger total would make every call of the mandate fail: refused here, at issue.
+    const MAX_TOTAL = 2 ** 33;
+    for (const m of o.limits?.measures ?? []) {
+        if (typeof m.total === 'number' && m.total > MAX_TOTAL) throw new Error(`issueMandate: the total of "${m.name}" has to be at most ${MAX_TOTAL}, the largest a usage store counts exactly`);
+    }
+    // Measures count in millionths (agent-core): a cap finer than that counts down and a value up, so not even an equal call would fit it.
+    const caps: Array<[string, unknown]> = [];
+    for (const m of o.limits?.measures ?? []) caps.push([m.name, m.max], [m.name, m.total]);
+    caps.push(['amount', (o.limits as { amount?: { max?: unknown } } | undefined)?.amount?.max]);
+    for (const [name, cap] of caps) {
+        if (typeof cap === 'number' && Number.isFinite(cap) && decimalsOf(cap) > 6) {
+            throw new Error(`issueMandate: the cap of "${name}" (${cap}) has more than six decimals; measures count in millionths`);
+        }
+    }
     // With totals the id is what a usage store keeps the mandate under: refused here, at issue, rather than as a deny at every call.
     if (hasTotals && o.id !== undefined && (o.id.includes('\u0000') || Buffer.byteLength(o.id, 'utf8') > 512)) {
         throw new Error('issueMandate: with totals the id has to be at most 512 bytes in UTF-8 and without NUL, as the usage stores keep it');

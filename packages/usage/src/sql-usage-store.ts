@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { PendingReservation, Usage, UsageReservation, UsageReservationRequest, UsageStore } from '@backendkit-labs/agent-core';
 import type { SqlClient, SqlQueryable } from '@backendkit-labs/agent-flow-sql';
-import { validateBy, validateOutcome, validateRequest } from './validate';
+import { MEASURE_SCALE, toMillionths, validateBy, validateOutcome, validateRequest } from './validate';
 
 /**
  * `UsageStore` on SQL (SPEC-0047 F2): what a mandate has used of its totals, in two tables of the database you already run, so the totals
@@ -76,7 +76,7 @@ export class SqlUsageStore implements UsageStore {
             `CREATE TABLE IF NOT EXISTS ${this.values} (
                 token TEXT NOT NULL,
                 name TEXT NOT NULL,
-                value DOUBLE PRECISION NOT NULL,
+                millionths BIGINT NOT NULL,
                 PRIMARY KEY (token, name)
             )`,
             // The order of reservation within a mandate: what `pending` lists by, also for two in one millisecond.
@@ -100,13 +100,12 @@ export class SqlUsageStore implements UsageStore {
             const now = r.at?.getTime() ?? await this.now(tx);
             // The same key is the same reservation (a retry, a resumed step). One that was released never started: a new attempt reserves again.
             const same = await tx.query(`SELECT token FROM ${this.entries} WHERE mandate_id = ? AND idem_key = ? AND status <> 'released'`, [r.mandateId, r.key]);
-            if (same.rows.length > 0) return { ok: true, token: String(same.rows[0]!.token), usage: await this.usageOf(tx, r, now) };
+            if (same.rows.length > 0) return { ok: true, token: String(same.rows[0]!.token), usage: (await this.usageOf(tx, r, now)).usage };
 
-            const before = await this.usageOf(tx, r, now);
+            const { usage: before, millionths } = await this.usageOf(tx, r, now);
             if (!r.beyond) {
-                for (const m of before.measures) {
-                    const needs = r.amounts.find(a => a.name === m.name)!.value;
-                    if (m.used + needs > m.total) return { ok: false, usage: before, over: { measure: m.name, needs } };
+                for (const [i, a] of r.amounts.entries()) {
+                    if (millionths[i]! + toMillionths(a.value, 'up') > toMillionths(a.total, 'down')) return { ok: false, usage: before, over: { measure: a.name, needs: a.value } };
                 }
                 if (before.uses && before.uses.used + 1 > before.uses.total) return { ok: false, usage: before, over: { uses: true, needs: 1 } };
             }
@@ -117,10 +116,10 @@ export class SqlUsageStore implements UsageStore {
                 `INSERT INTO ${this.entries} (token, mandate_id, idem_key, seq, bucket, at, status, is_use) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)`,
                 [token, r.mandateId, r.key, Number(last.rows[0]?.n ?? 0) + 1, Math.floor(now / MINUTE) * MINUTE, new Date(now).toISOString(), r.uses ? 1 : 0],
             );
-            for (const a of r.amounts) await tx.query(`INSERT INTO ${this.values} (token, name, value) VALUES (?, ?, ?)`, [token, a.name, a.value]);
+            for (const a of r.amounts) await tx.query(`INSERT INTO ${this.values} (token, name, millionths) VALUES (?, ?, ?)`, [token, a.name, toMillionths(a.value, 'up')]);
             // Its own minute is always inside every window, so what is used now is what was used plus this reservation.
             const usage: Usage = {
-                measures: before.measures.map(m => ({ ...m, used: m.used + r.amounts.find(a => a.name === m.name)!.value })),
+                measures: before.measures.map((m, i) => ({ ...m, used: (millionths[i]! + toMillionths(r.amounts[i]!.value, 'up')) / MEASURE_SCALE })),
                 ...(before.uses ? { uses: { ...before.uses, used: before.uses.used + 1 } } : {}),
             };
             return { ok: true, token, usage };
@@ -160,26 +159,31 @@ export class SqlUsageStore implements UsageStore {
     }
 
     /** What is used of each total of the request at `now`: every reservation of the mandate not released, within the window if there is one. */
-    private async usageOf(tx: SqlQueryable, r: UsageReservationRequest, now: number): Promise<Usage> {
+    private async usageOf(tx: SqlQueryable, r: UsageReservationRequest, now: number): Promise<{ usage: Usage; millionths: number[] }> {
         // An entry counts until the END of its minute plus the window: `now < bucket + 1 min + window`, never less than the exact window.
         const since = (windowSeconds: number | undefined): [string, unknown[]] =>
             windowSeconds === undefined ? ['', []] : [' AND e.bucket > ?', [threshold(now - MINUTE - windowSeconds * 1000)]];
         const measures: Usage['measures'] = [];
+        const millionths: number[] = [];
         for (const a of r.amounts) {
             const [cond, args] = since(a.windowSeconds);
             const { rows } = await tx.query(
-                `SELECT COALESCE(SUM(v.value), 0) AS used FROM ${this.values} v JOIN ${this.entries} e ON e.token = v.token
+                `SELECT CAST(COALESCE(SUM(v.millionths), 0) AS DOUBLE PRECISION) AS used FROM ${this.values} v JOIN ${this.entries} e ON e.token = v.token
                  WHERE e.mandate_id = ? AND e.status <> 'released' AND v.name = ?${cond}`,
                 [r.mandateId, a.name, ...args],
             );
-            measures.push({ name: a.name, used: Number(rows[0]?.used ?? 0), total: a.total });
+            // Whole millionths: SQLite and Postgres add integers exactly. Read as a double, which holds them exactly up to MAX_MEASURE and does
+            // not throw past it (node:sqlite refuses an integer over 2^53), where approved calls beyond the mandate can take a sum.
+            const used = Number(rows[0]?.used ?? 0);
+            millionths.push(used);
+            measures.push({ name: a.name, used: used / MEASURE_SCALE, total: a.total });
         }
-        if (!r.uses) return { measures };
+        if (!r.uses) return { usage: { measures }, millionths };
         const [cond, args] = since(r.uses.windowSeconds);
         const { rows } = await tx.query(
             `SELECT COUNT(*) AS used FROM ${this.entries} e WHERE e.mandate_id = ? AND e.status <> 'released' AND e.is_use = 1${cond}`,
             [r.mandateId, ...args],
         );
-        return { measures, uses: { used: Number(rows[0]?.used ?? 0), total: r.uses.total } };
+        return { usage: { measures, uses: { used: Number(rows[0]?.used ?? 0), total: r.uses.total } }, millionths };
     }
 }

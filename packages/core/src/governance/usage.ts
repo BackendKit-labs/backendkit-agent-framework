@@ -76,6 +76,44 @@ const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.is
 const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && !v.includes('\u0000') && Buffer.byteLength(v, 'utf8') <= 512;
 const isNote = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && !v.includes('\u0000');
 
+/**
+ * Measures are counted in millionths, as whole numbers, so every store adds them exactly and decides alike, at the edge of a total too
+ * (in floating point 0.1 + 0.2 is more than 0.3). A value finer than a millionth counts up and a total down: never more than signed.
+ * The largest value or total is what a whole number of millionths holds exactly in a double (Lua in Redis has no other number).
+ */
+export const MEASURE_SCALE = 1_000_000;
+/**
+ * The largest value or total: 2^33. Up to it a double holds every decimal of six places (the gap between two doubles stays under a
+ * millionth), so what was written is what is counted; past it a double cannot even carry the six decimals.
+ */
+export const MAX_MEASURE = 2 ** 33;
+
+/**
+ * A measure in millionths, read from its shortest decimal form (`String(value)`: what was written, `0.1` is "0.1"), with whole-number
+ * arithmetic on its digits: exact and in the asked direction at every magnitude, with no tolerance. Digits past the sixth decimal count
+ * the last millionth up for a value and are dropped for a total. A sum the caller made in floating point (0.1 + 0.2 = 0.30000000000000004)
+ * is what it is: it counts as 0.300001.
+ *
+ * As a `number` it is exact up to MAX_MEASURE, the domain of the stores. Past it, use `millionthsExact`.
+ */
+export function toMillionths(value: number, round: 'up' | 'down'): number {
+    return Number(millionthsExact(value, round));
+}
+
+/** As `toMillionths`, as a bigint: exact for any finite value, of any magnitude (a per-call max is not bound to MAX_MEASURE). */
+export function millionthsExact(value: number, round: 'up' | 'down'): bigint {
+    const [mantissa, exp = '0'] = String(value).toLowerCase().split('e');
+    const [whole, fraction = ''] = mantissa!.split('.');
+    const digits = whole! + fraction;
+    const point = whole!.length + Number(exp);
+    const intDigits = point <= 0 ? '0' : point >= digits.length ? digits + '0'.repeat(point - digits.length) : digits.slice(0, point);
+    const fracDigits = point <= 0 ? '0'.repeat(-point) + digits : point >= digits.length ? '' : digits.slice(point);
+    const n = BigInt(intDigits) * BigInt(MEASURE_SCALE) + BigInt((fracDigits + '000000').slice(0, 6));
+    return round === 'up' && /[1-9]/.test(fracDigits.slice(6)) ? n + 1n : n;
+}
+
+const fromMillionths = (n: number): number => n / MEASURE_SCALE;
+
 function validate(r: UsageReservationRequest): void {
     if (!isId(r.mandateId)) throw new Error('usage: mandateId has to be a non-empty string of at most 512 bytes, without NUL');
     if (!isId(r.key)) throw new Error('usage: key has to be a non-empty string of at most 512 bytes, without NUL');
@@ -87,6 +125,7 @@ function validate(r: UsageReservationRequest): void {
         seen.add(a.name);
         if (!isNumber(a.value)) throw new Error(`usage: the value of "${a.name}" is not a number of 0 or more`);
         if (!isNumber(a.total)) throw new Error(`usage: the total of "${a.name}" is not a number of 0 or more`);
+        if (a.value > MAX_MEASURE || a.total > MAX_MEASURE) throw new Error(`usage: the value and total of "${a.name}" have to be at most ${MAX_MEASURE}, the largest counted exactly`);
         if (a.windowSeconds !== undefined && !(isNumber(a.windowSeconds) && a.windowSeconds > 0)) throw new Error(`usage: the window of "${a.name}" is not a positive number of seconds`);
     }
     if (r.uses !== undefined) {
@@ -106,11 +145,16 @@ function usageOf(state: State, r: UsageReservationRequest, now: number, skip?: s
         .map(([, e]) => e);
     const measures = r.amounts.map(a => ({
         name: a.name,
-        used: live.filter(e => inWindow(e, a.windowSeconds, now)).reduce((s, e) => s + (e.values[a.name] ?? 0), 0),
+        used: fromMillionths(usedMillionths(live, a, now)),
         total: a.total,
     }));
     const uses = r.uses ? { used: live.filter(e => e.use && inWindow(e, r.uses!.windowSeconds, now)).length, total: r.uses.total } : undefined;
     return { measures, ...(uses ? { uses } : {}) };
+}
+
+/** What the live entries set aside of a measure, in millionths, within its window if it has one. */
+function usedMillionths(live: Entry[], a: UsageReservationRequest['amounts'][number], now: number): number {
+    return live.filter(e => inWindow(e, a.windowSeconds, now)).reduce((s, e) => s + toMillionths(e.values[a.name] ?? 0, 'up'), 0);
 }
 
 /** The whole reservation, as one change of the state: what both stores run inside their lock. */
@@ -123,9 +167,11 @@ function reserveIn(state: State, r: UsageReservationRequest): UsageReservation {
 
     const before = usageOf(state, r, now);
     if (!r.beyond) {
-        for (const m of before.measures) {
-            const needs = r.amounts.find(a => a.name === m.name)!.value;
-            if (m.used + needs > m.total) return { ok: false, usage: before, over: { measure: m.name, needs } };
+        const live = Object.values(state.entries).filter(e => e.mandateId === r.mandateId && e.status !== 'released');
+        for (const a of r.amounts) {
+            if (usedMillionths(live, a, now) + toMillionths(a.value, 'up') > toMillionths(a.total, 'down')) {
+                return { ok: false, usage: before, over: { measure: a.name, needs: a.value } };
+            }
         }
         if (before.uses && before.uses.used + 1 > before.uses.total) return { ok: false, usage: before, over: { uses: true, needs: 1 } };
     }

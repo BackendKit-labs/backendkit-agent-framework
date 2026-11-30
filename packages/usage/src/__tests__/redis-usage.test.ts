@@ -3,6 +3,7 @@ import { Redis as IORedis } from 'ioredis';
 import { usageConformanceCases } from '@backendkit-labs/agent-core/testing';
 import { MemoryUsageStore } from '@backendkit-labs/agent-core';
 import { RedisUsageStore } from '../index';
+import { toMillionths } from '../validate';
 
 // Against a real Redis (it runs the Lua scripts). Skipped when Redis is not reachable, unless REQUIRE_REDIS is set: then it fails.
 const HOST = process.env.REDIS_HOST ?? 'localhost';
@@ -126,7 +127,8 @@ describe('RedisUsageStore (real Redis)', () => {
             sums.add(probe.usage.measures[0]!.used);
         }
         expect(sums.size).toBe(1);
-        expect([...sums][0]).toBe(values.reduce((a, b) => a + b, 0));
+        // In whole millionths, each value counted up: the exact sum of what was set aside.
+        expect([...sums][0]).toBe(values.reduce((s, v) => s + toMillionths(v, 'up'), 0) / 1e6);
     });
 
     it('rejects a prefix it cannot put in a key', () => {

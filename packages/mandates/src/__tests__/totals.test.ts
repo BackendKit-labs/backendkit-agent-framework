@@ -33,6 +33,23 @@ describe('the issuer: totals travel in the third profile', () => {
         expect(() => credential({ amount: { max: 10, currency: 'EUR' } }, { id: 'é'.repeat(257) })).not.toThrow();   // without totals nothing stores it
     });
 
+    it('refuses a total over the largest a usage store counts exactly (8589934592), so it fails at issue and not at every call', () => {
+        expect(() => credential({ measures: [{ name: 'tokens', total: 8_589_934_592.5 }] })).toThrow(/at most 8589934592/);
+        expect(() => credential({ measures: [{ name: 'tokens', total: 1e10 }] })).toThrow(/total of "tokens" .* at most 8589934592/);
+        expect(vctOf(credential({ uses: { total: 1e10 } }))).toBe(MANDATE_VCT_V3);   // uses are a count, not millionths
+        expect(vctOf(credential({ measures: [{ name: 'tokens', total: 8_589_934_592 }] }))).toBe(MANDATE_VCT_V3);
+        expect(() => credential({ measures: [{ name: 'tokens', max: 1e12 }] })).not.toThrow();   // a cap of one call is not kept by any store
+    });
+
+    it('refuses a cap (max or total) with more than six decimals: measures count in millionths, so even an equal call would not fit', () => {
+        expect(() => credential({ measures: [{ name: 'amount', total: 0.0000001 }] })).toThrow(/"amount" .* six decimals/);
+        expect(() => credential({ measures: [{ name: 'amount', max: 1.1234567 }] })).toThrow(/"amount" .* six decimals/);
+        expect(() => credential({ measures: [{ name: 'amount', max: 300000000.0000004 }] })).toThrow(/six decimals/);
+        expect(() => credential({ amount: { max: 0.0000005, currency: 'EUR' } })).toThrow(/six decimals/);
+        expect(() => credential({ measures: [{ name: 'amount', max: 1.123456, total: 0.000001 }] })).not.toThrow();
+        expect(() => credential({ measures: [{ name: 'tokens', max: 1e303 }] })).not.toThrow();
+    });
+
     it('refuses to put totals in an older profile', () => {
         expect(() => credential({ uses: { total: 2 } }, { vct: MANDATE_VCT_V2 })).toThrow(/totals .* need the profile "urn:backendkit:mandate:3"/);
         expect(() => credential({ measures: [{ name: 'amount', total: 1 }] }, { vct: MANDATE_VCT })).toThrow();

@@ -83,6 +83,92 @@ export function usageConformanceCases(opts: UsageConformanceOptions): UsageConfo
             },
         },
         {
+            name: 'measures count in millionths, exactly: the same decision in every store, at the edge of a total too',
+            async run() {
+                const store = await opts.make();
+                const pay = async (mandateId: string, value: number, total: number) => store.reserve({ mandateId, key: uid('k'), amounts: [amount(value, total)] });
+                // 0.1 + 0.2 is 0.30000000000000004 in floating point: counted in millionths it is 0.3, and it fits a total of 0.3.
+                let m = uid('m');
+                assert.ok((await pay(m, 0.1, 0.3)).ok);
+                const second = await pay(m, 0.2, 0.3);
+                assert.ok(second.ok, '0.1 + 0.2 fits a total of 0.3');
+                assert.equal(second.usage.measures[0].used, 0.3);
+                assert.equal((await pay(m, 0.000001, 0.3)).ok, false, 'one millionth more does not');
+                // Eleven of 0.07 and then 4.23 is exactly 5.
+                m = uid('m');
+                for (let i = 0; i < 11; i++) assert.ok((await pay(m, 0.07, 5)).ok);
+                const last = await pay(m, 4.23, 5);
+                assert.ok(last.ok, '11 x 0.07 + 4.23 fits a total of 5');
+                assert.equal(last.usage.measures[0].used, 5);
+                // Decimals whose product by 1e6 is not whole in floating point (4.03 * 1e6 = 4030000.0000000005): each fits a total of itself.
+                for (const v of [4.03, 2.01]) {
+                    m = uid('m');
+                    const r = await pay(m, v, v);
+                    assert.ok(r.ok, `${v} fits a total of ${v}`);
+                    assert.equal(r.usage.measures[0].used, v);
+                }
+                // A release gives back exactly what it set aside.
+                m = uid('m');
+                const a = await pay(m, 0.1, 1); const b = await pay(m, 0.7, 1);
+                assert.ok(a.ok && b.ok);
+                await store.settle(a.token, 'released');
+                const c = await pay(m, 0.3, 1);
+                assert.ok(c.ok);
+                assert.equal(c.usage.measures[0].used, 1);
+            },
+        },
+        {
+            name: 'a value finer than a millionth counts up, a total counts down: never more than signed',
+            async run() {
+                const store = await opts.make();
+                let m = uid('m');
+                const tiny = await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(0.0000001, 1)] });
+                assert.ok(tiny.ok);
+                assert.equal(tiny.usage.measures[0].used, 0.000001, 'a tenth of a millionth counts as one millionth');
+                m = uid('m');
+                assert.ok((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(1, 1)] })).ok);
+                assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(0.0000001, 1)] })).ok, false, 'at the total, even a tenth of a millionth does not fit');
+                // What it sets aside is what it checked: three of 0.0000004 are three millionths, not nothing.
+                m = uid('m');
+                for (let i = 0; i < 3; i++) assert.ok((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(0.0000004, 1)] })).ok);
+                const after = await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(0, 1)] });
+                assert.equal(after.usage.measures[0].used, 0.000003, 'each sub-millionth reservation set aside one millionth');
+                // A genuine fraction is never taken for noise, at large magnitudes too.
+                m = uid('m');
+                assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(500000.0000004, 500000)] })).ok, false, '500000.0000004 does not fit 500000');
+                m = uid('m');
+                assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(1000000, 999999.9999996)] })).ok, false, '1000000 does not fit 999999.9999996');
+                for (const [value, total] of [[300000000.0000004, 300000000], [300000000, 299999999.9999996], [1000000000.000001, 1000000000.0000005], [3000000000.000001, 3000000000.0000005]]) {
+                    m = uid('m');
+                    assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(value, total)] })).ok, false, `${value} does not fit ${total}`);
+                    // With six decimals or fewer a value fits a total of itself; with more, the value counts up and the total down.
+                    const exact = (String(total).split('.')[1] ?? '').length <= 6;
+                    m = uid('m');
+                    assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(total, total)] })).ok, exact, `${total} against itself`);
+                }
+                m = uid('m');
+                assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(1.000001, 1.0000019)] })).ok, true);
+                assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(0.000001, 1.0000019)] })).ok, false, 'the total counts as 1.000001');
+            },
+        },
+        {
+            name: 'refuses a value or total over the largest it counts exactly (8589934592, 2^33)',
+            async run() {
+                const store = await opts.make(); const mandateId = uid('m');
+                await assert.rejects(Promise.resolve().then(() => store.reserve({ mandateId, key: uid('k'), amounts: [amount(1, 8_589_934_593)] })));
+                await assert.rejects(Promise.resolve().then(() => store.reserve({ mandateId, key: uid('k'), amounts: [amount(8_589_934_593, 8_589_934_592)] })));
+                const max = await store.reserve({ mandateId, key: uid('k'), amounts: [amount(8_589_934_592, 8_589_934_592)] });
+                assert.ok(max.ok);
+                assert.equal(max.usage.measures[0].used, 8_589_934_592);
+                // Approved calls beyond the mandate can take what is used past the largest: the store keeps answering, and refuses what follows.
+                const big = uid('m');
+                for (let i = 0; i < 3; i++) assert.ok((await store.reserve({ mandateId: big, key: uid('k'), amounts: [amount(8_589_934_592, 1)], beyond: true })).ok);
+                const next = await store.reserve({ mandateId: big, key: uid('k'), amounts: [amount(1, 8_589_934_592)] });
+                assert.equal(next.ok, false);
+                assert.ok(next.usage.measures[0].used > 8_589_934_592 * 2);
+            },
+        },
+        {
             name: 'a released use is given back, over the whole life and within a window; a counted one is not',
             async run() {
                 const store = await opts.make();

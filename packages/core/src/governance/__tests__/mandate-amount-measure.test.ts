@@ -94,3 +94,33 @@ describe('limits.amount is now checked as strictly as a measure (it used to comp
             .toMatchObject({ ok: false, reason: expect.stringContaining(reason) });
     });
 });
+
+describe('the cap of one call is counted in millionths, as the totals are (SPEC-0047)', () => {
+    const covers = (max: number, amount: number) => mandateCovers(mandate({ measures: [{ name: 'amount', max, unit: 'EUR' }] }), principal, call({ amount, currency: 'EUR' }), { measureOf: measureAmount, now: () => now }).ok;
+    it('a value is read as its decimal: 0.3 is within 0.3; one millionth more, or a fraction of one, is not', () => {
+        expect(covers(0.3, 0.3)).toBe(true);
+        expect(covers(0.3, 0.300001)).toBe(false);
+        expect(covers(0.3, 0.3000001)).toBe(false);
+        // A sum the caller made in floating point is what it is: 0.30000000000000004 counts as 0.300001.
+        expect(covers(0.3, 0.1 + 0.2)).toBe(false);
+    });
+    it('the direction holds at large magnitudes too', () => {
+        expect(covers(299999999.9999996, 300000000)).toBe(false);
+        expect(covers(300000000, 300000000.0000004)).toBe(false);
+        expect(covers(300000000, 300000000)).toBe(true);
+    });
+    it('millionthsExact is part of the public API, exact where toMillionths stops (past MAX_MEASURE)', () => {
+        const core = require('../../index') as { millionthsExact?: (v: number, r: 'up' | 'down') => bigint; MAX_MEASURE: number };
+        expect(typeof core.millionthsExact).toBe('function');
+        expect(core.millionthsExact!(1e12 + 0.0001220703125, 'up')).toBe(1_000_000_000_000_000_100n);   // its written form is 1000000000000.0001
+        expect(core.millionthsExact!(core.MAX_MEASURE * 4, 'down')).toBe(34_359_738_368_000_000n);
+    });
+    it('a max is not bound to the largest total: it is compared exactly at any magnitude, never more than signed', () => {
+        expect(covers(9007970631.419935, 9007970631.419937)).toBe(false);
+        expect(covers(1e12, 1e12 + 0.0001220703125)).toBe(false);
+        expect(covers(1e12, 1e12)).toBe(true);
+        expect(covers(1e303, 1e308)).toBe(false);
+        expect(covers(1e308, 1e303)).toBe(true);
+        expect(covers(Number.MAX_VALUE, Number.MAX_VALUE)).toBe(true);
+    });
+});

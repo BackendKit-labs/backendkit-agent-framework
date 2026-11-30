@@ -198,3 +198,28 @@ Todas respondidas por el autor el 2026-11-29:
     - Hubo dos que no las rompían al principio:
       - **no devolver el uso al liberar:** la batería no tenía ese caso para ningún almacén. Se añadió a la batería de `core`;
       - **no quitarlo de la cola de pendientes:** era equivalente, porque `pending` también filtraba por estado. Se quitó el filtro redundante, y ahora la cola es la única fuente.
+- **2026-11-29, medidas exactas (decisión del autor: la opción B).**
+  - **El problema:** la verificación de #391 mostró que, con coma flotante, una llamada que cae justo en el total podía pasar en un almacén y rechazarse en otro. Once reservas de 0.07 y luego 4.23 contra un total de 5 pasaban en Redis y en SQLite, y en memoria se rechazaban.
+  - **La decisión:**
+    - todas las medidas se cuentan en millonésimas enteras, en `core`, SQL y Redis;
+    - un valor más fino que una millonésima cuenta hacia arriba y un total hacia abajo;
+    - un valor o un total por encima de 9 007 199 254 se rechaza: es lo máximo que se puede contar exacto, porque en Lua todas las cuentas son en coma flotante.
+  - **Escenario**, ejecutado con los tarballs y un motor real: un apoderamiento con `amount` total 0.30 EUR y tres procesos seguidos que pagan 0.10, 0.20 y 0.01.
+    - Con el `agent-core` 0.49.23 publicado se rechazaba el de 0.20.
+    - Con el cambio pasan 0.10 y 0.20, y se rechaza 0.01 («0.3 used»), igual con `FileUsageStore`, Postgres y Redis.
+  - **Pruebas:** tres casos nuevos en la batería. Nueve mutaciones los rompen: sin tolerancia al ruido de la coma flotante, el total hacia arriba, el valor hacia abajo, sin tope, y guardar el valor crudo en SQL o en Redis.
+  - **Verificación independiente: FAIL**, aunque el escenario pasaba entero y un diferencial aleatorio de 499 operaciones sobre los cinco almacenes no dio ninguna discrepancia. Huecos cerrados:
+    - **Una tolerancia demasiado ancha:** con un margen de `|x|·1e-12`, a partir de unas 500 000 unidades una fracción real se tomaba por ruido (500000.0000004 cabía en 500000). Ahora el margen es proporcional a unos pocos ulps. Se comprobó con un millón de decimales aleatorios hasta el tope, sin ningún fallo, y hay un caso de magnitud grande en la batería.
+    - **La batería no detectaba un almacén que guardaba menos de lo que comprobaba:** un caso nuevo acumula reservas de menos de una millonésima y lee lo usado.
+    - **`node:sqlite` lanzaba una excepción con sumas por encima de 2^53**, posibles con `beyond`: ahora la suma se lee como número de coma flotante. Caso nuevo en la batería.
+    - **El `max` por llamada seguía en coma flotante:** ahora también se compara en millonésimas.
+    - **El tope (aceptado al elegir B):** `issueMandate` rechaza al emitir un total que lo supera. El CHANGELOG lo marca como cambio que rompe. Los usos son un conteo y no tienen tope.
+  - **Segunda ronda de verificación: FAIL.** La nueva tolerancia, proporcional a unos pocos ulps, sigue sin acertar por encima de unos 3e8. Ahí ya supera media millonésima, así que redondea al más cercano y pierde la dirección. Pasaba en los cinco almacenes, y en el sentido inseguro: 300000000.0000004 cabía en un total de 300000000.
+    - **Cambio de método:** sin multiplicar y sin tolerancia. El valor se lee como su decimal más corto (`String(value)`, que es lo que se escribió), y las millonésimas se cuentan con aritmética entera sobre sus dígitos. Es exacto y respeta la dirección en cualquier magnitud.
+      - Se comprobó con un millón de decimales exactos y 198 233 valores con más de seis decimales: ningún fallo.
+      - Consecuencia, documentada: una suma que hace el que llama en coma flotante (0.1 + 0.2 = 0.30000000000000004) cuenta como 0.300001. Las reservas sueltas de 0.1 y 0.2 suman 0.3 exacto dentro del almacén.
+    - **Batería:** casos en 3e8, 1e9 y 3e9, en las dos direcciones. Ocho mutaciones (las dos copias de la función por cuatro maneras) los rompen: volver a multiplicar con tolerancia, no contar la última millonésima, redondear al más cercano e ignorar el exponente.
+  - **Tercera ronda de verificación: FAIL.** La lectura decimal se dio por buena: 907 768 comprobaciones contra un oráculo exacto, las mutaciones fallan y el escenario sale bien desde los tarballs. Pero se encontraron dos fallos al buscar el mismo patrón en otros sitios:
+    - **Una regresión del `max` por llamada:** pasaba por `toMillionths`, y el `max` no está acotado al tope. Perdía exactitud en magnitudes grandes, y desde 1.8e302 los dos lados eran `Infinity`, así que una llamada de 1e308 quedaba cubierta con un `max` de 1e303. Ahora se compara con `millionthsExact`, en BigInt, exacto en cualquier magnitud. Tiene tests en 9e9, 1e12, 1e303 y `Number.MAX_VALUE`.
+    - **«Exacto hasta el tope» era falso:** por encima de 2^33 un double no puede llevar seis decimales. El tope baja de 9 007 199 254 a 8 589 934 592 (2^33), y en todo ese rango lo escrito es lo contado.
+    - **Oráculo independiente:** 300 000 casos de 1e-320 a 1e300 sin ningún fallo, y 300 000 decimales de seis cifras por debajo del tope, todos exactos. Cinco mutaciones rompen las pruebas.

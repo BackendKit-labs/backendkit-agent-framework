@@ -110,6 +110,20 @@ jobs:
       - name: Build create-bk-agent
         run: npm run build -w packages/create-bk-agent
 
+      - name: Build document-extract
+        run: npm run build -w packages/document-extract
+
+      - name: Build aval-tools
+        run: npm run build -w packages/aval-tools
+
+      - name: Build agent-web-ui (the library it publishes)
+        run: npm run build:lib -w packages/web-ui
+
+      # The types a package publishes resolve for a user who type-checks the libraries: every module they import is a dependency or a
+      # peer, and a dependency brings its types (or its @types/ is a dependency too).
+      - name: Published types resolve
+        run: node scripts/check-dts-deps.mjs
+
       # ── Typecheck ─────────────────────────────────────────────────────────────
       - name: Typecheck all packages
         run: npm run typecheck --workspaces --if-present

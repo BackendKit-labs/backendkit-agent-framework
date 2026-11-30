@@ -7,12 +7,42 @@
  * The protocol authenticates a caller with one shared key and nothing more, so who a run is FOR is not in the request: the operator says it, with a
  * fixed `identity` or a function of the call (from headers the operator authenticated, such as a verified token).
  */
-import type { CapabilityCall, CapabilityGate } from '@backendkit-labs/agent-protocol';
 import { hashArgs } from '../shared/utils/canonical-json';
 import { AuditDispatcher } from './audit';
 import { IdentityResolver, type AgentIdentity, type AgentIdentityContext, type AgentIdentityProvider } from './agent-identity';
 import { eventSigningMessage } from './agent-signature';
 import type { AuditEvent, AuditSink, Identity } from './types';
+
+// The shapes of `@backendkit-labs/agent-protocol` this gate speaks (`CapabilityCall`, `CapabilityGateResult`, `CapabilityGate`), declared here so
+// that core depends on no transport and its types resolve without that package installed. capability-gate.test.ts hands the gate to a real
+// `AgentServer`, which keeps them equal.
+
+/** What the gate of an `AgentServer` is told about a run that is about to start (`CapabilityCall` of the protocol). */
+export interface CapabilityCallPort {
+    /** The capability, or `flow:<name>` for the start of a flow. */
+    capability: string;
+    input: Record<string, unknown>;
+    context: CapabilityContextPort;
+    /** The headers of the request, authenticated by the server as one shared key and nothing more. */
+    headers: Record<string, string | string[] | undefined>;
+}
+
+/** The context of a protocol run (`AgentContext` of the protocol). */
+export interface CapabilityContextPort {
+    tenantId?: string;
+    traceId?: string;
+    requestId?: string;
+    userId?: string;
+    agentIdentity?: { id: string; kid?: string; issuer?: string; assurance?: string };
+}
+
+/** The answer of a gate (`CapabilityGateResult` of the protocol): let the run start, or refuse it. */
+export type CapabilityGateResultPort =
+    | { ok: true; context?: Partial<CapabilityContextPort>; finish?(outcome: { ok: boolean; error?: string }): void | Promise<void> }
+    | { ok: false; code?: 'UNAUTHORIZED' | 'FORBIDDEN'; message: string };
+
+/** The gate an `AgentServer` takes (`CapabilityGate` of the protocol). */
+export type CapabilityGatePort = (call: CapabilityCallPort) => CapabilityGateResultPort | Promise<CapabilityGateResultPort>;
 
 export interface CapabilityIdentityGateOptions {
     /** The agent that serves the capabilities: its name is the `agentId` the identity provider resolves and the audit records. */
@@ -23,7 +53,7 @@ export interface CapabilityIdentityGateOptions {
      * For whom the runs are: a fixed identity, or a function of the call. `userId` is required by default. Do NOT read it from `x-tenant-id` or any
      * header the caller can set on its own; derive it from something you verified (a validated token).
      */
-    identity?: Identity | ((call: CapabilityCall) => Identity | undefined | Promise<Identity | undefined>);
+    identity?: Identity | ((call: CapabilityCallPort) => Identity | undefined | Promise<Identity | undefined>);
     /** Default `true`. `false` lets runs through with no identity, for tests only. */
     requireAgentIdentity?: boolean;
     agentIdentityTimeoutMs?: number;
@@ -34,7 +64,7 @@ export interface CapabilityIdentityGateOptions {
     auditSink?: AuditSink | AuditSink[];
 }
 
-export function capabilityIdentityGate(opts: CapabilityIdentityGateOptions): CapabilityGate {
+export function capabilityIdentityGate(opts: CapabilityIdentityGateOptions): CapabilityGatePort {
     const identities = new IdentityResolver({
         ...(opts.agentIdentity ? { provider: opts.agentIdentity } : {}),
         ...(opts.requireAgentIdentity !== undefined ? { require: opts.requireAgentIdentity } : {}),
@@ -46,7 +76,7 @@ export function capabilityIdentityGate(opts: CapabilityIdentityGateOptions): Cap
         process.stderr.write(`[${opts.name}] audit sink failed: ${err instanceof Error ? err.message : String(err)}\n`));
 
     async function record(
-        call: CapabilityCall, started: number, context: AgentIdentityContext, who: AgentIdentity | undefined,
+        call: CapabilityCallPort, started: number, context: AgentIdentityContext, who: AgentIdentity | undefined,
         decision: 'allow' | 'deny', outcome?: 'ok' | 'error', reason?: string,
     ): Promise<void> {
         if (!sinks.enabled) return;

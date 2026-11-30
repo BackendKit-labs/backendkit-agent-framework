@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { MessageBubble } from './MessageBubble';
-import type { ChatMessage } from '@/hooks/useAgentSession';
+import type { ChatMessage } from '../../hooks/useAgentSession';
 
 interface ChatWindowProps {
   messages: ChatMessage[];

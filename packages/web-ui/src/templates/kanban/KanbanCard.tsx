@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 import { Loader2, CheckCircle2, XCircle, Wrench, Clock } from 'lucide-react';
-import type { KanbanRun, KanbanToolCall } from '@/hooks/useKanbanMonitor';
+import type { KanbanRun, KanbanToolCall } from '../../hooks/useKanbanMonitor';
 
 // ── Tool badge ────────────────────────────────────────────────────────────────
 

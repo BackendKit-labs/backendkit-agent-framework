@@ -4,9 +4,16 @@
  */
 import * as net from 'node:net';
 import { generateKeyPairSync } from 'node:crypto';
-import { AgentServer, type CapabilityDefinition } from '@backendkit-labs/agent-protocol';
+import { AgentServer, type CapabilityDefinition, type CapabilityCall, type CapabilityGate, type CapabilityGateResult } from '@backendkit-labs/agent-protocol';
 import { MemoryAuditSink } from '../audit';
-import { capabilityIdentityGate, type CapabilityIdentityGateOptions } from '../capability-gate';
+import { capabilityIdentityGate, type CapabilityIdentityGateOptions, type CapabilityCallPort, type CapabilityGatePort, type CapabilityGateResultPort } from '../capability-gate';
+
+// Core declares the shapes of the protocol itself (its types must resolve without agent-protocol installed): they stay equal both ways.
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+const sameCall: Same<CapabilityCallPort, CapabilityCall> = true;
+const sameResult: Same<CapabilityGateResultPort, CapabilityGateResult> = true;
+const sameGate: Same<CapabilityGatePort, CapabilityGate> = true;
+void [sameCall, sameResult, sameGate];
 import { ed25519AgentIdentities, selfAssertedIdentities, type AgentIdentityProvider } from '../agent-identity';
 import { agentSignatureProblem } from '../agent-signature';
 

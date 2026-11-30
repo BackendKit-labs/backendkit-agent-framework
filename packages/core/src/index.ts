@@ -111,7 +111,7 @@ export type { ApprovalCheckDeps } from './governance/approval';
 export { staticAgentIdentities, selfAssertedIdentities, ed25519AgentIdentities, SELF_ASSERTED, IdentityResolver } from './governance/agent-identity';
 export { agentSignatureProblem, eventSigningMessage, ED25519 } from './governance/agent-signature';
 export { capabilityIdentityGate } from './governance/capability-gate';
-export type { CapabilityIdentityGateOptions } from './governance/capability-gate';
+export type { CapabilityIdentityGateOptions, CapabilityCallPort, CapabilityContextPort, CapabilityGateResultPort, CapabilityGatePort } from './governance/capability-gate';
 export type { AgentProof, ProofCheck, ProofVerifier, AgentSignatureCheckOptions } from './governance/agent-signature';
 export type { AgentIdentity, AgentIdentityProvider, AgentIdentityContext, IdentityCheck } from './governance/agent-identity';
 export { mandatePolicy, mandateCovers, mandateMeasures, auditMandate } from './governance/mandate';

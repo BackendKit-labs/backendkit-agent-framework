@@ -66,6 +66,7 @@ export default defineConfig({
             { slug: 'concepts/mandates' },
             { slug: 'concepts/policy' },
             { slug: 'concepts/approval' },
+            { slug: 'concepts/guardrails' },
             { slug: 'concepts/audit' },
             { slug: 'concepts/autonomy' },
             { slug: 'concepts/multi-agent' },

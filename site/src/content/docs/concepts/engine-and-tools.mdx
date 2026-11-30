@@ -10,7 +10,7 @@ import ToolPaths from '../../../components/ToolPaths.astro';
 
 **Why you need it.** A model only writes text; it cannot do anything. Tools are how its text becomes an action, and the engine is the only place between the two where the action can be checked. Without it you would run whatever the model wrote.
 
-**How it works here.** You describe tools with `defineTool` and give each agent the list it may use. In a turn the engine sends the conversation to the model; if the model asks for a tool it checks the call (allowed tools, argument guardrails, [policy](../governance/)), runs it and feeds the result back. The facts a tool declares (`readOnly`, `destructive`) are what the policy reads: a read runs, a destructive tool asks a person, a tool that declares nothing asks too. The same tool can also be called by your own code with no model.
+**How it works here.** You describe tools with `defineTool` and give each agent the list it may use. In a turn the engine sends the conversation to the model; if the model asks for a tool it checks the call (allowed tools, argument [guardrails](../guardrails/), [policy](../governance/)), runs it and feeds the result back. The facts a tool declares (`readOnly`, `destructive`) are what the policy reads: a read runs, a destructive tool asks a person, a tool that declares nothing asks too. The same tool can also be called by your own code with no model.
 
 **What it does not do.** It does not make the model right. It checks the **calls**, not the judgment behind them, and a model can say "order placed" without placing anything: assert on `toolCalls`, not on its words. It also does not decide for you which tool is safe: that is what you declare.
 
@@ -30,7 +30,7 @@ A tool is a plain definition (`defineTool`). **Who decides to call it** is a sep
 | Who calls it | The engine, because the model asked | Your code, or an MCP client, with exact arguments |
 | Arguments | Written by the model | Sent by the caller |
 | Result | Goes back to the model, which decides what next | Goes back to the caller as is |
-| Safety | The engine's gates: allowed tools, guardrails, [policy](../governance/), approval | Your `authorize` function or a `policy`, one of them required for every tool that is not `readOnly`, plus audit |
+| Safety | The engine's gates: allowed tools, [guardrails](../guardrails/), [policy](../governance/), approval | Your `authorize` function or a `policy`, one of them required for every tool that is not `readOnly`, plus audit |
 | Use it for | Open-ended work: understanding a request, choosing steps | Anything a program or a person must call the same way every time |
 
 The same tool serves both. You write it once, declare `readOnly` or `destructive` once, and choose per use. A model can also reach a direct tool: serve it over MCP and an engine with an MCP client sees it next to its own tools ([MCP](../mcp/)).

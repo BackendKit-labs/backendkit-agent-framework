@@ -357,7 +357,7 @@ createBaseEngine({
 });
 ```
 
-The order is the point. The broker is asked **after** the policy, the guardrails and any approval have passed, and it learns which call it is for: the tool, the user, the hash of the arguments (the same one in the audit event) and the approval that authorized it. A call that is denied, or waiting for a person, never reaches it. `release` runs when the call ends, whatever happens: success, error or timeout.
+The order is the point. The broker is asked **after** the policy, the [guardrails](../guardrails/) and any approval have passed, and it learns which call it is for: the tool, the user, the hash of the arguments (the same one in the audit event) and the approval that authorized it. A call that is denied, or waiting for a person, never reaches it. `release` runs when the call ends, whatever happens: success, error or timeout.
 
 It fails closed. The tool does not run, and the refusal is audited, when no broker is configured, when the broker throws, or when it returns a lease with no value or no id, already expired, or with an expiry that cannot be read. With several credentials it is all or nothing: if the second is refused, the first is given back. A simulation (`dry_run`) writes nothing, so it gets no credentials and never calls the broker.
 

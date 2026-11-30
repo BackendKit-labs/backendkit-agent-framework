@@ -138,6 +138,14 @@ export function usageConformanceCases(opts: UsageConformanceOptions): UsageConfo
                 assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(500000.0000004, 500000)] })).ok, false, '500000.0000004 does not fit 500000');
                 m = uid('m');
                 assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(1000000, 999999.9999996)] })).ok, false, '1000000 does not fit 999999.9999996');
+                for (const [value, total] of [[300000000.0000004, 300000000], [300000000, 299999999.9999996], [1000000000.000001, 1000000000.0000005], [3000000000.000001, 3000000000.0000005]]) {
+                    m = uid('m');
+                    assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(value, total)] })).ok, false, `${value} does not fit ${total}`);
+                    // With six decimals or fewer a value fits a total of itself; with more, the value counts up and the total down.
+                    const exact = (String(total).split('.')[1] ?? '').length <= 6;
+                    m = uid('m');
+                    assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(total, total)] })).ok, exact, `${total} against itself`);
+                }
                 m = uid('m');
                 assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(1.000001, 1.0000019)] })).ok, true);
                 assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(0.000001, 1.0000019)] })).ok, false, 'the total counts as 1.000001');

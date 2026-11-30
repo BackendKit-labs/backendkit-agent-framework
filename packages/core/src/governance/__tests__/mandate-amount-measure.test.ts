@@ -96,12 +96,17 @@ describe('limits.amount is now checked as strictly as a measure (it used to comp
 });
 
 describe('the cap of one call is counted in millionths, as the totals are (SPEC-0047)', () => {
-    const capped = mandate({ measures: [{ name: 'amount', max: 0.3, unit: 'EUR' }] });
-    const covers = (amount: number) => mandateCovers(capped, principal, call({ amount, currency: 'EUR' }), { measureOf: measureAmount, now: () => now }).ok;
-    it('0.1 + 0.2 (0.30000000000000004 in floating point) is within a max of 0.3; one millionth more is not', () => {
-        expect(covers(0.1 + 0.2)).toBe(true);
-        expect(covers(0.3)).toBe(true);
-        expect(covers(0.300001)).toBe(false);
-        expect(covers(0.3000001)).toBe(false);   // a fraction of a millionth counts up
+    const covers = (max: number, amount: number) => mandateCovers(mandate({ measures: [{ name: 'amount', max, unit: 'EUR' }] }), principal, call({ amount, currency: 'EUR' }), { measureOf: measureAmount, now: () => now }).ok;
+    it('a value is read as its decimal: 0.3 is within 0.3; one millionth more, or a fraction of one, is not', () => {
+        expect(covers(0.3, 0.3)).toBe(true);
+        expect(covers(0.3, 0.300001)).toBe(false);
+        expect(covers(0.3, 0.3000001)).toBe(false);
+        // A sum the caller made in floating point is what it is: 0.30000000000000004 counts as 0.300001.
+        expect(covers(0.3, 0.1 + 0.2)).toBe(false);
+    });
+    it('the direction holds at large magnitudes too', () => {
+        expect(covers(299999999.9999996, 300000000)).toBe(false);
+        expect(covers(300000000, 300000000.0000004)).toBe(false);
+        expect(covers(300000000, 300000000)).toBe(true);
     });
 });

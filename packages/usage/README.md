@@ -49,8 +49,9 @@ const usage = new RedisUsageStore({ redis: new Redis(url) });   // nothing to mi
 - **Redis Cluster:** every key of a mandate carries the same hash tag, so they live in one slot.
 - **Totals over the whole life** are kept as running sums. A window reads only the reservations inside it.
 - **Measures are counted in millionths**, as whole numbers, in every store: in core, SQL and Redis.
-  - Every store adds exactly and decides alike, at the edge of a total too: 0.1 + 0.2 fits a total of 0.3.
-  - A value finer than a millionth counts up and a total counts down, so never more than signed passes.
+  - Every store adds exactly and decides alike, at the edge of a total too: a reservation of 0.1 and one of 0.2 fill a total of 0.3.
+  - A value is read as its decimal (`String(value)`), at every magnitude. Past the sixth decimal a value counts up and a total counts down, so never more than signed passes.
+  - A sum the caller makes in floating point is what it is: 0.1 + 0.2 computed in JavaScript is 0.30000000000000004, and it counts as 0.300001.
   - A value or a total over 9 007 199 254 is refused: it is the largest that a whole number of millionths holds exactly.
 
 ## What it guarantees

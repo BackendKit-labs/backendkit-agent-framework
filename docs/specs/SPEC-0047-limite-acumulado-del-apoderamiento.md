@@ -214,3 +214,8 @@ Todas respondidas por el autor el 2026-11-29:
     - **`node:sqlite` lanzaba una excepción con sumas por encima de 2^53**, posibles con `beyond`: ahora la suma se lee como número de coma flotante. Caso nuevo en la batería.
     - **El `max` por llamada seguía en coma flotante:** ahora también se compara en millonésimas.
     - **El tope (aceptado al elegir B):** `issueMandate` rechaza al emitir un total que lo supera. El CHANGELOG lo marca como cambio que rompe. Los usos son un conteo y no tienen tope.
+  - **Segunda ronda de verificación: FAIL.** La nueva tolerancia, proporcional a unos pocos ulps, sigue sin acertar por encima de unos 3e8. Ahí ya supera media millonésima, así que redondea al más cercano y pierde la dirección. Pasaba en los cinco almacenes, y en el sentido inseguro: 300000000.0000004 cabía en un total de 300000000.
+    - **Cambio de método:** sin multiplicar y sin tolerancia. El valor se lee como su decimal más corto (`String(value)`, que es lo que se escribió), y las millonésimas se cuentan con aritmética entera sobre sus dígitos. Es exacto y respeta la dirección en cualquier magnitud.
+      - Se comprobó con un millón de decimales exactos y 198 233 valores con más de seis decimales: ningún fallo.
+      - Consecuencia, documentada: una suma que hace el que llama en coma flotante (0.1 + 0.2 = 0.30000000000000004) cuenta como 0.300001. Las reservas sueltas de 0.1 y 0.2 suman 0.3 exacto dentro del almacén.
+    - **Batería:** casos en 3e8, 1e9 y 3e9, en las dos direcciones. Ocho mutaciones (las dos copias de la función por cuatro maneras) los rompen: volver a multiplicar con tolerancia, no contar la última millonésima, redondear al más cercano e ignorar el exponente.

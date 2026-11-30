@@ -84,13 +84,21 @@ const isNote = (v: unknown): v is string => typeof v === 'string' && v.length > 
 export const MEASURE_SCALE = 1_000_000;
 export const MAX_MEASURE = Math.floor(Number.MAX_SAFE_INTEGER / MEASURE_SCALE);
 
-/** A measure in millionths. What floating point adds to a decimal (0.07 * 1e6 = 70000.00000000001) is noise, not a fraction. */
+/**
+ * A measure in millionths, read from its shortest decimal form (`String(value)`: what was written, `0.1` is "0.1"), with whole-number
+ * arithmetic on its digits: exact and in the asked direction at every magnitude, with no tolerance. Digits past the sixth decimal count
+ * the last millionth up for a value and are dropped for a total. A sum the caller made in floating point (0.1 + 0.2 = 0.30000000000000004)
+ * is what it is: it counts as 0.300001.
+ */
 export function toMillionths(value: number, round: 'up' | 'down'): number {
-    const x = value * MEASURE_SCALE;
-    const near = Math.round(x);
-    // The noise of one multiplication is a few ulps of x: wider would take a genuine fraction (500000.0000004) for noise.
-    if (Math.abs(x - near) <= Math.max(1e-9, Math.abs(x) * 8 * Number.EPSILON)) return near;
-    return round === 'up' ? Math.ceil(x) : Math.floor(x);
+    const [mantissa, exp = '0'] = String(value).toLowerCase().split('e');
+    const [whole, fraction = ''] = mantissa!.split('.');
+    const digits = whole! + fraction;
+    const point = whole!.length + Number(exp);
+    const intDigits = point <= 0 ? '0' : point >= digits.length ? digits + '0'.repeat(point - digits.length) : digits.slice(0, point);
+    const fracDigits = point <= 0 ? '0'.repeat(-point) + digits : point >= digits.length ? '' : digits.slice(point);
+    const n = Number(intDigits) * MEASURE_SCALE + Number((fracDigits + '000000').slice(0, 6));
+    return round === 'up' && /[1-9]/.test(fracDigits.slice(6)) ? n + 1 : n;
 }
 
 const fromMillionths = (n: number): number => n / MEASURE_SCALE;

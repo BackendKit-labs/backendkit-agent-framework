@@ -4,6 +4,8 @@
 
 **Un solo motor de flows: `runFlow`.** Se retiran el constructor de workflows de `agent-core` y el `FlowRunner` de `agent-enterprise`, que hacían lo mismo que `runFlow` sin journal, sin reanudar y sin pasos de tool.
 
+**Un paquete publicado lleva solo lo que su código produce hoy.** El build de cada paquete borra antes `dist/` y el estado incremental de `tsc` (`tsconfig*.tsbuildinfo`). Antes, un fichero que ya no existía en `src/` (como `dist/workflow/` tras este retiro) seguía en `dist/` y se publicaba, y un `dist/` borrado a mano no se volvía a generar. El CI comprueba que ningún paquete pierde ese paso.
+
 **Cuidado: rompe.**
 - **`agent-core`:** ya no existen `workflow()`, `agent()`, `WorkflowBuilder`, `WorkflowRunner`, sus tipos (`WorkflowDef`, `WorkflowResult`, `WorkflowRunOptions`, `StepOptions`) ni `engine.runWorkflow()`. En su lugar: un flow (`parseFlow` o un objeto `FlowDefinition`) con `runFlow(def, { executor })`; `dependsOn` es `after` y `requireApproval` es `gate: { approval: human }` con `approve` o `approvals`.
 - **`agent-enterprise`:** ya no existen `FlowRunner`, `interpolate`, ni las reexportaciones de la definición y el cargador de flows (`parseFlow`, `loadFlow`, los esquemas, `FlowLoadError`...): se importan de `agent-core`. El `ComplianceGate` de un flow se da como el `gate` de `runFlow` con `complianceGate({ onGateRequired, audit, reflection })`, que hace lo que hacía `FlowRunner`. La equivalencia:

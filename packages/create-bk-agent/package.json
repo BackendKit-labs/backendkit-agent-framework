@@ -22,6 +22,7 @@
     "node": ">=20.0.0"
   },
   "scripts": {
+    "prebuild": "node ../../scripts/clean-dist.mjs",
     "build": "tsc",
     "prepack": "node scripts/copy-templates.js && npm run build",
     "typecheck": "tsc --noEmit",

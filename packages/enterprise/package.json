@@ -10,6 +10,7 @@
     "REFERENCE.md"
   ],
   "scripts": {
+    "prebuild": "node ../../scripts/clean-dist.mjs",
     "build": "tsc",
     "dev": "tsc --watch",
     "typecheck": "tsc --noEmit",

@@ -2,7 +2,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { cn } from '@/lib/utils';
 import { ToolCallBadge } from './ToolCallBadge';
-import type { ChatMessage } from '@/hooks/useAgentSession';
+import type { ChatMessage } from '../../hooks/useAgentSession';
 
 interface MessageBubbleProps {
   message: ChatMessage;

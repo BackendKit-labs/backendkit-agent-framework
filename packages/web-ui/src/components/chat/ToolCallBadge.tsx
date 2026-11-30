@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 import { Loader2, CheckCircle2, XCircle, Wrench } from 'lucide-react';
-import type { ToolCall } from '@/hooks/useAgentSession';
+import type { ToolCall } from '../../hooks/useAgentSession';
 
 interface ToolCallBadgeProps {
   toolCall: ToolCall;

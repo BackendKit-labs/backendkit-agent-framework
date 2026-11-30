@@ -6,6 +6,15 @@
 
 **Un paquete publicado lleva solo lo que su código produce hoy.** El build de cada paquete borra antes `dist/` y el estado incremental de `tsc` (`tsconfig*.tsbuildinfo`). Antes, un fichero que ya no existía en `src/` (como `dist/workflow/` tras este retiro) seguía en `dist/` y se publicaba, y un `dist/` borrado a mano no se volvía a generar. El CI comprueba que ningún paquete pierde ese paso.
 
+**Los tipos publicados se resuelven sin `skipLibCheck`.** Quien comprobaba los tipos de las librerías recibía errores desde dentro de nuestros paquetes:
+- `agent-core` importaba en sus tipos `agent-protocol`, que no declara. Ahora declara él mismo las formas del protocolo que usa `capabilityIdentityGate` (`CapabilityCallPort`, `CapabilityGatePort`...), y un test las mantiene iguales a las del protocolo.
+- `agent-protocol` expone tipos de `express`: `@types/express` pasa a dependencia.
+- `agent-web` expone tipos de `ws` y `jsonwebtoken`: `@types/ws` y `@types/jsonwebtoken` pasan a dependencias.
+- `agent-web-ui` publicaba en 5 `.d.ts` un alias interno (`@/hooks/...`) que nadie más puede resolver.
+- `agent-otel` exponía en `otelApiSpanExporter({ tracer })` el tipo `Tracer` de `@opentelemetry/api`, un peer opcional: sin instalarlo, sus tipos fallaban. Ahora la opción toma `OtelTracerPort`, la parte del `Tracer` que usa; un `Tracer` real la cumple.
+
+El CI lo comprueba en cada paquete.
+
 **Cuidado: rompe.**
 - **`agent-core`:** ya no existen `workflow()`, `agent()`, `WorkflowBuilder`, `WorkflowRunner`, sus tipos (`WorkflowDef`, `WorkflowResult`, `WorkflowRunOptions`, `StepOptions`) ni `engine.runWorkflow()`. En su lugar: un flow (`parseFlow` o un objeto `FlowDefinition`) con `runFlow(def, { executor })`; `dependsOn` es `after` y `requireApproval` es `gate: { approval: human }` con `approve` o `approvals`.
 - **`agent-enterprise`:** ya no existen `FlowRunner`, `interpolate`, ni las reexportaciones de la definición y el cargador de flows (`parseFlow`, `loadFlow`, los esquemas, `FlowLoadError`...): se importan de `agent-core`. El `ComplianceGate` de un flow se da como el `gate` de `runFlow` con `complianceGate({ onGateRequired, audit, reflection })`, que hace lo que hacía `FlowRunner`. La equivalencia:

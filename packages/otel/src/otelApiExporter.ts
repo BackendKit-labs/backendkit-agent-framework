@@ -2,9 +2,18 @@ import type { Span, SpanExporter } from '@backendkit-labs/agent-core';
 import type { Context, Span as OtelSpan, Tracer as OtelTracer } from '@opentelemetry/api';
 import { mapSpan } from './mapping';
 
+/**
+ * The part of an OpenTelemetry `Tracer` this exporter uses. Declared here, not imported, so that the types of this package resolve
+ * without `@opentelemetry/api` installed (it is an optional peer: only `otelApiSpanExporter` needs it, at run time). A `Tracer` of
+ * `@opentelemetry/api` satisfies it; the test keeps it so.
+ */
+export interface OtelTracerPort {
+    startSpan(name: string, options?: { kind?: number; startTime?: Date; attributes?: Record<string, string | number | boolean | undefined> }, context?: unknown): unknown;
+}
+
 export interface OtelApiExporterOptions {
-    /** Tracer to create spans with. Default: `trace.getTracer('@backendkit-labs/agent-core')`. */
-    tracer?: OtelTracer;
+    /** Tracer to create spans with (an OpenTelemetry `Tracer`). Default: `trace.getTracer('@backendkit-labs/agent-core')`. */
+    tracer?: OtelTracerPort;
     /**
      * Spans held while waiting for their root to end. Past this, everything pending is flushed with
      * orphans promoted to roots. Default 5000.
@@ -42,7 +51,7 @@ function loadApi(): Api {
  */
 export function otelApiSpanExporter(options: OtelApiExporterOptions = {}): OtelApiSpanExporter {
     const api = loadApi();
-    const tracer = options.tracer ?? api.trace.getTracer('@backendkit-labs/agent-core');
+    const tracer = (options.tracer as OtelTracer | undefined) ?? api.trace.getTracer('@backendkit-labs/agent-core');
     const maxBuffered = options.maxBufferedSpans ?? 5000;
     const pending = new Map<string, Span[]>();   // by core traceId
     let buffered = 0;

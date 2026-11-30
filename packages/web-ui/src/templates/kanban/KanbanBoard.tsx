@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils';
-import type { KanbanRun, KanbanColumn } from '@/hooks/useKanbanMonitor';
+import type { KanbanRun, KanbanColumn } from '../../hooks/useKanbanMonitor';
 import { KanbanCard } from './KanbanCard';
 
 interface ColumnDef {

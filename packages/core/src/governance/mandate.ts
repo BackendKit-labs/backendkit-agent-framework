@@ -40,7 +40,8 @@ export interface Mandate {
          */
         amount?: { max: number; currency?: string };
         /**
-         * The quantities of a call the mandate caps, one maximum PER OPERATION each (SPEC-0045), never a total over many calls: the rows a call
+         * The quantities of a call the mandate caps: a `max` per operation (SPEC-0045) and, from profile 3, a `total` over many calls with an
+         * optional sliding `window` (SPEC-0047, kept in the policy's `usage` store): the rows a call
          * deletes, the recipients it writes to, the size of what it publishes, the amount it spends (`amount`, with the currency as `unit`).
          * The policy says how to measure each one (`measureOf`); the framework knows no magnitude. A measure the policy cannot read leaves the
          * call outside the mandate.

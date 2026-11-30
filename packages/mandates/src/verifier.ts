@@ -144,7 +144,7 @@ export function jwtMandateVerifier(options: JwtMandateVerifierOptions): MandateV
 
             // An SD-JWT is `<jwt>~<disclosure>~...~<key binding jwt>`. With no disclosures it is `<jwt>~` (or just the JWT).
             const [token, ...rest] = credential.split('~');
-            if (rest.some(part => part.length > 0)) return deny('credentials with selective disclosures or key binding are not supported by this verifier yet');
+            if (rest.some(part => part.length > 0)) return deny('credentials with selective disclosures, or with a key binding JWT appended, are not supported by this verifier yet (a credential tied to a key is proven through its cnf instead)');
 
             const parsed = parseJws(token!);
             if (!parsed.ok) return deny(`the credential is malformed: ${parsed.reason}`);

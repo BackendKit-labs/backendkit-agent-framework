@@ -1,7 +1,8 @@
 // A separate process reserving against one store (SPEC-0047 F2). Prints one JSON line: how many of its reservations passed.
 //   node worker.js sqlite <file> <mandateId> <count> <total>
 //   node worker.js postgres <url> <schema> <mandateId> <count> <total>
-const { SqliteUsageStore, PostgresUsageStore } = require('../../../dist/index.js');
+//   node worker.js redis <host:port> <prefix> <mandateId> <count> <total>
+const { SqliteUsageStore, PostgresUsageStore, RedisUsageStore } = require('../../../dist/index.js');
 
 (async () => {
     const [, , kind, ...rest] = process.argv;
@@ -13,6 +14,14 @@ const { SqliteUsageStore, PostgresUsageStore } = require('../../../dist/index.js
         const db = new DatabaseSync(file);
         store = new SqliteUsageStore(db);
         close = async () => db.close();
+    } else if (kind === 'redis') {
+        const { Redis } = require('ioredis');
+        const [hostPort, prefix, m, c, t] = rest;
+        mandateId = m; count = Number(c); total = Number(t);
+        const [host, port] = hostPort.split(':');
+        const redis = new Redis({ host, port: Number(port) });
+        store = new RedisUsageStore({ redis, prefix });
+        close = async () => redis.disconnect();
     } else {
         const { Pool } = require('pg');
         const [url, schema, m, c, t] = rest;

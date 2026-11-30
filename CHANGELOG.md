@@ -10,6 +10,12 @@
 
 **Pendiente para el próximo bump de `agent-core`:** los almacenes de uso (`MemoryUsageStore`, `FileUsageStore`) rechazan un `mandateId` o una `key` de más de 512 bytes o con NUL, y un `release` cuyo quién o por qué lleva NUL. La batería `usageStoreConformance` comprueba eso, que `pending` liste por orden de reserva y que liberar un uso lo devuelva.
 
+**También para ese bump de `agent-core`: las medidas se cuentan exactas.**
+- En millonésimas enteras, en todos los almacenes: 0.1 + 0.2 cabe en un total de 0.3, que antes se rechazaba por la coma flotante.
+- Un valor más fino que una millonésima cuenta hacia arriba y un total hacia abajo.
+- Un valor o un total de más de 9 007 199 254 se rechaza.
+- Nuevas exportaciones: `MEASURE_SCALE`, `MAX_MEASURE` y `toMillionths`.
+
 **Pendiente para el próximo bump de `agent-mandates`:** con totales, `issueMandate` rechaza un `id` de más de 512 bytes o con NUL, al emitir y no como una denegación en cada llamada.
 
 ## v0.50.28 (2026-11-29)

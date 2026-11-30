@@ -198,3 +198,13 @@ Todas respondidas por el autor el 2026-11-29:
     - Hubo dos que no las rompían al principio:
       - **no devolver el uso al liberar:** la batería no tenía ese caso para ningún almacén. Se añadió a la batería de `core`;
       - **no quitarlo de la cola de pendientes:** era equivalente, porque `pending` también filtraba por estado. Se quitó el filtro redundante, y ahora la cola es la única fuente.
+- **2026-11-29, medidas exactas (decisión del autor: la opción B).**
+  - **El problema:** la verificación de #391 mostró que, con coma flotante, una llamada que cae justo en el total podía pasar en un almacén y rechazarse en otro. Once reservas de 0.07 y luego 4.23 contra un total de 5 pasaban en Redis y en SQLite, y en memoria se rechazaban.
+  - **La decisión:**
+    - todas las medidas se cuentan en millonésimas enteras, en `core`, SQL y Redis;
+    - un valor más fino que una millonésima cuenta hacia arriba y un total hacia abajo;
+    - un valor o un total por encima de 9 007 199 254 se rechaza: es lo máximo que se puede contar exacto, porque en Lua todas las cuentas son en coma flotante.
+  - **Escenario**, ejecutado con los tarballs y un motor real: un apoderamiento con `amount` total 0.30 EUR y tres procesos seguidos que pagan 0.10, 0.20 y 0.01.
+    - Con el `agent-core` 0.49.23 publicado se rechazaba el de 0.20.
+    - Con el cambio pasan 0.10 y 0.20, y se rechaza 0.01 («0.3 used»), igual con `FileUsageStore`, Postgres y Redis.
+  - **Pruebas:** tres casos nuevos en la batería. Nueve mutaciones los rompen: sin tolerancia al ruido de la coma flotante, el total hacia arriba, el valor hacia abajo, sin tope, y guardar el valor crudo en SQL o en Redis.

@@ -48,7 +48,10 @@ const usage = new RedisUsageStore({ redis: new Redis(url) });   // nothing to mi
 - **Atomic:** a reservation is one Lua script.
 - **Redis Cluster:** every key of a mandate carries the same hash tag, so they live in one slot.
 - **Totals over the whole life** are kept as running sums. A window reads only the reservations inside it.
-- **Decimal amounts** are added as floating-point numbers, as in every store. The order of the additions differs between stores: SQL adds in the order of the database, and Redis keeps running sums. So the result can differ in the last digits, and a call that lands exactly on a total can be accepted by one store and refused by another. No store lets more than that rounding through. A window adds its reservations in the order they were made, so the same history gives the same sum.
+- **Measures are counted in millionths**, as whole numbers, in every store: in core, SQL and Redis.
+  - Every store adds exactly and decides alike, at the edge of a total too: 0.1 + 0.2 fits a total of 0.3.
+  - A value finer than a millionth counts up and a total counts down, so never more than signed passes.
+  - A value or a total over 9 007 199 254 is refused: it is the largest that a whole number of millionths holds exactly.
 
 ## What it guarantees
 

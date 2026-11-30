@@ -10,6 +10,20 @@ const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.is
 const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && !v.includes('\u0000') && Buffer.byteLength(v, 'utf8') <= 512;
 const isNote = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && !v.includes('\u0000');
 
+/**
+ * Measures are counted in millionths, as whole numbers, as in the stores of core (`toMillionths` there): every store adds exactly and
+ * decides alike. A value finer than a millionth counts up, a total down. The largest is what a double holds exactly in millionths.
+ */
+export const MEASURE_SCALE = 1_000_000;
+export const MAX_MEASURE = Math.floor(Number.MAX_SAFE_INTEGER / MEASURE_SCALE);
+
+export function toMillionths(value: number, round: 'up' | 'down'): number {
+    const x = value * MEASURE_SCALE;
+    const near = Math.round(x);
+    if (Math.abs(x - near) <= Math.max(1e-6, Math.abs(x) * 1e-12)) return near;
+    return round === 'up' ? Math.ceil(x) : Math.floor(x);
+}
+
 export function validateRequest(r: UsageReservationRequest): void {
     if (!r || typeof r !== 'object') throw new Error('usage: a reservation request has to be an object');
     if (!isId(r.mandateId)) throw new Error('usage: mandateId has to be a non-empty string of at most 512 bytes, without NUL');
@@ -22,6 +36,7 @@ export function validateRequest(r: UsageReservationRequest): void {
         seen.add(a.name);
         if (!isNumber(a.value)) throw new Error(`usage: the value of "${a.name}" is not a number of 0 or more`);
         if (!isNumber(a.total)) throw new Error(`usage: the total of "${a.name}" is not a number of 0 or more`);
+        if (a.value > MAX_MEASURE || a.total > MAX_MEASURE) throw new Error(`usage: the value and total of "${a.name}" have to be at most ${MAX_MEASURE}, the largest counted exactly`);
         if (a.windowSeconds !== undefined && !(isNumber(a.windowSeconds) && a.windowSeconds > 0)) throw new Error(`usage: the window of "${a.name}" is not a positive number of seconds`);
     }
     if (r.uses !== undefined) {

@@ -126,7 +126,8 @@ describe('RedisUsageStore (real Redis)', () => {
             sums.add(probe.usage.measures[0]!.used);
         }
         expect(sums.size).toBe(1);
-        expect([...sums][0]).toBe(values.reduce((a, b) => a + b, 0));
+        // In whole millionths, each value counted up: the exact sum of what was set aside.
+        expect([...sums][0]).toBe(values.reduce((s, v) => s + Math.ceil(v * 1e6 - 1e-6), 0) / 1e6);
     });
 
     it('rejects a prefix it cannot put in a key', () => {

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PendingReservation, Usage, UsageReservation, UsageReservationRequest, UsageStore } from '@backendkit-labs/agent-core';
-import { validateBy, validateOutcome, validateRequest } from './validate';
+import { MEASURE_SCALE, toMillionths, validateBy, validateOutcome, validateRequest } from './validate';
 
 /**
  * The part of a Redis client the store uses: `eval` as ioredis has it (`redis.eval(script, numKeys, ...keysAndArgs)`). An ioredis `Redis` or
@@ -98,7 +98,7 @@ local bucket = math.floor(now / 60000) * 60000
 local set = {}
 for i = 1, m do
   set[names[i]] = values[i]
-  redis.call('HINCRBYFLOAT', KEYS[4], names[i], values[i])
+  redis.call('HINCRBY', KEYS[4], names[i], values[i])
 end
 local use = '0'
 if hasUses then use = '1'; redis.call('HINCRBY', KEYS[4], '#uses', 1) end
@@ -123,7 +123,7 @@ e.settledAt = string.format('%.0f', clock(ARGV[3]))
 if ARGV[2] == 'released' then
   if redis.call('HGET', KEYS[2], e.key) == ARGV[1] then redis.call('HDEL', KEYS[2], e.key) end
   redis.call('ZREM', KEYS[3], ARGV[1])
-  for name, v in pairs(e.values) do redis.call('HINCRBYFLOAT', KEYS[4], name, '-' .. v) end
+  for name, v in pairs(e.values) do redis.call('HINCRBY', KEYS[4], name, -tonumber(v)) end
   if e.use == '1' then redis.call('HINCRBY', KEYS[4], '#uses', -1) end
   if ARGV[4] ~= '' then e.releasedBy = ARGV[4]; e.releasedReason = ARGV[5] end
 end
@@ -186,13 +186,14 @@ export class RedisUsageStore implements UsageStore {
             r.uses ? '1' : '0', r.uses ? String(r.uses.total) : '0', r.uses?.windowSeconds !== undefined ? String(r.uses.windowSeconds) : '-1',
             String(r.amounts.length),
         ];
-        for (const a of r.amounts) args.push(a.name, String(a.value), String(a.total), a.windowSeconds !== undefined ? String(a.windowSeconds) : '-1');
+        // In whole millionths (see `toMillionths`): Redis adds them with HINCRBY, exactly, and Lua compares them exactly up to MAX_MEASURE.
+        for (const a of r.amounts) args.push(a.name, String(toMillionths(a.value, 'up')), String(toMillionths(a.total, 'down')), a.windowSeconds !== undefined ? String(a.windowSeconds) : '-1');
         const out = await this.redis.eval(RESERVE_SCRIPT, 6, ...this.keys(tag), ...args) as string[];
         const [outcome, got, over] = out;
         const used = out.slice(3).map(Number);
         // A plus for 'ok': the script reports what was used BEFORE this reservation.
         const plus = outcome === 'ok';
-        const usage: Usage = { measures: r.amounts.map((a, i) => ({ name: a.name, used: used[i]! + (plus ? a.value : 0), total: a.total })) };
+        const usage: Usage = { measures: r.amounts.map((a, i) => ({ name: a.name, used: (used[i]! + (plus ? toMillionths(a.value, 'up') : 0)) / MEASURE_SCALE, total: a.total })) };
         if (r.uses) usage.uses = { used: used[r.amounts.length]! + (plus ? 1 : 0), total: r.uses.total };
         if (outcome === 'over') {
             if (over === '#uses') return { ok: false, usage, over: { uses: true, needs: 1 } };

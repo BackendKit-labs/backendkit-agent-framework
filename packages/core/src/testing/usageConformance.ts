@@ -83,6 +83,68 @@ export function usageConformanceCases(opts: UsageConformanceOptions): UsageConfo
             },
         },
         {
+            name: 'measures count in millionths, exactly: the same decision in every store, at the edge of a total too',
+            async run() {
+                const store = await opts.make();
+                const pay = async (mandateId: string, value: number, total: number) => store.reserve({ mandateId, key: uid('k'), amounts: [amount(value, total)] });
+                // 0.1 + 0.2 is 0.30000000000000004 in floating point: counted in millionths it is 0.3, and it fits a total of 0.3.
+                let m = uid('m');
+                assert.ok((await pay(m, 0.1, 0.3)).ok);
+                const second = await pay(m, 0.2, 0.3);
+                assert.ok(second.ok, '0.1 + 0.2 fits a total of 0.3');
+                assert.equal(second.usage.measures[0].used, 0.3);
+                assert.equal((await pay(m, 0.000001, 0.3)).ok, false, 'one millionth more does not');
+                // Eleven of 0.07 and then 4.23 is exactly 5.
+                m = uid('m');
+                for (let i = 0; i < 11; i++) assert.ok((await pay(m, 0.07, 5)).ok);
+                const last = await pay(m, 4.23, 5);
+                assert.ok(last.ok, '11 x 0.07 + 4.23 fits a total of 5');
+                assert.equal(last.usage.measures[0].used, 5);
+                // 4.03 * 1e6 is 4030000.0000000005 and 2.01 * 1e6 is 2009999.9999999998: noise, not a fraction. Each fits a total of itself.
+                for (const v of [4.03, 2.01]) {
+                    m = uid('m');
+                    const r = await pay(m, v, v);
+                    assert.ok(r.ok, `${v} fits a total of ${v}`);
+                    assert.equal(r.usage.measures[0].used, v);
+                }
+                // A release gives back exactly what it set aside.
+                m = uid('m');
+                const a = await pay(m, 0.1, 1); const b = await pay(m, 0.7, 1);
+                assert.ok(a.ok && b.ok);
+                await store.settle(a.token, 'released');
+                const c = await pay(m, 0.3, 1);
+                assert.ok(c.ok);
+                assert.equal(c.usage.measures[0].used, 1);
+            },
+        },
+        {
+            name: 'a value finer than a millionth counts up, a total counts down: never more than signed',
+            async run() {
+                const store = await opts.make();
+                let m = uid('m');
+                const tiny = await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(0.0000001, 1)] });
+                assert.ok(tiny.ok);
+                assert.equal(tiny.usage.measures[0].used, 0.000001, 'a tenth of a millionth counts as one millionth');
+                m = uid('m');
+                assert.ok((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(1, 1)] })).ok);
+                assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(0.0000001, 1)] })).ok, false, 'at the total, even a tenth of a millionth does not fit');
+                m = uid('m');
+                assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(1.000001, 1.0000019)] })).ok, true);
+                assert.equal((await store.reserve({ mandateId: m, key: uid('k'), amounts: [amount(0.000001, 1.0000019)] })).ok, false, 'the total counts as 1.000001');
+            },
+        },
+        {
+            name: 'refuses a value or total over the largest it counts exactly (9007199254)',
+            async run() {
+                const store = await opts.make(); const mandateId = uid('m');
+                await assert.rejects(Promise.resolve().then(() => store.reserve({ mandateId, key: uid('k'), amounts: [amount(1, 9_007_199_255)] })));
+                await assert.rejects(Promise.resolve().then(() => store.reserve({ mandateId, key: uid('k'), amounts: [amount(9_007_199_255, 9_007_199_254)] })));
+                const max = await store.reserve({ mandateId, key: uid('k'), amounts: [amount(9_007_199_254, 9_007_199_254)] });
+                assert.ok(max.ok);
+                assert.equal(max.usage.measures[0].used, 9_007_199_254);
+            },
+        },
+        {
             name: 'a released use is given back, over the whole life and within a window; a counted one is not',
             async run() {
                 const store = await opts.make();

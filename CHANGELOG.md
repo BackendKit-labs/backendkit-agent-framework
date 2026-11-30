@@ -13,11 +13,11 @@
 **También para ese bump de `agent-core`: las medidas se cuentan exactas.**
 - En millonésimas enteras, en todos los almacenes: una reserva de 0.1 y otra de 0.2 llenan un total de 0.3, que antes se rechazaba por la coma flotante.
 - Un valor se lee como su decimal (`String(value)`), exacto en cualquier magnitud. Más allá del sexto decimal, un valor cuenta hacia arriba y un total hacia abajo. Una suma que haga el que llama en coma flotante (0.1 + 0.2 = 0.30000000000000004) cuenta como 0.300001.
-- **Cuidado: rompe.** Un valor o un total de más de 9 007 199 254 se rechaza, y una credencial ya emitida con un total así deniega todas sus llamadas («could not be checked»). Medidas como tokens o bytes pueden pasar de esa cifra: hay que emitirlas en una unidad mayor (miles, MB).
-- El `max` por llamada de una medida también se compara en millonésimas, con la misma lectura.
+- **Cuidado: rompe.** Un valor o un total de más de 8 589 934 592 (2^33) se rechaza, y una credencial ya emitida con un total así deniega todas sus llamadas («could not be checked»). Medidas como tokens o bytes pueden pasar de esa cifra: hay que emitirlas en una unidad mayor (miles, MB).
+- El `max` por llamada de una medida también se compara en millonésimas, con la misma lectura y exacto a cualquier magnitud (no tiene tope).
 - Nuevas exportaciones: `MEASURE_SCALE`, `MAX_MEASURE` y `toMillionths`.
 
-**Pendiente para el próximo bump de `agent-mandates`:** con totales, `issueMandate` rechaza un `id` de más de 512 bytes o con NUL, al emitir y no como una denegación en cada llamada. También rechaza el total de una medida por encima de 9 007 199 254.
+**Pendiente para el próximo bump de `agent-mandates`:** con totales, `issueMandate` rechaza un `id` de más de 512 bytes o con NUL, al emitir y no como una denegación en cada llamada. También rechaza el total de una medida por encima de 8 589 934 592.
 
 ## v0.50.28 (2026-11-29)
 

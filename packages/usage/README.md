@@ -52,7 +52,8 @@ const usage = new RedisUsageStore({ redis: new Redis(url) });   // nothing to mi
   - Every store adds exactly and decides alike, at the edge of a total too: a reservation of 0.1 and one of 0.2 fill a total of 0.3.
   - A value is read as its decimal (`String(value)`), at every magnitude. Past the sixth decimal a value counts up and a total counts down, so never more than signed passes.
   - A sum the caller makes in floating point is what it is: 0.1 + 0.2 computed in JavaScript is 0.30000000000000004, and it counts as 0.300001.
-  - A value or a total over 9 007 199 254 is refused: it is the largest that a whole number of millionths holds exactly.
+  - A value or a total over 8 589 934 592 (2^33) is refused. Up to it, a JavaScript number holds every decimal of six places, so what was written is what is counted; past it, a number cannot carry six decimals.
+  - The `max` of one call is not bound to that cap: it is compared exactly at any magnitude.
 
 ## What it guarantees
 

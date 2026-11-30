@@ -33,10 +33,11 @@ describe('the issuer: totals travel in the third profile', () => {
         expect(() => credential({ amount: { max: 10, currency: 'EUR' } }, { id: 'é'.repeat(257) })).not.toThrow();   // without totals nothing stores it
     });
 
-    it('refuses a total over the largest a usage store counts exactly (9007199254), so it fails at issue and not at every call', () => {
-        expect(() => credential({ measures: [{ name: 'tokens', total: 1e10 }] })).toThrow(/total of "tokens" .* at most 9007199254/);
+    it('refuses a total over the largest a usage store counts exactly (8589934592), so it fails at issue and not at every call', () => {
+        expect(() => credential({ measures: [{ name: 'tokens', total: 8_589_934_592.5 }] })).toThrow(/at most 8589934592/);
+        expect(() => credential({ measures: [{ name: 'tokens', total: 1e10 }] })).toThrow(/total of "tokens" .* at most 8589934592/);
         expect(vctOf(credential({ uses: { total: 1e10 } }))).toBe(MANDATE_VCT_V3);   // uses are a count, not millionths
-        expect(vctOf(credential({ measures: [{ name: 'tokens', total: 9_007_199_254 }] }))).toBe(MANDATE_VCT_V3);
+        expect(vctOf(credential({ measures: [{ name: 'tokens', total: 8_589_934_592 }] }))).toBe(MANDATE_VCT_V3);
         expect(() => credential({ measures: [{ name: 'tokens', max: 1e12 }] })).not.toThrow();   // a cap of one call is not kept by any store
     });
 

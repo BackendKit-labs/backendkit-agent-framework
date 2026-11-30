@@ -109,4 +109,12 @@ describe('the cap of one call is counted in millionths, as the totals are (SPEC-
         expect(covers(300000000, 300000000.0000004)).toBe(false);
         expect(covers(300000000, 300000000)).toBe(true);
     });
+    it('a max is not bound to the largest total: it is compared exactly at any magnitude, never more than signed', () => {
+        expect(covers(9007970631.419935, 9007970631.419937)).toBe(false);
+        expect(covers(1e12, 1e12 + 0.0001220703125)).toBe(false);
+        expect(covers(1e12, 1e12)).toBe(true);
+        expect(covers(1e303, 1e308)).toBe(false);
+        expect(covers(1e308, 1e303)).toBe(true);
+        expect(covers(Number.MAX_VALUE, Number.MAX_VALUE)).toBe(true);
+    });
 });

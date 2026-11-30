@@ -51,9 +51,9 @@ export function issueMandate(o: IssueMandateOptions): string {
     const hasTotals = o.limits?.uses !== undefined || (o.limits?.measures ?? []).some(m => m.total !== undefined || m.window !== undefined);
     if (hasMeasures && o.vct === MANDATE_VCT) throw new Error(`issueMandate: measures need the profile "${MANDATE_VCT_V2}"`);
     if (hasTotals && o.vct !== undefined && o.vct !== MANDATE_VCT_V3) throw new Error(`issueMandate: totals (total, window, uses) need the profile "${MANDATE_VCT_V3}"`);
-    // A usage store counts measures in whole millionths, exactly up to 9007199254 (agent-core MAX_MEASURE; kept here so this package still
+    // A usage store counts measures in whole millionths, exactly up to 2^33 = 8589934592 (agent-core MAX_MEASURE; kept here so this package still
     // works with a core that does not export it). A larger total would make every call of the mandate fail: refused here, at issue.
-    const MAX_TOTAL = 9_007_199_254;
+    const MAX_TOTAL = 2 ** 33;
     for (const m of o.limits?.measures ?? []) {
         if (typeof m.total === 'number' && m.total > MAX_TOTAL) throw new Error(`issueMandate: the total of "${m.name}" has to be at most ${MAX_TOTAL}, the largest a usage store counts exactly`);
     }

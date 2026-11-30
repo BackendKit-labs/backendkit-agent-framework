@@ -100,7 +100,7 @@ export function usageConformanceCases(opts: UsageConformanceOptions): UsageConfo
                 const last = await pay(m, 4.23, 5);
                 assert.ok(last.ok, '11 x 0.07 + 4.23 fits a total of 5');
                 assert.equal(last.usage.measures[0].used, 5);
-                // 4.03 * 1e6 is 4030000.0000000005 and 2.01 * 1e6 is 2009999.9999999998: noise, not a fraction. Each fits a total of itself.
+                // Decimals whose product by 1e6 is not whole in floating point (4.03 * 1e6 = 4030000.0000000005): each fits a total of itself.
                 for (const v of [4.03, 2.01]) {
                     m = uid('m');
                     const r = await pay(m, v, v);
@@ -152,20 +152,20 @@ export function usageConformanceCases(opts: UsageConformanceOptions): UsageConfo
             },
         },
         {
-            name: 'refuses a value or total over the largest it counts exactly (9007199254)',
+            name: 'refuses a value or total over the largest it counts exactly (8589934592, 2^33)',
             async run() {
                 const store = await opts.make(); const mandateId = uid('m');
-                await assert.rejects(Promise.resolve().then(() => store.reserve({ mandateId, key: uid('k'), amounts: [amount(1, 9_007_199_255)] })));
-                await assert.rejects(Promise.resolve().then(() => store.reserve({ mandateId, key: uid('k'), amounts: [amount(9_007_199_255, 9_007_199_254)] })));
-                const max = await store.reserve({ mandateId, key: uid('k'), amounts: [amount(9_007_199_254, 9_007_199_254)] });
+                await assert.rejects(Promise.resolve().then(() => store.reserve({ mandateId, key: uid('k'), amounts: [amount(1, 8_589_934_593)] })));
+                await assert.rejects(Promise.resolve().then(() => store.reserve({ mandateId, key: uid('k'), amounts: [amount(8_589_934_593, 8_589_934_592)] })));
+                const max = await store.reserve({ mandateId, key: uid('k'), amounts: [amount(8_589_934_592, 8_589_934_592)] });
                 assert.ok(max.ok);
-                assert.equal(max.usage.measures[0].used, 9_007_199_254);
+                assert.equal(max.usage.measures[0].used, 8_589_934_592);
                 // Approved calls beyond the mandate can take what is used past the largest: the store keeps answering, and refuses what follows.
                 const big = uid('m');
-                for (let i = 0; i < 3; i++) assert.ok((await store.reserve({ mandateId: big, key: uid('k'), amounts: [amount(9_007_199_254, 1)], beyond: true })).ok);
-                const next = await store.reserve({ mandateId: big, key: uid('k'), amounts: [amount(1, 9_007_199_254)] });
+                for (let i = 0; i < 3; i++) assert.ok((await store.reserve({ mandateId: big, key: uid('k'), amounts: [amount(8_589_934_592, 1)], beyond: true })).ok);
+                const next = await store.reserve({ mandateId: big, key: uid('k'), amounts: [amount(1, 8_589_934_592)] });
                 assert.equal(next.ok, false);
-                assert.ok(next.usage.measures[0].used > 9_007_199_254 * 2);
+                assert.ok(next.usage.measures[0].used > 8_589_934_592 * 2);
             },
         },
         {

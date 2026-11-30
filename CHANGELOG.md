@@ -15,9 +15,9 @@
 - Un valor se lee como su decimal (`String(value)`), exacto en cualquier magnitud. Más allá del sexto decimal, un valor cuenta hacia arriba y un total hacia abajo. Una suma que haga el que llama en coma flotante (0.1 + 0.2 = 0.30000000000000004) cuenta como 0.300001.
 - **Cuidado: rompe.** Un valor o un total de más de 8 589 934 592 (2^33) se rechaza, y una credencial ya emitida con un total así deniega todas sus llamadas («could not be checked»). Medidas como tokens o bytes pueden pasar de esa cifra: hay que emitirlas en una unidad mayor (miles, MB).
 - El `max` por llamada de una medida también se compara en millonésimas, con la misma lectura y exacto a cualquier magnitud (no tiene tope).
-- Nuevas exportaciones: `MEASURE_SCALE`, `MAX_MEASURE` y `toMillionths`.
+- Nuevas exportaciones: `MEASURE_SCALE`, `MAX_MEASURE`, `toMillionths` (exacta hasta el tope) y `millionthsExact` (en BigInt, exacta a cualquier magnitud).
 
-**Pendiente para el próximo bump de `agent-mandates`:** con totales, `issueMandate` rechaza un `id` de más de 512 bytes o con NUL, al emitir y no como una denegación en cada llamada. También rechaza el total de una medida por encima de 8 589 934 592.
+**Pendiente para el próximo bump de `agent-mandates`:** con totales, `issueMandate` rechaza un `id` de más de 512 bytes o con NUL, al emitir y no como una denegación en cada llamada. También rechaza el total de una medida por encima de 8 589 934 592, y un tope (`max` o `total`) con más de seis decimales: con un tope así, ni una llamada igual cabría.
 
 ## v0.50.28 (2026-11-29)
 

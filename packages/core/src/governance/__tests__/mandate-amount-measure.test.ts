@@ -109,6 +109,12 @@ describe('the cap of one call is counted in millionths, as the totals are (SPEC-
         expect(covers(300000000, 300000000.0000004)).toBe(false);
         expect(covers(300000000, 300000000)).toBe(true);
     });
+    it('millionthsExact is part of the public API, exact where toMillionths stops (past MAX_MEASURE)', () => {
+        const core = require('../../index') as { millionthsExact?: (v: number, r: 'up' | 'down') => bigint; MAX_MEASURE: number };
+        expect(typeof core.millionthsExact).toBe('function');
+        expect(core.millionthsExact!(1e12 + 0.0001220703125, 'up')).toBe(1_000_000_000_000_000_100n);   // its written form is 1000000000000.0001
+        expect(core.millionthsExact!(core.MAX_MEASURE * 4, 'down')).toBe(34_359_738_368_000_000n);
+    });
     it('a max is not bound to the largest total: it is compared exactly at any magnitude, never more than signed', () => {
         expect(covers(9007970631.419935, 9007970631.419937)).toBe(false);
         expect(covers(1e12, 1e12 + 0.0001220703125)).toBe(false);

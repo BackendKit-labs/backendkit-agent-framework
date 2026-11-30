@@ -93,6 +93,8 @@ export const MAX_MEASURE = 2 ** 33;
  * arithmetic on its digits: exact and in the asked direction at every magnitude, with no tolerance. Digits past the sixth decimal count
  * the last millionth up for a value and are dropped for a total. A sum the caller made in floating point (0.1 + 0.2 = 0.30000000000000004)
  * is what it is: it counts as 0.300001.
+ *
+ * As a `number` it is exact up to MAX_MEASURE, the domain of the stores. Past it, use `millionthsExact`.
  */
 export function toMillionths(value: number, round: 'up' | 'down'): number {
     return Number(millionthsExact(value, round));

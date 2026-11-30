@@ -41,6 +41,15 @@ describe('the issuer: totals travel in the third profile', () => {
         expect(() => credential({ measures: [{ name: 'tokens', max: 1e12 }] })).not.toThrow();   // a cap of one call is not kept by any store
     });
 
+    it('refuses a cap (max or total) with more than six decimals: measures count in millionths, so even an equal call would not fit', () => {
+        expect(() => credential({ measures: [{ name: 'amount', total: 0.0000001 }] })).toThrow(/"amount" .* six decimals/);
+        expect(() => credential({ measures: [{ name: 'amount', max: 1.1234567 }] })).toThrow(/"amount" .* six decimals/);
+        expect(() => credential({ measures: [{ name: 'amount', max: 300000000.0000004 }] })).toThrow(/six decimals/);
+        expect(() => credential({ amount: { max: 0.0000005, currency: 'EUR' } })).toThrow(/six decimals/);
+        expect(() => credential({ measures: [{ name: 'amount', max: 1.123456, total: 0.000001 }] })).not.toThrow();
+        expect(() => credential({ measures: [{ name: 'tokens', max: 1e303 }] })).not.toThrow();
+    });
+
     it('refuses to put totals in an older profile', () => {
         expect(() => credential({ uses: { total: 2 } }, { vct: MANDATE_VCT_V2 })).toThrow(/totals .* need the profile "urn:backendkit:mandate:3"/);
         expect(() => credential({ measures: [{ name: 'amount', total: 1 }] }, { vct: MANDATE_VCT })).toThrow();

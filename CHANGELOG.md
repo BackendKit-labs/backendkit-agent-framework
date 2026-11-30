@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.50.30 (2026-11-30)
+
+**La documentación del límite acumulado del apoderamiento (SPEC-0047 F4).** Una guía nueva en la web, [Cap a mandate in total](https://backendkit-agent-framework.vercel.app/guides/cap-a-mandate-in-total/), que el CI ejecuta. Lo que se publica en npm es solo texto que ya no era cierto: no cambia ningún comportamiento.
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-core` | 0.49.25 | El JSDoc de `Mandate.limits.measures` y `REFERENCE.md` hablan de los totales (`total`, `window`, `uses`, `UsageStore`); antes decían que un mandato solo pone topes por operación |
+| `agent-mandates` | 0.1.11 | El mensaje de denegación del verificador ya no dice que el key binding no está soportado: rechaza disclosures o un KB-JWT pegado a la credencial, y la prueba por `cnf` funciona. El README nombra los totales y los almacenes de `agent-usage`. Peer `agent-core >=0.49.24` sin cambios |
+
+Se publican dos, en este orden: `agent-core`, `agent-mandates`. Tags: `agent-core@0.49.25`, `agent-mandates@0.1.11`.
+
 ## v0.50.29 (2026-11-30)
 
 **Límite acumulado del apoderamiento sobre SQL y Redis, con medidas exactas (SPEC-0047 F2).** Un paquete nuevo, `agent-usage`, guarda lo usado de los totales de un apoderamiento en la base de datos o el Redis que ya usas, así que el total se cumple entre procesos y hosts. Todos los almacenes cuentan ahora las medidas exactas, en millonésimas enteras, y deciden igual en el borde de un total. Cada paso se verificó instalado desde los tarballs y lo revisó un verificador independiente; #392 necesitó cuatro rondas.

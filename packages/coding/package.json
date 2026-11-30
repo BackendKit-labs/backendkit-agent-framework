@@ -46,6 +46,7 @@
     "node": ">=20.0.0"
   },
   "scripts": {
+    "prebuild": "node ../../scripts/clean-dist.mjs",
     "build": "tsc",
     "dev": "tsc --watch",
     "typecheck": "tsc --noEmit",

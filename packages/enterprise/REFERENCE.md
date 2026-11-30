@@ -10,6 +10,7 @@ The detailed reference of [@backendkit-labs/agent-enterprise](https://github.com
 - [ObsidianRAGProvider](#obsidianragprovider)
 - [VaultWriter](#vaultwriter)
 - [Embedders](#embedders)
+- [Compliance gates of a flow](#compliance-gates-of-a-flow)
 - [Events and reconciliation](#events-and-reconciliation)
 - [The n8n trigger tool](#the-n8n-trigger-tool)
 - [Full production example with AgentServer](#full-production-example-with-agentserver)
@@ -293,6 +294,49 @@ class OpenAIEmbedder implements Embedder {
   }
 }
 ```
+
+---
+
+## Compliance gates of a flow
+
+A flow runs in `agent-core` with `runFlow`. A step whose gate has `criteria` and an `evaluator` goes through a `ComplianceGate` when it has run: give `complianceGate()` as the `gate` of the run.
+
+```ts
+import { runFlow, parseFlow, HashChainAuditSink } from '@backendkit-labs/agent-core';
+import { complianceGate, EnterpriseLearning } from '@backendkit-labs/agent-enterprise';
+
+const flow = parseFlow(`
+flow: alta-empleado
+trigger: { type: manual }
+steps:
+  - id: ficha
+    agent: rrhh
+    prompt: "Ficha de {{payload.nombre}}"
+    gate: { criteria: ["Datos completos", "Contrato firmado"], evaluator: auditor, evidence: required }
+  - id: nomina
+    agent: nomina
+    after: [ficha]
+    prompt: "Alta en nómina"
+`);
+
+const result = await runFlow(flow, {
+  executor, payload: { nombre: 'Ana' },
+  gate: complianceGate({
+    onGateRequired: async (gate, step, output) => {
+      // the evaluator (not the agent that ran the step) weighs each criterion, with its evidence
+      gate.evaluateCriterion(0, 'auditor', true, 'doc-1');
+      gate.evaluateCriterion(1, 'auditor', true, 'doc-2');   // or gate.reject('auditor', 'why')
+    },
+    audit: new HashChainAuditSink('./gates.audit.ndjson'),  // every gate event, in a chain a third party can verify
+    reflection: new EnterpriseLearning({ vaultPath }),     // every outcome, so recurring failures can become rules
+  }),
+});
+```
+
+- A verdict other than `passed` (rejected, or a criterion left pending) fails the step, and the steps that wait for it are skipped.
+- The evaluator must differ from the executor (the agent of the step).
+- Criteria with no `evaluator` fail the step, unless the step has `approval: human`: then the person who approves it weighs them.
+- `gate.persist(vaultPath)` writes a readable note of the gate under `auditoria/`.
 
 ---
 

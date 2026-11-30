@@ -83,6 +83,32 @@ steps:
         expect(result.transitions.some(t => t.stepId === 'a' && t.event === 'gate_failed')).toBe(true);
     });
 
+    it('a step a person approves weighs its criteria with no evaluator: the person is the evaluation', async () => {
+        const flow = parseFlow(`
+flow: revisado-por-persona
+trigger: { type: manual }
+steps:
+  - id: a
+    agent: rrhh
+    prompt: x
+    gate:
+      approval: human
+      criteria: ["Revisado por RRHH"]
+`);
+        let evaluated = false;
+        const result = await runFlow(flow, {
+            executor,
+            approve: async () => true,
+            gate: complianceGate({ onGateRequired: async () => { evaluated = true; } }),
+        });
+        expect(result.status).toBe('completed');
+        expect(evaluated).toBe(false);
+    });
+
+    it('refuses to be built without onGateRequired (a call from JavaScript), instead of failing every step with a TypeError', () => {
+        expect(() => complianceGate({} as never)).toThrow(/onGateRequired/);
+    });
+
     it('records every outcome for learning, pass and fail, and writes each gate event to the audit sink', async () => {
         const records: GateRecord[] = [];
         const audit = new MemoryAuditSink();

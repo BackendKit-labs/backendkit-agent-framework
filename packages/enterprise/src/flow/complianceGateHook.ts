@@ -28,6 +28,9 @@ export interface ComplianceGateHookOptions {
 }
 
 export function complianceGate(opts: ComplianceGateHookOptions): (step: FlowStep, output: string, ctx: GateContext) => Promise<void> {
+    if (typeof opts?.onGateRequired !== 'function') {
+        throw new TypeError('complianceGate needs onGateRequired: the function that evaluates the criteria of a gate');
+    }
     return async (step, output, ctx) => {
         const gate = step.gate;
         if (!gate?.criteria?.length) return;

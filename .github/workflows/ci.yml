@@ -56,7 +56,8 @@ jobs:
         run: |
           set -euo pipefail
           install_binding() {  # <package whose locked version to use> <binding package>
-            version=$(node -p "require('$1/package.json').version")
+            # Read from the file: some packages (lightningcss) do not export their package.json.
+            version=$(node -p "JSON.parse(require('fs').readFileSync('node_modules/$1/package.json', 'utf8')).version")
             tgz=$(npm pack "$2@${version}" --silent)
             mkdir -p "node_modules/$2"
             tar -xzf "$tgz" -C "node_modules/$2" --strip-components=1

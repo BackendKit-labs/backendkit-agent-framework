@@ -58,6 +58,15 @@ const PAGES = [
             { file: 'check.ts', expect: 'ok: no address reaches the model' },
         ],
     },
+    {
+        // The sandbox fails closed, and an engine refuses or asks before a command runs. with-docker.ts needs a daemon: compiled here, run by the sandbox tests in CI.
+        page: 'site/src/content/docs/agents/sandboxed.md',
+        files: ['fails-closed.ts', 'with-docker.ts', 'engine.ts'],
+        run: [
+            { file: 'fails-closed.ts', expect: ['host only: SANDBOX_UNAVAILABLE', 'docker down: SANDBOX_UNAVAILABLE', 'written.txt exists: false'] },
+            { file: 'engine.ts', expect: ['read-only: success false, tool started 0 times', 'ask, nobody to ask: success false, tool started 0 times', 'ask, ana approves: success true, tool started 1 times, said: Error: SANDBOX_UNAVAILABLE'] },
+        ],
+    },
 ];
 
 const CONSTRUCTORS = /\b(createBaseEngine|new AgentEngine|createCodingEngine|createEnterpriseSetup)\(/;

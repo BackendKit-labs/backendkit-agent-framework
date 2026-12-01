@@ -800,7 +800,7 @@ export class AgentEngine {
 
     /**
      * The envelope of one turn's hooks (SPEC-0014 F3): one context shared by every hook of the turn, `beforeRun` before `body`,
-     * `afterRun` after it when it succeeds (a throwing hook or body fails the turn, and `afterRun` does not run). The principal is
+     * `afterRun` after it unless it throws (a throwing hook or body fails the turn, and `afterRun` does not run; a provider error or an abort ends the loop without throwing, so `afterRun` still runs, as on any turn). The principal is
      * that of the agent the turn runs as, so what is picked per agent (the lessons of `learning`) is that agent's.
      */
     private async withTurnHooks(profile: AgentProfile, input: string, body: () => Promise<void>): Promise<void> {

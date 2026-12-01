@@ -86,6 +86,12 @@ const PAGES = [
             { file: 'tamper.ts', expect: ['bundle-edited: rejected: the log is not intact at entry 2', 'bundle-rehashed: rejected: checkpoint 1 signs a head that is not the hash of entry 2', 'bundle-stripped: rejected: of 2 entries, 0 signed and 0 anchored'] },
         ],
     },
+    {
+        // Learning: three failures of the same kind become a lesson and a proposed rule; an agent cannot approve it; once a person does, the call asks.
+        page: 'site/src/content/docs/guides/learn-from-repeated-failures.md',
+        files: ['learn.ts'],
+        run: [{ file: 'learn.ts', expect: ['day 1, lesson in the prompt: false', 'proposed: Learned from 3 repetitions of tool:tool_error:post_invoice#ERP_PERIOD_CLOSED', 'an agent approves it: A learned rule needs approval from human, not from agent', 'a person was asked before the rule: 0', 'day 4, lesson in the prompt: true', 'day 4, a person was asked: 1'] }],
+    },
 ];
 
 const CONSTRUCTORS = /\b(createBaseEngine|new AgentEngine|createCodingEngine|createEnterpriseSetup)\(/;

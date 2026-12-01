@@ -1095,6 +1095,7 @@ const engine = createBaseEngine({ agentIdentity: selfAssertedIdentities(), ident
 - **`afterTurn`** runs when the model answers without asking for tools. The first hook that asks to `continue` wins. The number of extra passes is capped by `maxHookContinues` (default 5) and by `maxIterations`.
 - **`beforeTool` / `afterTool`** wrap only the calls the policy allowed.
 - **Errors.** A hook that throws fails the turn, and the error names the hook and the point.
+- **MCP routes.** A turn that matches an MCP route skips `beforeRun`, `systemPrompt`, `afterTurn` and `afterRun`; the tools it calls still get `beforeTool` and `afterTool`.
 
 ---
 

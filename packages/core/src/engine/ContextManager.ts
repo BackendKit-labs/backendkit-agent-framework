@@ -13,7 +13,7 @@ export interface ContextOptions {
      * A failing summarizer falls back to `drop`.
      */
     strategy?: 'drop' | 'summarize';
-    /** Last user turns that are never summarized or truncated. Default 4. */
+    /** Last user turns kept whole when compacting. Default 4. If the history is still over budget, fewer are kept (down to the current turn), and a current turn that is too big alone has its older tool results cut too. */
     keepRecentTurns?: number;
     /** Older tool results longer than this are cut (head + tail). Default 8000 characters. */
     toolResultMaxChars?: number;

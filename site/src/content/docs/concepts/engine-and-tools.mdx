@@ -113,6 +113,8 @@ The rest of this page is the first case: the model-driven loop.
 2. If the model asks for tools, check each call (allowed tools, argument guardrails, [policy](../governance/)), run it, add the result to the conversation, go to 1.
 3. Otherwise the answer is final.
 
+Your own code can run at fixed points of this loop ([hooks](../hooks-and-context/#hooks)), and a conversation that grows is kept under the model's window ([context](../hooks-and-context/#context)).
+
 What comes back is a `RunResult`:
 
 | Field | Meaning |

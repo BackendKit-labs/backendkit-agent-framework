@@ -56,6 +56,7 @@ export default defineConfig({
           label: 'Concepts',
           items: [
             { slug: 'concepts/engine-and-tools' },
+            { slug: 'concepts/hooks-and-context' },
             { slug: 'concepts/providers' },
             { slug: 'concepts/structured-output' },
             { slug: 'concepts/background-jobs' },

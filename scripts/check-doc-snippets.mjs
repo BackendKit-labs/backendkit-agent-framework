@@ -83,7 +83,7 @@ const PAGES = [
         run: [
             { file: 'operator.ts', expect: 'exported 2 entries, 1 checkpoint, 1 anchor' },
             { file: 'auditor.ts', expect: ['ok: 2 entries, signed up to 2, anchored up to 2, keys from the verifier', '#1 treasurer for carlos: pay_invoice allow', '#2 treasurer for carlos: pay_invoice deny (above 1,000)'] },
-            { file: 'tamper.ts', expect: ['bundle-edited: rejected: the log is not intact at entry 2', 'bundle-rehashed: rejected: checkpoint 1 signs a head that is not the hash of entry 2'] },
+            { file: 'tamper.ts', expect: ['bundle-edited: rejected: the log is not intact at entry 2', 'bundle-rehashed: rejected: checkpoint 1 signs a head that is not the hash of entry 2', 'bundle-stripped: rejected: of 2 entries, 0 signed and 0 anchored'] },
         ],
     },
 ];

@@ -87,6 +87,10 @@ const result = await verifyAuditBundleAnchored('bundle', {
   anchors: [fileAnchor('witness/heads.ndjson')],
 });
 if (!result.ok) throw new Error(`rejected: ${result.reason}`);
+// `ok` means the bundle agrees with itself and with what signs it, not that something signs it all. Demand that checkpoints and the witness cover every entry.
+if (result.signedUpTo < result.entries || result.anchoredUpTo < result.entries) {
+  throw new Error(`rejected: of ${result.entries} entries, ${result.signedUpTo} signed and ${result.anchoredUpTo} anchored`);
+}
 console.log(`ok: ${result.entries} entries, signed up to ${result.signedUpTo}, anchored up to ${result.anchoredUpTo}, keys from the ${result.keySource}`);
 
 for (const line of readFileSync('bundle/audit.ndjson', 'utf8').trim().split('\n')) {
@@ -102,11 +106,11 @@ Each event says who acted, for whom, which tool, what was decided and why. The a
 
 ## 3. A change is caught
 
-Someone with the bundle rewrites the refusal as an approval. First naively, then recomputing every hash of the chain so it agrees with itself again:
+Someone with the bundle rewrites the refusal as an approval. First naively; then recomputing every hash of the chain so it agrees with itself again; then, as well, removing the checkpoints and anchors that hold the old head:
 
 ```ts
 import { createHash } from 'node:crypto';
-import { cpSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { canonicalJson, fileAnchor, verifyAuditBundleAnchored } from '@backendkit-labs/agent-core';
 
 const options = {
@@ -114,7 +118,17 @@ const options = {
   anchors: [fileAnchor('witness/heads.ndjson')],
 };
 
-function forge(dir: string, rehash: boolean) {
+// The auditor's rule from step 2: consistent, and every entry signed and anchored.
+async function verdict(dir: string): Promise<string> {
+  const result = await verifyAuditBundleAnchored(dir, options);
+  if (!result.ok) return `rejected: ${result.reason}`;
+  if (result.signedUpTo < result.entries || result.anchoredUpTo < result.entries) {
+    return `rejected: of ${result.entries} entries, ${result.signedUpTo} signed and ${result.anchoredUpTo} anchored`;
+  }
+  return 'accepted';
+}
+
+function forge(dir: string, rehash: boolean, strip = false) {
   cpSync('bundle', dir, { recursive: true });
   let prevHash = '';
   const lines = readFileSync(`${dir}/audit.ndjson`, 'utf8').trim().split('\n').map((line, i) => {
@@ -128,19 +142,24 @@ function forge(dir: string, rehash: boolean) {
     return JSON.stringify(entry);
   });
   writeFileSync(`${dir}/audit.ndjson`, lines.join('\n') + '\n');
+  if (strip) {
+    writeFileSync(`${dir}/checkpoints.ndjson`, '');
+    rmSync(`${dir}/anchors.ndjson`, { force: true });
+  }
 }
 
 forge('bundle-edited', false);
 forge('bundle-rehashed', true);
-for (const dir of ['bundle-edited', 'bundle-rehashed']) {
-  const result = await verifyAuditBundleAnchored(dir, options);
-  console.log(`${dir}: ${result.ok ? 'accepted' : `rejected: ${result.reason}`}`);
-}
+forge('bundle-stripped', true, true);
+for (const dir of ['bundle-edited', 'bundle-rehashed', 'bundle-stripped']) console.log(`${dir}: ${await verdict(dir)}`);
 // bundle-edited: rejected: the log is not intact at entry 2: hash does not match the content (the entry was modified)
 // bundle-rehashed: rejected: checkpoint 1 signs a head that is not the hash of entry 2 (the log differs from what was signed)
+// bundle-stripped: rejected: of 2 entries, 0 signed and 0 anchored
 ```
 
-The first edit breaks the chain. The second one makes the chain consistent again, and is still caught: the signed checkpoint and the witness both hold the old head. Only someone with **both** the signing key and write access to the witness could rewrite the past, which is why the witness has to live out of the operator's reach.
+The first edit breaks the chain. The second makes the chain consistent again, and is caught because the signed checkpoint and the witness hold the old head. The third removes what holds the old head, and the bundle is then consistent: `verifyAuditBundleAnchored` answers `ok: true`, with `signedUpTo: 0`, `anchoredUpTo: 0` and a warning. It is caught only because the auditor demands that signatures and the witness cover every entry. **Check those numbers, not only `ok`.**
+
+With that rule, only someone with **both** the signing key and write access to the witness could rewrite the past, which is why the witness has to live out of the operator's reach.
 
 ## What the auditor still cannot know
 

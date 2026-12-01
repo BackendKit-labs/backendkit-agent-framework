@@ -41,6 +41,7 @@ On every way of running a tool: the engine, a flow step, a tool served directly,
 - **Each entry is flushed to disk before the call returns**, so a machine crash does not lose what was recorded. `fsync: false` trades that for throughput; keep it on for anything that answers to an auditor.
 - **A refused call is evidence too.** A denied call, an expired approval and a credential refusal are all events.
 - **The auditor needs your public keys separately.** The keys inside the bundle show consistency, not who owns them.
+- **`ok` is not enough.** A bundle stripped of its checkpoints and anchors is still consistent. The auditor checks that `signedUpTo` and `anchoredUpTo` reach the number of entries.
 
 ## What it does not do
 
@@ -52,4 +53,4 @@ On every way of running a tool: the engine, a flow step, a tool served directly,
 
 The audit is **the evidence of what ran, under which authority**; how far a stranger can trust it depends on how many of the levels above you turn on.
 
-Options and code: [Governance reference](/concepts/governance/#audit).
+The whole way, from an agent's calls to an auditor rejecting an edited bundle: [hand an audit to a third party](/guides/hand-an-audit-to-a-third-party/). Options and code: [Governance reference](/concepts/governance/#audit).

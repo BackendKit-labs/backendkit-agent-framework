@@ -297,6 +297,8 @@ const result = verifyAuditBundle('./bundle', { trustedKeys: { k1: publicKeyPem }
 
 It checks the chain, each signature, that every checkpoint names a real entry with that hash, and that they go forward. Changing, dropping or reordering anything the checkpoints cover is detected, including a log rewritten whole with every hash recomputed. Keys can rotate: keep the old public keys to verify old checkpoints.
 
+`ok: true` means the bundle agrees with itself and with what signs it. It does not mean something signs all of it: a bundle with its checkpoints removed is consistent too, and comes back `ok` with `signedUpTo: 0`. An auditor accepts it only when `signedUpTo` (and, with anchors, `anchoredUpTo`) reaches `entries`: [the guide](/guides/hand-an-audit-to-a-third-party/) does that.
+
 What it does **not** prove, and the result says so:
 
 - **Entries after the last checkpoint** are not covered by any signature (`unsignedTail`). Cutting them off is not detected, unless an anchor covers them (below).

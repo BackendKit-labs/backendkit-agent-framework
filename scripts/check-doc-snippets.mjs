@@ -76,6 +76,16 @@ const PAGES = [
             { file: 'context.ts', expect: ['summary sent to the model: true', 'note 1 sent whole: false', 'a [Context] event reports it'] },
         ],
     },
+    {
+        // The audit end to end: operator exports, auditor verifies with only the public key and the witness, an edit is rejected. Runs in order, sharing a directory.
+        page: 'site/src/content/docs/guides/hand-an-audit-to-a-third-party.md',
+        files: ['operator.ts', 'auditor.ts', 'tamper.ts'],
+        run: [
+            { file: 'operator.ts', expect: 'exported 2 entries, 1 checkpoint, 1 anchor' },
+            { file: 'auditor.ts', expect: ['ok: 2 entries, signed up to 2, anchored up to 2, keys from the verifier', '#1 treasurer for carlos: pay_invoice allow', '#2 treasurer for carlos: pay_invoice deny (above 1,000)'] },
+            { file: 'tamper.ts', expect: ['bundle-edited: rejected: the log is not intact at entry 2', 'bundle-rehashed: rejected: checkpoint 1 signs a head that is not the hash of entry 2'] },
+        ],
+    },
 ];
 
 const CONSTRUCTORS = /\b(createBaseEngine|new AgentEngine|createCodingEngine|createEnterpriseSetup)\(/;

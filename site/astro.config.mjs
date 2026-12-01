@@ -83,6 +83,7 @@ export default defineConfig({
             { slug: 'guides/govern-a-payment-tool' },
             { slug: 'guides/cap-a-mandate-in-total' },
             { slug: 'guides/hand-an-audit-to-a-third-party' },
+            { slug: 'guides/learn-from-repeated-failures' },
             { slug: 'guides/durable-flow-with-approval' },
             { slug: 'guides/flows-across-processes' },
             { slug: 'guides/choose-a-journal' },

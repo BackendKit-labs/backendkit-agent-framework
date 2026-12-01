@@ -64,6 +64,8 @@ await learning.retire(id);                       // withdraw an approved rule
 await learning.teach({ text: 'Totals are rounded to 2 decimals.', tools: ['post_invoice'] }, { kind: 'human', id: 'ana' });
 ```
 
+Run it: [learn from repeated failures](../../guides/learn-from-repeated-failures/) goes from three failures to an approved rule, with an agent that cannot approve it.
+
 What this gives you:
 
 - **A tool can say what to do about each error.** `defineTool({ ..., errorHints: { ERP_PERIOD_CLOSED: 'The period is closed: post it in the next one.' } })`.

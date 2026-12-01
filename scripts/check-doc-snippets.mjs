@@ -92,6 +92,12 @@ const PAGES = [
         files: ['learn.ts'],
         run: [{ file: 'learn.ts', expect: ['day 1, lesson in the prompt: false', 'proposed: Learned from 3 repetitions of tool:tool_error:post_invoice#ERP_PERIOD_CLOSED', 'an agent approves it: A learned rule needs approval from human, not from agent', 'a person was asked before the rule: 0', 'day 4, lesson in the prompt: true', 'day 4, a person was asked: 1'] }],
     },
+    {
+        // Observability: a run stops at its budget, and one runId ties the result, the audit events and the spans.
+        page: 'site/src/content/docs/guides/cap-the-cost-of-a-run.md',
+        files: ['budget.ts'],
+        run: [{ file: 'budget.ts', expect: ['budget exceeded: true | model passes: 4 of 8 | searches: 3', 'audit events of this run: 3 of 3', 'spans of this run: true'] }],
+    },
 ];
 
 const CONSTRUCTORS = /\b(createBaseEngine|new AgentEngine|createCodingEngine|createEnterpriseSetup)\(/;

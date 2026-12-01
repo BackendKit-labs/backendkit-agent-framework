@@ -37,7 +37,7 @@ createBaseEngine({
 });
 ```
 
-When it trips, `result.budgetExceeded` is `true` and the turn is aborted. `ObservabilityManager` ties cost tracking, metrics and tracing together; `MODEL_PRICING` has reference prices for common models.
+When it trips, `result.budgetExceeded` is `true` and the turn is aborted. Run it, and follow the run by its id: [cap the cost of a run](../../guides/cap-the-cost-of-a-run/). `ObservabilityManager` ties cost tracking, metrics and tracing together; `MODEL_PRICING` has reference prices for common models.
 
 ## Metrics
 

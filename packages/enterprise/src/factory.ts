@@ -184,6 +184,7 @@ export function createEnterpriseSetup(opts: EnterpriseSetupOptions): EnterpriseS
             tools.push(
                 defineTool({
                     name: toolName,
+                    readOnly: true,   // it only reads
                     description: `Search the ${toolName.replace('search_', '').replace('_kb', '')} department knowledge base.`,
                     input: z.object({
                         query: z.string().describe('What to search for'),

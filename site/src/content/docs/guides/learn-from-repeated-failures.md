@@ -85,4 +85,4 @@ The lesson carries no counts or dates, so more failures of the same kind do not 
 - **It does not fix the tool.** It tells the agent what happened before and, once a person agrees, makes the risky call ask first.
 - **It does not learn from one failure.** Three of the same kind (`threshold`), within 30 days (`window`). A failure that happens once is noise.
 - **It does not act on its own.** A rule that nobody approved changes nothing.
-- **It does not enforce rules on an engine with no governance.** An approved rule is applied only when the engine has `policy`, `approver` or `approvals`, as in the example. With `learning` alone the agent still gets lessons and proposals, but no call is ever made to ask.
+- **It needs someone to ask.** An approved rule is enforced only when the engine has `policy`, `approver` or `approvals`, as in the example. With `learning` alone there is nobody to ask: a tool that is not `readOnly` is refused anyway, and the lessons and proposals still come.

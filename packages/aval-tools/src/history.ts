@@ -33,6 +33,7 @@ export function createHistoryTool(config: AvalToolsConfig) {
     assertSafeBaseUrl(config.baseUrl);
     return defineTool({
         name: 'list_own_history',
+        readOnly: true,   // it only reads
         description:
             'Consulta el historial propio de este agente en AVAL: los últimos gastos (autorizados, ' +
             'retenidos o denegados), con contraparte, monto y motivo. Útil cuando necesitás contexto ' +

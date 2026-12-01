@@ -34,7 +34,7 @@ describe('un agente de negocio aprende de una tool que falla', () => {
             },
         } as LLMProvider;
 
-        const engine = createBaseEngine({ requireAgentIdentity: false,
+        const engine = createBaseEngine({ requireAgentIdentity: false, allowUngovernedTools: true,
             providers: { mock: provider }, defaultProvider: 'mock',
             agents: [agent], defaultAgent: agent.id, tools: [failingTool],
             transport, workingDir: process.cwd(), iterationMode: 'auto',

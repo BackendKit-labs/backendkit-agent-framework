@@ -1028,6 +1028,7 @@ const engine = createBaseEngine({
 ```
 
 - **Without `policy`**, but with someone to ask, `defaultToolPolicy` applies. Tools declared `readOnly` run. Tools declared `destructive` always ask a person. Anything else asks.
+- **With nobody to ask** (no `policy`, `approver`, `approvals`, `onToolApproval` or sandbox policy), only `readOnly` tools run; any other is denied, with a reason. `allowUngovernedTools: true` lets them run unasked (tests and scripts only).
 - **Approvals are validated before they count**, in this order:
   - the approver's kind must be accepted (`accepts`);
   - nobody approves their own request or one from their delegation chain;

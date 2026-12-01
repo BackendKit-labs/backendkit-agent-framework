@@ -303,6 +303,8 @@ export interface BaseEngineOptions {
     agentIdentity?: AgentIdentityProvider;
     /** Default `true`: an agent with no identity, or that does not say on whose behalf it acts (`identity.userId`), is denied. `false` is for tests only. */
     requireAgentIdentity?: boolean;
+    /** Default `false`: with nobody to ask (no policy, approver, approvals, onToolApproval or sandbox), a tool that is not `readOnly` is refused. `true` lets it run unasked: tests and scripts only. */
+    allowUngovernedTools?: boolean;
     /** How long the identity provider has to answer before the call is denied. Default 5000. */
     agentIdentityTimeoutMs?: number;
     /** How long an answer of the provider is reused. Default 5000; `0` asks on every call. */
@@ -541,6 +543,7 @@ export function createBaseEngine(opts: BaseEngineOptions): AgentEngine {
         ...(opts.identity ? { identity: opts.identity } : {}),
         ...(opts.agentIdentity ? { agentIdentity: opts.agentIdentity } : {}),
         ...(opts.requireAgentIdentity !== undefined ? { requireAgentIdentity: opts.requireAgentIdentity } : {}),
+        ...(opts.allowUngovernedTools !== undefined ? { allowUngovernedTools: opts.allowUngovernedTools } : {}),
         ...(opts.agentIdentityTimeoutMs !== undefined ? { agentIdentityTimeoutMs: opts.agentIdentityTimeoutMs } : {}),
         ...(opts.agentIdentityCacheMs !== undefined ? { agentIdentityCacheMs: opts.agentIdentityCacheMs } : {}),
         ...(opts.signAuditEvents !== undefined ? { signAuditEvents: opts.signAuditEvents } : {}),

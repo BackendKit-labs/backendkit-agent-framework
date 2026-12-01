@@ -48,6 +48,8 @@ Several policies combine with the rule **deny beats ask beats allow**. A policy 
 
 Without a policy of your own, but with someone to ask, the default applies: read-only tools run, destructive tools ask a person, anything that declares nothing asks.
 
+With **nobody to ask** (no policy, approver, `approvals`, `onToolApproval` or sandbox policy), only `readOnly` tools run: any other is refused, and the audit says why. `allowUngovernedTools: true` lets them run unasked, for tests and scripts you run yourself.
+
 ## Who answers an ask
 
 An **approver** answers right away: a person at a terminal (`consoleApprover()`), another agent (`agentApprover(...)`), a UI, a service. Approvals are **checked before they count**:

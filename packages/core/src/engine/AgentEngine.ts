@@ -158,6 +158,12 @@ export interface AgentEngineOptions extends EngineOptions {
      * says how to fix it. `false` is for tests: not suitable for regulated environments.
      */
     requireAgentIdentity?: boolean;
+    /**
+     * Default `false`: with no `policy`, `approver`, `approvals`, `onToolApproval` or sandbox policy, nobody can be asked, so a tool that
+     * does not declare `readOnly: true` is refused, with a reason that says how to fix it. `true` lets those tools run unasked (the
+     * behaviour before 0.51): for tests and scripts you run yourself, not for an agent that acts on anything real.
+     */
+    allowUngovernedTools?: boolean;
     /** How long the identity provider has to answer before the call is denied. Default 5000. */
     agentIdentityTimeoutMs?: number;
     /** How long an answer of the provider is reused. Default 5000; `0` asks on every call. */
@@ -173,7 +179,7 @@ export interface AgentEngineOptions extends EngineOptions {
      * guardrails. Several policies combine: deny wins, then ask, then allow. When absent but there is someone to
      * ask (`approver`, `approvals` or `onToolApproval`), `defaultToolPolicy` applies: readOnly runs, everything else
      * asks, destructive asks a person. Setting any of `policy`, `approver` or `approvals` switches the engine to this
-     * path; with none of them the legacy `onToolApproval` gate keeps working exactly as before.
+     * path; with none of them the legacy `onToolApproval` gate decides, and with no `onToolApproval` either only `readOnly` tools run (see `allowUngovernedTools`).
      */
     policy?: ToolPolicy | ToolPolicy[];
     /**
@@ -432,6 +438,7 @@ export class AgentEngine {
         this.approvalGate = new ApprovalGate({
             onToolApproval: opts.onToolApproval,
             transport:      this.transport,
+            ...(opts.allowUngovernedTools !== undefined ? { allowUngovernedTools: opts.allowUngovernedTools } : {}),
         });
         this.gate = new GovernanceGate({
             policies: this.policies,
@@ -2079,6 +2086,10 @@ export class AgentEngine {
             return { run: false, decision: 'deny', reason: 'rejected by the approver', message: `Tool call "${call.name}" was rejected by the user.` };
         }
         if (gate === 'no-approver') return this.noApproverForSandbox(call.name, agentId, sandboxDecisions);
+        if (gate === 'ungoverned') {
+            const reason = `tool "${call.name}" may change something (it does not declare readOnly: true) and nobody can be asked: give the engine a policy or an approver, or set allowUngovernedTools: true`;
+            return { run: false, decision: 'deny', reason, message: `Tool call "${call.name}" refused: ${reason}.` };
+        }
         return { run: true };
     }
 

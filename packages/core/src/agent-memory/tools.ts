@@ -25,6 +25,7 @@ export function buildMemoryTools(
 
         defineTool({
             name: 'memory_recall',
+            readOnly: true,          // it only reads the memory
             concurrencySafe: true,
             description: 'Search episodic memory for past experiences relevant to a query.',
             input: z.object({
@@ -55,6 +56,7 @@ export function buildMemoryTools(
 
         defineTool({
             name: 'memory_search_knowledge',
+            readOnly: true,          // it only reads the memory
             concurrencySafe: true,
             description: 'Search semantic memory for relevant knowledge or past decisions.',
             input: z.object({

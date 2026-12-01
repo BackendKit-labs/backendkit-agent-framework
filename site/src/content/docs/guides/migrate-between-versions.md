@@ -10,6 +10,23 @@ Before 1.0, a minor bump is a breaking one: `^0.39.0` does not cover `0.40.0`. T
 2. Run `tsc`, then **run your tests**. The compiler catches renamed imports; it does not catch [a change of behavior](#validation-throws-since-agent-core-034).
 :::
 
+## With nobody to ask, a tool that may change something is refused (agent-core 0.51)
+
+An engine with no `policy`, `approver`, `approvals`, `onToolApproval` or sandbox policy has nobody to answer an ask. Until 0.50 it ran every tool unasked. Now it runs only the tools that declare `readOnly: true`; any other (one that declares `destructive`, or nothing) is **refused**, with a reason that says how to fix it, and the audit records it as `deny`.
+
+```ts
+createBaseEngine({
+  /* ... */
+  agentIdentity: selfAssertedIdentities(), identity: { userId: 'carlos' },
+  policy: { decide: () => ({ effect: 'allow' }) },   // you decide what runs; or an approver to ask a person
+});
+```
+
+- **A tool that only reads** but declares nothing: declare it, `readOnly: true`. It runs as before.
+- **An agent meant to act on its own** (an autonomous agent, a trigger): give it the policy that says what it may do. "Nobody configured anything" is no longer a permission.
+- **Tests and scripts you run yourself:** `allowUngovernedTools: true` restores the old behaviour, explicitly.
+- **With `learning` alone**, the learned rules were never enforced; now the calls they were about are refused unless something governs the engine.
+
 ## An agent needs an identity and a person to act for (agent-core 0.49)
 
 Every tool call is now attributed to a digital identity of the agent, and says on whose behalf it acts. With neither, the call is **denied**, with a reason that says how to fix it. There is no warning period.

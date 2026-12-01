@@ -33,6 +33,7 @@ export function createCheckPaymentTool(config: AvalToolsConfig) {
     assertSafeBaseUrl(config.baseUrl);
     return defineTool({
         name: 'check_payment',
+        readOnly: true,   // it only reads
         description:
             'Consulta el estado de un gasto pedido antes con pay, usando su authorizationId. ' +
             'Úsalo para saber si un gasto "retenido" ya fue aprobado o rechazado.',

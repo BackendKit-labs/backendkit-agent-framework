@@ -96,7 +96,7 @@ const PAGES = [
         // Observability: a run stops at its budget, and one runId ties the result, the audit events and the spans.
         page: 'site/src/content/docs/guides/cap-the-cost-of-a-run.md',
         files: ['budget.ts'],
-        run: [{ file: 'budget.ts', expect: ['budget exceeded: true | model passes: 4 of 8 | searches: 3', 'audit events of this run: 3 of 3', 'spans of this run: true'] }],
+        run: [{ file: 'budget.ts', expect: ['budget exceeded: true | model passes: 4 of 8 | searches: 3', 'audit events of this run: 3 of 3', 'every span tagged with it: true'] }],
     },
 ];
 

@@ -46,10 +46,10 @@ console.log('budget exceeded:', result.budgetExceeded, '| model passes:', model.
 
 const id = result.runId;
 console.log('audit events of this run:', audit.filter(e => e.runId === id).length, 'of', audit.length);
-console.log('spans of this run:', spans.filter(s => s.tags.run_id === id).length > 0);
+console.log('every span tagged with it:', spans.length > 0 && spans.every(s => s.tags.run_id === id));
 // budget exceeded: true | model passes: 4 of 8 | searches: 3
 // audit events of this run: 3 of 3
-// spans of this run: true
+// every span tagged with it: true
 ```
 
 Each pass costs about 6.1 cents (200,000 tokens in at $0.30 per million, 1,000 out at $1.20). The fourth one crosses 20 cents: it is paid for, its answer is thrown away, and the run stops. Without `abortOnBudget` the tracker only reports the overrun.

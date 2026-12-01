@@ -293,7 +293,10 @@ export interface RunToolCall {
 
 /** What `engine.run` returns: what happened in the turn, collected from its events. */
 export interface RunResult {
-    /** What the agent said at the end: the text after its last tool call. */
+    /**
+     * The agent's final answer: the last pass of the turn (after an `afterTurn` continue), as the output guardrails left it
+     * (redacted, or withheld). It is not what was streamed: in the default output mode the raw tokens stream first.
+     */
     text: string;
     /** Every tool call of the turn, delegates included, in order. */
     toolCalls: RunToolCall[];

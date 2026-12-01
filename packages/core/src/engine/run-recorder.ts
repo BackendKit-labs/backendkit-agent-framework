@@ -42,10 +42,14 @@ export class RunRecorder {
         this.budgetExceeded = true;
     }
 
-    result(aborted: boolean, runId?: string): RunResult {
+    /**
+     * `finalAnswer`: the answer the engine settled for the turn (the last pass, after the output guardrails). When given it is
+     * `text`; otherwise `text` is what was streamed after the last tool call.
+     */
+    result(aborted: boolean, runId?: string, finalAnswer?: string): RunResult {
         return {
             ...(runId ? { runId } : {}),
-            text: this.text.trim(), toolCalls: this.toolCalls, errors: this.errors, aborted,
+            text: (finalAnswer || this.text).trim(), toolCalls: this.toolCalls, errors: this.errors, aborted,
             budgetExceeded: this.budgetExceeded, systemPrompts: this.systemPrompts,
         };
     }

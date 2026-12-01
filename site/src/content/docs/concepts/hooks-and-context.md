@@ -49,6 +49,7 @@ const house: EngineHooks = {
   },
 };
 
+const transport = mockTransport();
 const model = scriptedProvider([
   { tool_calls: [{ id: 'o', name: 'order_status', args: { id: 'A-7' } }] },
   { content: 'It shipped on 3 March and will arrive tomorrow.' },
@@ -59,7 +60,7 @@ const engine = createBaseEngine({
   agentIdentity: selfAssertedIdentities(),
   identity: { userId: 'me' },
   providers: { mock: model }, defaultProvider: 'mock', agents: [support], defaultAgent: 'support', tools: [orderStatus],
-  transport: mockTransport().transport, workingDir: process.cwd(), iterationMode: 'auto',
+  transport: transport.transport, workingDir: process.cwd(), iterationMode: 'auto',
   hooks: [house],
 });
 
@@ -68,14 +69,16 @@ const system = model.calls[0].find(m => m.role === 'system')?.content ?? '';
 console.log('house rule in the prompt:', system.includes('Never promise a delivery date.'));
 console.log('tool calls seen:', toolTimes.join(', '));
 console.log('model calls:', model.calls.length);
-console.log('the user got:', result.text);
+console.log('streamed to the user:', transport.text());
+console.log('result.text:', result.text);
 // house rule in the prompt: true
 // tool calls seen: order_status:true
 // model calls: 3
-// the user got: It shipped on 3 March and will arrive tomorrow.It shipped on 3 March.
+// streamed to the user: It shipped on 3 March and will arrive tomorrow.It shipped on 3 March.
+// result.text: It shipped on 3 March.
 ```
 
-The second answer promised a date, so `afterTurn` sent it back once with a message, and the model wrote a third. Look at what the user got: **both**, one after the other (`afterRun` receives only the last). The first answer had already been streamed when the hook read it; `afterTurn` adds a pass, it does not take back what was said. Use it to make the agent continue or correct itself in the open (a review, a missing step). To keep an answer from the user until it is checked, use an `output` [guardrail](../guardrails/) with `guardrailOutputMode: 'buffer'`.
+The second answer promised a date, so `afterTurn` sent it back once with a message, and the model wrote a third. Look at what was streamed: **both** answers, one after the other. The first had already been streamed when the hook read it; `afterTurn` adds a pass, it does not take back what was said. Use it to make the agent continue or correct itself in the open (a review, a missing step). To keep an answer from the user until it is checked, use an `output` [guardrail](../guardrails/) with `guardrailOutputMode: 'buffer'`. `result.text` (and `afterRun`) is the final answer only: the last pass.
 
 Extra passes are capped (`maxHookContinues`, default 5) and each one counts against `maxIterations`.
 

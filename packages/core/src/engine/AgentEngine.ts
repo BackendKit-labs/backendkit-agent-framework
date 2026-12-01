@@ -658,6 +658,7 @@ export class AgentEngine {
         const runId = options.runId ?? randomUUID();
         this.currentRunId = runId;
         this.discovered.clear();
+        this.lastAnswer = '';   // an exit before the turn's hooks (blocked input) must not report the previous turn's answer
         try {
             await this._run(input);
         } finally {
@@ -665,7 +666,9 @@ export class AgentEngine {
             this.currentRunId = undefined;
             release();
         }
-        return recorder.result(this.aborted, runId);
+        // The final answer as the engine settled it: the last pass (after an `afterTurn` continue) and corrected by the output
+        // guardrails. The streamed tokens are only the fallback, for a turn that ended with no answer (an abort mid-stream).
+        return recorder.result(this.aborted, runId, this.lastAnswer);
     }
 
     /** The cost budget was exceeded at some point (`observability.costTracker.budget`). It stays true. */

@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.51.1 (2026-12-01)
+
+**La respuesta final, sin fugas, y los hooks en cada turno.** Dos arreglos de `agent-core`, que `mcp-server` y `agent-web` también aplican:
+
+- **`RunResult.text` es la respuesta final** (#409). Es la última pasada del turno, tal como la dejaron los guardrails de salida, aunque quede vacía.
+  - Antes se construía con los tokens que salían por streaming. En el modo de salida por defecto, `after`, conservaba lo que un guardrail había redactado o bloqueado (un email, un secreto).
+  - Una pasada extra de `afterTurn` se pegaba a la respuesta anterior sin separador.
+  - `afterRun` recibe también la última pasada.
+  - Si esa pasada se cortó (abort o error del stream), `text` es lo que llegó a emitir, sin pasar por los guardrails, y `errors` o `aborted` dicen por qué.
+- **Lo mismo en `mcp-server` y `agent-web`** (#409). Una tool de prompt de `mcp-server` devuelve `RunResult.text` al cliente MCP, y `TriggerResult.output` de `agent-web` también es `RunResult.text`. Antes los dos devolvían los tokens del stream, con la misma fuga.
+- **Un turno que coincide con una ruta MCP corre los hooks del turno** (#408).
+  - Antes se saltaba `beforeRun`, `systemPrompt`, `afterTurn` y `afterRun`. Con ellos se perdían las lecciones de `learning` y las secciones de `instructionSources`, que llegan al prompt por un hook.
+  - La ruta al agente que envuelve un servidor MCP corre ahora como un turno normal de ese agente: el intercambio queda en el historial y se le aplican los guardrails de salida, `afterTurn` y `maxIterations`.
+  - La ruta directa a una tool corre `beforeRun` y `afterRun`; `afterRun` recibe el resultado de la tool.
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-core` | 0.50.1 | `RunResult.text` y `afterRun` reciben la respuesta final; los hooks corren en los turnos de rutas MCP |
+| `mcp-server` | 0.19.18 | Una tool de prompt devuelve `RunResult.text`. La redacción completa requiere core 0.50.1 |
+| `agent-web` | 0.6.20 | `TriggerResult.output` es `RunResult.text`. La redacción completa requiere core 0.50.1 |
+
+Ningún rango cambia: los tres caben en los rangos de `agent-core` que ya tenían los demás paquetes y las plantillas.
+
+Se publican desde master en este orden: `agent-core`, `mcp-server`, `agent-web`. Tags: `<paquete>@<versión>`.
+
 ## v0.51.0 (2026-11-30)
 
 **Un solo motor de flows, y paquetes que se instalan limpios.** Este release:

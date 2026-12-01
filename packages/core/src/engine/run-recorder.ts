@@ -38,14 +38,23 @@ export class RunRecorder {
         }
     }
 
+    /** An `afterTurn` hook asked for another pass: what was streamed so far is not this pass's answer. */
+    startPass(): void {
+        this.text = '';
+    }
+
     markBudgetExceeded(): void {
         this.budgetExceeded = true;
     }
 
-    result(aborted: boolean, runId?: string): RunResult {
+    /**
+     * `finalAnswer`: the answer the engine settled for the turn (the last pass, after the output guardrails; it may be empty). When
+     * given it is `text`, even if empty; when `undefined`, `text` is what the last pass streamed after its last tool call.
+     */
+    result(aborted: boolean, runId?: string, finalAnswer?: string): RunResult {
         return {
             ...(runId ? { runId } : {}),
-            text: this.text.trim(), toolCalls: this.toolCalls, errors: this.errors, aborted,
+            text: (finalAnswer !== undefined ? finalAnswer : this.text).trim(), toolCalls: this.toolCalls, errors: this.errors, aborted,
             budgetExceeded: this.budgetExceeded, systemPrompts: this.systemPrompts,
         };
     }

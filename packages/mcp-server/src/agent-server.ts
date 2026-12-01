@@ -336,19 +336,14 @@ export class AgentMCPServer {
     }
 
     /**
-     * Creates a fresh engine via the factory (cheap — no network calls until run()),
-     * runs the prompt, and returns the accumulated token output.
+     * Creates a fresh engine via the factory (cheap — no network calls until run()), runs the prompt, and returns the engine's
+     * final answer (`RunResult.text`): the last pass, as the output guardrails left it. Not the streamed tokens: in the default
+     * output mode those still carry what an output guardrail redacted. An error of the turn fails the call.
      */
-    private runWithEngine(prompt: string): Promise<string> {
-        return new Promise((resolve, reject) => {
-            let output = '';
-            const transport = new CallbackTransport((event) => {
-                if (event.type === 'token') output += event.content;
-                if (event.type === 'done')  resolve(output.trim() || '(no output)');
-                if (event.type === 'error') reject(new Error(event.message));
-            });
-            const engine = this.opts.engineFactory!(transport);
-            engine.run(prompt).catch(reject);
-        });
+    private async runWithEngine(prompt: string): Promise<string> {
+        const engine = this.opts.engineFactory!(new CallbackTransport(() => undefined));
+        const result = await engine.run(prompt);
+        if (result.errors.length > 0) throw new Error(result.errors[0]);
+        return result.text || '(no output)';
     }
 }

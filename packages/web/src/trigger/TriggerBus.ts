@@ -18,6 +18,7 @@ export interface TriggerResult {
     triggerName: string;
     firedAt:     Date;
     durationMs:  number;
+    /** The agent's final answer (`RunResult.text`), as the output guardrails left it: not the raw streamed tokens. */
     output:      string;
     events:      AgentEvent[];
 }
@@ -329,14 +330,15 @@ export class TriggerBus {
             const engine = this.engineFactory(sessionId, transport);
             const prompt  = await def.buildPrompt(payload);
 
-            await engine.run(prompt);
+            const run = await engine.run(prompt);
 
             const result: TriggerResult = {
                 sessionId,
                 triggerName: def.name,
                 firedAt,
                 durationMs:  Date.now() - startMs,
-                output:      transport.getOutput(),
+                // The final answer, as the output guardrails left it; the transport's tokens may still carry what they redacted.
+                output:      run.text,
                 events:      transport.getEvents(),
             };
 

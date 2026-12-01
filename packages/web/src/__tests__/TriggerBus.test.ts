@@ -13,7 +13,8 @@ jest.mock('node-cron', () => ({
 
 function makeEngine(): jest.Mocked<AgentEngine> {
     return {
-        run:      jest.fn().mockResolvedValue(undefined),
+        // engine.run resolves to a RunResult, as the real engine does: TriggerResult.output is its text.
+        run:      jest.fn().mockResolvedValue({ text: 'ok', toolCalls: [], errors: [], aborted: false, budgetExceeded: false, systemPrompts: [] }),
         abort:    jest.fn(),
         use:      jest.fn(),
         getTools: jest.fn().mockReturnValue([]),

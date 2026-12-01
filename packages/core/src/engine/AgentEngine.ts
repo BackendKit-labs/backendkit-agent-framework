@@ -330,6 +330,11 @@ export class AgentEngine {
     private runController?: AbortController;
     /** Last final answer of the model in the current turn (for afterRun). */
     private lastAnswer = '';
+    /**
+     * The answer the turn settled on, for `RunResult.text`: the last pass's answer as the output guardrails left it (possibly empty).
+     * `undefined` while the current pass has none (it is still running, it ended in tool calls, it was aborted mid-stream).
+     */
+    private settledAnswer: string | undefined;
     private currentAgentId: string;
     private aborted = false;
     private abortController: AbortController | null = null;
@@ -658,6 +663,7 @@ export class AgentEngine {
         const runId = options.runId ?? randomUUID();
         this.currentRunId = runId;
         this.discovered.clear();
+        this.settledAnswer = undefined;   // an exit before the turn's hooks (blocked input) must not report the previous turn's answer
         try {
             await this._run(input);
         } finally {
@@ -665,7 +671,10 @@ export class AgentEngine {
             this.currentRunId = undefined;
             release();
         }
-        return recorder.result(this.aborted, runId);
+        // The final answer as the engine settled it: the last pass (after an `afterTurn` continue), corrected by the output guardrails,
+        // even when they left it empty. Only when the last pass settled none (it ended in tool calls, or was aborted mid-stream) is
+        // `text` what that pass streamed after its last tool call.
+        return recorder.result(this.aborted, runId, this.settledAnswer);
     }
 
     /** The cost budget was exceeded at some point (`observability.costTracker.budget`). It stays true. */
@@ -748,6 +757,7 @@ export class AgentEngine {
                     this.transport.emit({ type: 'token', content: result, agent_id: mcpRoute.agentId });
                     this.transport.emit({ type: 'block_end', status: 'ok', agent_id: mcpRoute.agentId });
                     this.lastAnswer = result;
+                    this.settledAnswer = result;
                 });
                 this.transport.emit({ type: 'done' });
                 return;
@@ -1598,6 +1608,7 @@ export class AgentEngine {
             if (toolResults.length === 0) {
                 // The model answered without tools: afterTurn hooks may force another pass (SPEC-0014 F3).
                 this.lastAnswer = streamBuffer;
+                this.settledAnswer = streamBuffer;
                 const next = await this.afterTurnHooks(currentProfile, streamBuffer);
                 if (!next) break;
                 const cap = this.opts.maxHookContinues ?? DEFAULT_MAX_HOOK_CONTINUES;
@@ -1606,6 +1617,10 @@ export class AgentEngine {
                     break;
                 }
                 hookContinues++;
+                // A new pass: the answer the hook sent back is not the turn's answer any more, and neither is what it streamed.
+                this.settledAnswer = undefined;
+                this.lastAnswer = '';
+                this.recorder?.startPass();
                 if (next.agentId) {
                     const nextProfile = this.opts.agents.get(next.agentId);
                     if (!nextProfile) throw new Error(`afterTurn hook asked to continue as unknown agent "${next.agentId}"`);

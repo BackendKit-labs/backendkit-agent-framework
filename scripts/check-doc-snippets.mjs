@@ -72,7 +72,7 @@ const PAGES = [
         page: 'site/src/content/docs/concepts/hooks-and-context.md',
         files: ['hooks.ts', 'context.ts'],
         run: [
-            { file: 'hooks.ts', expect: ['house rule in the prompt: true', 'tool calls seen: order_status:true', 'model calls: 3', 'the user got: It shipped on 3 March and will arrive tomorrow.It shipped on 3 March.'] },
+            { file: 'hooks.ts', expect: ['house rule in the prompt: true', 'tool calls seen: order_status:true', 'model calls: 3', 'streamed to the user: It shipped on 3 March and will arrive tomorrow.It shipped on 3 March.', 'result.text: It shipped on 3 March.'] },
             { file: 'context.ts', expect: ['summary sent to the model: true', 'note 1 sent whole: false', 'a [Context] event reports it'] },
         ],
     },

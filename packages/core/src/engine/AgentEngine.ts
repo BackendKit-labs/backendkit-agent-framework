@@ -714,24 +714,27 @@ export class AgentEngine {
         await this.mcpRegistrar.ensureInitialized();
         await this.ensureAgentsLoaded();
 
-        // Direct MCP routing: bypass general when input matches a configured trigger
+        // Direct MCP routing: a configured trigger sends the turn straight to an MCP tool (no model) or to the agent that wraps an
+        // MCP server. Either way it is a turn like any other: the hooks of the turn run on it (beforeRun, systemPrompt, afterTurn,
+        // afterRun), and with them the lessons of `learning` and the sections of `instructionSources`, which reach the prompt
+        // through a hook. Before, a routed turn returned before the hooks had a context and skipped all of them.
         const mcpRoute = this.mcpRegistrar.findRoute(input);
-        if (mcpRoute) {
-            if (mcpRoute.tool) {
-                // Tool trigger: call the MCP tool directly — no intermediate LLM.
-                // Route through executeToolCall so auth checks and onToolApproval gate apply.
-                const toolName = `mcp__${mcpRoute.agentId}__${mcpRoute.tool}`;
-                const toolDef = this.opts.tools.get(toolName);
-                if (toolDef) {
-                    const required = (toolDef.parameters as { required?: string[] }).required;
-                    const firstParam = required?.[0] ?? 'input';
-                    const mcpProfile = this.opts.agents.get(mcpRoute.agentId) ?? this.getCurrentProfile();
-                    if (!mcpProfile) {
-                        throw new Error(
-                            `MCP route matched agent "${mcpRoute.agentId}", but it is not registered ` +
-                            `and no current agent profile is available.`
-                        );
-                    }
+        if (mcpRoute?.tool) {
+            // Tool trigger: call the MCP tool directly — no intermediate LLM.
+            // Route through executeToolCall so auth checks and onToolApproval gate apply.
+            const toolName = `mcp__${mcpRoute.agentId}__${mcpRoute.tool}`;
+            const toolDef = this.opts.tools.get(toolName);
+            if (toolDef) {
+                const required = (toolDef.parameters as { required?: string[] }).required;
+                const firstParam = required?.[0] ?? 'input';
+                const mcpProfile = this.opts.agents.get(mcpRoute.agentId) ?? this.getCurrentProfile();
+                if (!mcpProfile) {
+                    throw new Error(
+                        `MCP route matched agent "${mcpRoute.agentId}", but it is not registered ` +
+                        `and no current agent profile is available.`
+                    );
+                }
+                await this.withTurnHooks(mcpProfile, input, async () => {
                     this.transport.emit({
                         type: 'block_start',
                         agent_id: mcpRoute.agentId,
@@ -744,14 +747,11 @@ export class AgentEngine {
                     );
                     this.transport.emit({ type: 'token', content: result, agent_id: mcpRoute.agentId });
                     this.transport.emit({ type: 'block_end', status: 'ok', agent_id: mcpRoute.agentId });
-                    this.transport.emit({ type: 'done' });
-                    return;
-                }
+                    this.lastAnswer = result;
+                });
+                this.transport.emit({ type: 'done' });
+                return;
             }
-            // Agent trigger fallback: route to the agent's LLM session
-            await this.runAgentInternal(mcpRoute.agentId, input);
-            this.transport.emit({ type: 'done' });
-            return;
         }
 
         // Pre-compute memory context block for this input
@@ -778,10 +778,32 @@ export class AgentEngine {
             this.activeSkillAddition = this.skillActivator.buildSystemPromptAddition(active);
         }
 
-        const profile = this.getCurrentProfile();
-        if (!profile) throw new Error(`Default agent "${this.currentAgentId}" not registered`);
+        // Agent trigger: the turn runs as the agent that wraps the MCP server, through the same loop as any turn (afterTurn may
+        // continue, output guardrails apply, the exchange stays in the conversation). Otherwise, as the current agent.
+        let profile: AgentProfile | undefined;
+        if (mcpRoute) {
+            profile = this.opts.agents.get(mcpRoute.agentId);
+            if (!profile) throw new Error(`Agent "${mcpRoute.agentId}" not registered`);
+        } else {
+            profile = this.getCurrentProfile();
+            if (!profile) throw new Error(`Default agent "${this.currentAgentId}" not registered`);
+        }
+        const turnProfile = profile;
 
-        // Hooks of this turn share one context (SPEC-0014 F3). A throwing hook fails the turn.
+        await this.withTurnHooks(turnProfile, input, async () => {
+            this.history.push({ role: 'user', content: input });
+            await this.runLoop(turnProfile);
+            this.saveHistory();
+        });
+        this.transport.emit({ type: 'done' });
+    }
+
+    /**
+     * The envelope of one turn's hooks (SPEC-0014 F3): one context shared by every hook of the turn, `beforeRun` before `body`,
+     * `afterRun` after it when it succeeds (a throwing hook or body fails the turn, and `afterRun` does not run). The principal is
+     * that of the agent the turn runs as, so what is picked per agent (the lessons of `learning`) is that agent's.
+     */
+    private async withTurnHooks(profile: AgentProfile, input: string, body: () => Promise<void>): Promise<void> {
         this.runController = new AbortController();
         this.lastAnswer = '';
         this.runCtx = {
@@ -794,18 +816,13 @@ export class AgentEngine {
         };
         try {
             await runHooks(this.hooks, 'beforeRun', h => h.beforeRun!(this.runCtx!));
-
-            this.history.push({ role: 'user', content: input });
-            await this.runLoop(profile);
-            this.saveHistory();
-
+            await body();
             const finished = this.runCtx;
             await runHooks(this.hooks, 'afterRun', h => h.afterRun!(finished, { text: this.lastAnswer }));
         } finally {
             this.runCtx = undefined;
             this.runController = undefined;
         }
-        this.transport.emit({ type: 'done' });
     }
 
     /** Sections the `systemPrompt` hooks add for `profile`. */

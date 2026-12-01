@@ -67,6 +67,15 @@ const PAGES = [
             { file: 'engine.ts', expect: ['read-only: success false, tool started 0 times', 'ask, nobody to ask: success false, tool started 0 times', 'ask, ana approves: success true, tool started 1 times, said: Error: SANDBOX_UNAVAILABLE'] },
         ],
     },
+    {
+        // Hooks (a section in the prompt, a forced review pass) and context (old turns summarized), checked on what the model was sent.
+        page: 'site/src/content/docs/concepts/hooks-and-context.md',
+        files: ['hooks.ts', 'context.ts'],
+        run: [
+            { file: 'hooks.ts', expect: ['house rule in the prompt: true', 'tool calls seen: order_status:true', 'model calls: 3', 'the user got: It shipped on 3 March and will arrive tomorrow.It shipped on 3 March.'] },
+            { file: 'context.ts', expect: ['summary sent to the model: true', 'note 1 sent whole: false', 'a [Context] event reports it'] },
+        ],
+    },
 ];
 
 const CONSTRUCTORS = /\b(createBaseEngine|new AgentEngine|createCodingEngine|createEnterpriseSetup)\(/;

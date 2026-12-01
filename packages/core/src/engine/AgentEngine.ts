@@ -1619,6 +1619,7 @@ export class AgentEngine {
                 hookContinues++;
                 // A new pass: the answer the hook sent back is not the turn's answer any more, and neither is what it streamed.
                 this.settledAnswer = undefined;
+                this.lastAnswer = '';
                 this.recorder?.startPass();
                 if (next.agentId) {
                     const nextProfile = this.opts.agents.get(next.agentId);

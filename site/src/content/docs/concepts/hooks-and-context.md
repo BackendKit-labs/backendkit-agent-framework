@@ -78,7 +78,7 @@ console.log('result.text:', result.text);
 // result.text: It shipped on 3 March.
 ```
 
-The second answer promised a date, so `afterTurn` sent it back once with a message, and the model wrote a third. Look at what was streamed: **both** answers, one after the other. The first had already been streamed when the hook read it; `afterTurn` adds a pass, it does not take back what was said. Use it to make the agent continue or correct itself in the open (a review, a missing step). To keep an answer from the user until it is checked, use an `output` [guardrail](../guardrails/) with `guardrailOutputMode: 'buffer'`. `result.text` (and `afterRun`) is the final answer only: the last pass.
+The second answer promised a date, so `afterTurn` sent it back once with a message, and the model wrote a third. Look at what was streamed: **both** answers, one after the other. The first had already been streamed when the hook read it; `afterTurn` adds a pass, it does not take back what was said. Use it to make the agent continue or correct itself in the open (a review, a missing step). To keep an answer from the user until it is checked, use an `output` [guardrail](../guardrails/) with `guardrailOutputMode: 'buffer'`. `result.text` and `afterRun` get the final answer only: the last pass (empty for `afterRun` if that pass settled none, for example when it was aborted).
 
 Extra passes are capped (`maxHookContinues`, default 5) and each one counts against `maxIterations`.
 

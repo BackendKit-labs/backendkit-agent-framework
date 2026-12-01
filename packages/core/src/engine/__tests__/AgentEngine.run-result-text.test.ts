@@ -90,10 +90,15 @@ it('an output guardrail that redacts the whole answer leaves it empty, not the r
             },
         };
         let once = false;
-        const review: EngineHooks = { afterTurn: () => (once ? undefined : (once = true, { action: 'continue' as const, message: 'Check again.' })) };
+        let afterRunText: string | undefined;
+        const review: EngineHooks = {
+            afterTurn: () => (once ? undefined : (once = true, { action: 'continue' as const, message: 'Check again.' })),
+            afterRun: (_ctx, r) => { afterRunText = r.text; },
+        };
         const { engine } = build(provider, { hooks: [review], maxIterations: 3 }, ['lookup']);
         const result = await engine.run('go');
         expect(result.text).toBe('');
+        expect(afterRunText).toBe('');   // not the answer the hook sent back
     });
 
     it('a review pass aborted mid-stream reports what that pass streamed, not the previous answer', async () => {
@@ -108,11 +113,16 @@ it('an output guardrail that redacts the whole answer leaves it empty, not the r
             },
         };
         let once = false;
-        const review: EngineHooks = { afterTurn: () => (once ? undefined : (once = true, { action: 'continue' as const, message: 'Again.' })) };
+        let afterRunText: string | undefined;
+        const review: EngineHooks = {
+            afterTurn: () => (once ? undefined : (once = true, { action: 'continue' as const, message: 'Again.' })),
+            afterRun: (_ctx, r) => { afterRunText = r.text; },
+        };
         const { engine } = build(provider, { hooks: [review] });
         engineRef = engine;
         const result = await engine.run('go');
         expect(result.aborted).toBe(true);
         expect(result.text).toBe('second partial');
+        expect(afterRunText).toBe('');   // the pass settled no answer; not the one the hook sent back
     });
 });

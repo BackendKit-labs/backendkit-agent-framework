@@ -295,7 +295,9 @@ export interface RunToolCall {
 export interface RunResult {
     /**
      * The agent's final answer: the last pass of the turn (after an `afterTurn` continue), as the output guardrails left it
-     * (redacted, or withheld). It is not what was streamed: in the default output mode the raw tokens stream first.
+     * (redacted, or withheld; possibly empty). It is not what was streamed: in the default output mode the raw tokens stream first.
+     * When the last pass settled no answer (an abort, or a stream that failed midway), the output guardrails never ran: `text` is
+     * what that pass streamed after its last tool call, raw, and `errors` or `aborted` say why.
      */
     text: string;
     /** Every tool call of the turn, delegates included, in order. */

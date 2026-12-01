@@ -1206,7 +1206,7 @@ await learning.retire(id);                                  // withdraw an appro
 
 ```typescript
 const r = await engine.run('Session 7');
-r.text;          // what the agent said after its last tool call
+r.text;          // the final answer: the last pass, as the output guardrails left it (raw partial only if the pass was cut)
 r.toolCalls;     // [{ name, agentId, success, errorCode?, outcome?, preview? }], delegates included
 r.errors;        // the messages of the error events of the turn
 r.aborted;       // the turn was aborted (engine.abort(), a budget)

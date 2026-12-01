@@ -7,7 +7,7 @@ Two engine options that most agents need sooner or later: **hooks**, to run your
 
 ## Hooks
 
-**What it is.** An object with functions the engine calls at fixed points of a turn (`engine.run(input)`). A turn that matches an [MCP](../mcp/) route (straight to a tool, or to the agent of that route) skips `beforeRun`, `systemPrompt`, `afterTurn` and `afterRun`; a tool it calls still gets `beforeTool` and `afterTool`:
+**What it is.** An object with functions the engine calls at fixed points of a turn (`engine.run(input)`). A turn that matches an [MCP](../mcp/) route is a turn like the others: routed to the agent of that server, it gets every point; routed straight to a tool, there is no model, so it gets `beforeRun`, the tool hooks and `afterRun` (with the tool's result as the answer):
 
 | Point | When | Can |
 |---|---|---|

@@ -1,5 +1,7 @@
 import { AgentEngine } from '../AgentEngine';
-import { piiGuardrail } from '../../guardrails/builtins';
+import { denyListGuardrail, piiGuardrail } from '../../guardrails/builtins';
+import type { Guardrail } from '../../guardrails/types';
+import { defineTool, z } from '../../tools/defineTool';
 import type { EngineHooks } from '../../governance/hooks';
 import type { LLMProvider } from '../../types';
 import { buildRegistries, createMockTransport, testAgent } from '../../__tests__/helpers';
@@ -21,8 +23,9 @@ function answering(...answers: string[]): LLMProvider {
     };
 }
 
-function build(provider: LLMProvider, extra: Partial<ConstructorParameters<typeof AgentEngine>[0]> = {}) {
-    const { agents, tools, providers } = buildRegistries(provider, testAgent);
+function build(provider: LLMProvider, extra: Partial<ConstructorParameters<typeof AgentEngine>[0]> = {}, allowedTools: string[] = []) {
+    const { agents, tools, providers } = buildRegistries(provider, { ...testAgent, allowedTools });
+    tools.register(defineTool({ name: 'lookup', description: 'lookup', readOnly: true, input: z.object({}), execute: async () => 'nothing' }));
     const { transport, events } = createMockTransport();
     const engine = new AgentEngine({
         requireAgentIdentity: false,
@@ -60,5 +63,56 @@ describe('RunResult.text is the final answer of the turn', () => {
         const { engine } = build(answering('Hello there.'));
         const result = await engine.run('hi');
         expect(result.text).toBe('Hello there.');
+    });
+it('an output guardrail that redacts the whole answer leaves it empty, not the raw tokens', async () => {
+        const wipe: Guardrail = { name: 'wipe', phases: ['output'], check: () => ({ action: 'redact', content: '', reason: 'nothing may leave' }) };
+        const { engine } = build(answering('Your SSN is 123-45-6789'), { guardrails: [wipe] });
+        const result = await engine.run('What is my SSN?');
+        expect(result.text).toBe('');
+    });
+
+    it('a second turn whose input is blocked does not report the answer of the first turn', async () => {
+        const { engine } = build(answering('Hello first.'), { guardrails: [denyListGuardrail({ patterns: ['forbidden'], phases: ['input'] })] });
+        expect((await engine.run('hi')).text).toBe('Hello first.');
+        const blocked = await engine.run('this is forbidden');
+        expect(blocked.errors.join(' ')).toContain('Input blocked');
+        expect(blocked.text).toBe('');
+    });
+
+    it('a review pass that ends in tool calls (maxIterations) has no answer: not the one the hook sent back', async () => {
+        let i = 0;
+        const provider: LLMProvider = {
+            async chat(_m, _t, cb) {
+                if (i++ === 0) { cb.onChunk?.('First answer.'); cb.onDone({ role: 'assistant', content: 'First answer.' }); return; }
+                const id = `t${i}`;
+                cb.onToolCall?.('lookup', '{}', id);
+                cb.onDone({ role: 'assistant', content: null, tool_calls: [{ id, type: 'function', function: { name: 'lookup', arguments: '{}' } }] });
+            },
+        };
+        let once = false;
+        const review: EngineHooks = { afterTurn: () => (once ? undefined : (once = true, { action: 'continue' as const, message: 'Check again.' })) };
+        const { engine } = build(provider, { hooks: [review], maxIterations: 3 }, ['lookup']);
+        const result = await engine.run('go');
+        expect(result.text).toBe('');
+    });
+
+    it('a review pass aborted mid-stream reports what that pass streamed, not the previous answer', async () => {
+        let i = 0;
+        let engineRef: AgentEngine | undefined;
+        const provider: LLMProvider = {
+            async chat(_m, _t, cb) {
+                if (i++ === 0) { cb.onChunk?.('First answer.'); cb.onDone({ role: 'assistant', content: 'First answer.' }); return; }
+                cb.onChunk?.('second partial');
+                engineRef!.abort();
+                cb.onDone({ role: 'assistant', content: 'second partial' });
+            },
+        };
+        let once = false;
+        const review: EngineHooks = { afterTurn: () => (once ? undefined : (once = true, { action: 'continue' as const, message: 'Again.' })) };
+        const { engine } = build(provider, { hooks: [review] });
+        engineRef = engine;
+        const result = await engine.run('go');
+        expect(result.aborted).toBe(true);
+        expect(result.text).toBe('second partial');
     });
 });

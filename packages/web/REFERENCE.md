@@ -415,7 +415,7 @@ unsub();
 Every trigger has the same three callbacks:
 
 - `buildPrompt(payload)` returns the prompt. `payload` is `undefined` for cron, the parsed body for a webhook, and `job.data` for a queue job.
-- `onComplete(result)` receives `{ sessionId, triggerName, firedAt, durationMs, output, events }`.
+- `onComplete(result)` receives `{ sessionId, triggerName, firedAt, durationMs, output, events }`. `output` is the agent's final answer (`RunResult.text`), as the output guardrails left it; the raw stream is in `events`.
 - `onError(err, triggerName)` is called when the run throws.
 
 ### Cron trigger (requires `node-cron`)

@@ -365,7 +365,7 @@ const engine = createBaseEngine({
     maxTokens: 60_000,                                         // budget for the history (not the system prompt)
     summarizer: { provider: 'deepseek', model: 'deepseek-chat' }, // cheap model for summaries (default: the default provider)
     // strategy: 'summarize' | 'drop'   (default 'summarize'; a failing summarizer falls back to 'drop')
-    // keepRecentTurns: 4               (last user turns are never touched)
+    // keepRecentTurns: 4               (last user turns, kept whole first; fewer only if still over budget)
     // toolResultMaxChars: 8000         (older tool results are cut head+tail)
     // threshold: 0.85                  (compact above 85% of maxTokens, down to 70%)
     // estimateTokens: (msg) => number  (default ~4 chars per token, calibrated with real provider usage)

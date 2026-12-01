@@ -7,16 +7,16 @@ Two engine options that most agents need sooner or later: **hooks**, to run your
 
 ## Hooks
 
-**What it is.** An object with functions the engine calls at fixed points of every turn (`engine.run(input)`):
+**What it is.** An object with functions the engine calls at fixed points of a turn (`engine.run(input)`). A turn that an [MCP](../mcp/) route sends straight to a tool, with no model, skips the turn points (`beforeRun`, `afterTurn`, `afterRun`):
 
 | Point | When | Can |
 |---|---|---|
 | `beforeRun(ctx)` | the turn starts, after the input guardrails | read the input, put things in `ctx.state` |
 | `systemPrompt(ctx, profile)` | the system prompt of an agent is built | return a section to append |
 | `beforeTool(ctx, call)` | a call the policy **allowed** is about to run | observe it |
-| `afterTool(ctx, call, result)` | the call ran, well or not | observe the result |
+| `afterTool(ctx, call, result)` | the allowed call ended: it ran, well or not, or it could not get its credentials | observe the result |
 | `afterTurn(ctx, turn)` | the model answered without asking for tools | return `{ action: 'continue' }` to force another pass |
-| `afterRun(ctx, result)` | the turn is over | observe the final answer |
+| `afterRun(ctx, result)` | the turn is over | observe the last answer of the model |
 
 **Why.** Things that belong to your application and not to any one agent: house rules every agent must read, a metric per tool call, a second look at an answer before it is returned. Without hooks each of them is a wrapper around the engine.
 
@@ -75,7 +75,7 @@ console.log('the user got:', result.text);
 // the user got: It shipped on 3 March and will arrive tomorrow.It shipped on 3 March.
 ```
 
-The second answer promised a date, so `afterTurn` sent it back once with a message, and the model wrote a third. Look at what the user got: **both**. The first answer had already been streamed when the hook read it; `afterTurn` adds a pass, it does not take back what was said. Use it to make the agent continue or correct itself in the open (a review, a missing step). To keep an answer from the user until it is checked, use an `output` [guardrail](../guardrails/) with `guardrailOutputMode: 'buffer'`.
+The second answer promised a date, so `afterTurn` sent it back once with a message, and the model wrote a third. Look at what the user got: **both**, one after the other (`afterRun` receives only the last). The first answer had already been streamed when the hook read it; `afterTurn` adds a pass, it does not take back what was said. Use it to make the agent continue or correct itself in the open (a review, a missing step). To keep an answer from the user until it is checked, use an `output` [guardrail](../guardrails/) with `guardrailOutputMode: 'buffer'`.
 
 Extra passes are capped (`maxHookContinues`, default 5) and each one counts against `maxIterations`.
 
@@ -90,8 +90,9 @@ Extra passes are capped (`maxHookContinues`, default 5) and each one counts agai
 
 **How.** Before each pass, when the history is above `threshold × maxTokens` (default 85 %), the engine brings it down to about 70 %:
 1. Old tool results longer than `toolResultMaxChars` (8,000) are cut in the middle.
-2. Then the oldest turns are **summarized** into one message (`strategy: 'summarize'`, the default) or **dropped** (`'drop'`). The last `keepRecentTurns` (4) turns are never touched.
-3. If a summary fails, it drops instead: a broken summarizer does not stop the agent.
+2. Then the oldest turns are **summarized** (`strategy: 'summarize'`, the default) or **dropped** (`'drop'`). The last `keepRecentTurns` (4) turns are kept whole first; if that is still over budget, fewer are kept, down to the current one.
+3. If the current turn alone is too big (a long tool loop), its older tool results are cut too, keeping the newest `keepRecentToolResults` (4) whole.
+4. If a summary fails, it drops instead: a broken summarizer does not stop the agent.
 
 If the provider still says the request is too long, the engine compacts harder and retries, at most twice per turn (`overflowRetry`).
 

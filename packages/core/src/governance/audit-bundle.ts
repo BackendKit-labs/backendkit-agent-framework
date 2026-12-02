@@ -97,8 +97,12 @@ export type BundleVerification =
  * `trustedKeys` are the public keys YOU hold, from outside the bundle. Without them the bundle's own `keys.json` is used,
  * and the result says `keySource: 'bundle'`: whoever forged the bundle can include their own key, so then a valid
  * signature only shows the log is consistent with the key it carries.
+ *
+ * `ok` means every entry is covered by a valid signature. A bundle with no checkpoints, or with entries after the last one, is
+ * consistent but vouched for by nothing past that point (a log rewritten and rehashed by someone without the key is consistent
+ * too): it is not ok unless you pass `allowPartial: true`, for a log you know is still being written. Since agent-core 0.51.
  */
-export function verifyAuditBundle(dir: string, options: { trustedKeys?: Record<string, KeyInput>; /** Also check that each event is signed by the identity it names (SPEC-0044 F2), with keys and verifiers YOU hold. */ agentSignatures?: AgentSignatureCheckOptions } = {}): BundleVerification {
+export function verifyAuditBundle(dir: string, options: { trustedKeys?: Record<string, KeyInput>; /** Also check that each event is signed by the identity it names (SPEC-0044 F2), with keys and verifiers YOU hold. */ agentSignatures?: AgentSignatureCheckOptions; /** Accept a bundle whose last entries no signature covers (`unsignedTail` says how many). Default `false`. */ allowPartial?: boolean } = {}): BundleVerification {
     const file = (name: string): string => join(dir, name);
     for (const name of ['audit.ndjson', 'checkpoints.ndjson', 'keys.json', 'manifest.json']) {
         if (!existsSync(file(name))) return { ok: false, reason: `the bundle has no ${name}` };
@@ -167,6 +171,10 @@ export function verifyAuditBundle(dir: string, options: { trustedKeys?: Record<s
     if (chain.entries > lastSeq) warnings.push(`${chain.entries - lastSeq} entries after the last checkpoint are not covered by any signature`);
     if (records.length > 0) warnings.push(`${records.length} anchor records are in the bundle but were not verified: use verifyAuditBundleAnchored with the anchors you trust`);
     warnings.push('not anchored outside the operator\'s reach: whoever holds the signing key could have rewritten and signed the whole log');
+    const unsigned = chain.entries - lastSeq;
+    if (unsigned > 0 && options.allowPartial !== true) {
+        return { ok: false, reason: `${unsigned} of ${chain.entries} entries are not covered by any signature: sign a checkpoint before exporting, or pass allowPartial: true`, at: lastSeq + 1 };
+    }
     return {
         ok: true, entries: chain.entries, head: chain.head, checkpoints: checkpoints.length, signedUpTo: lastSeq,
         unsignedTail: chain.entries - lastSeq, keySource, anchored: false, anchoredUpTo: 0, anchorRecords: records.length, warnings,
@@ -200,9 +208,9 @@ function anchorProblem(path: string, hashes: Map<number, string>): AnchorRecord[
  * detectable even by whoever holds the signing key and rewrote the log, the checkpoints and the keys.
  */
 export async function verifyAuditBundleAnchored(
-    dir: string, options: { trustedKeys?: Record<string, KeyInput>; agentSignatures?: AgentSignatureCheckOptions; anchors: TimestampAnchor[] },
+    dir: string, options: { trustedKeys?: Record<string, KeyInput>; agentSignatures?: AgentSignatureCheckOptions; anchors: TimestampAnchor[]; /** Accept a bundle not fully signed or not fully anchored. Default `false`. */ allowPartial?: boolean },
 ): Promise<BundleVerification> {
-    const base = verifyAuditBundle(dir, { ...(options.trustedKeys ? { trustedKeys: options.trustedKeys } : {}), ...(options.agentSignatures ? { agentSignatures: options.agentSignatures } : {}) });
+    const base = verifyAuditBundle(dir, { ...(options.trustedKeys ? { trustedKeys: options.trustedKeys } : {}), ...(options.agentSignatures ? { agentSignatures: options.agentSignatures } : {}), ...(options.allowPartial !== undefined ? { allowPartial: options.allowPartial } : {}) });
     if (!base.ok) return base;
     const records = readAnchors(join(dir, 'anchors.ndjson'));
     const warnings = base.warnings.filter(w => !w.includes('were not verified') && !w.startsWith('not anchored'));
@@ -220,5 +228,8 @@ export async function verifyAuditBundleAnchored(
     if (unchecked > 0) warnings.push(`${unchecked} anchor records are of a kind you did not pass, so they were not verified`);
     if (anchoredUpTo === 0) warnings.push('not anchored outside the operator\'s reach: whoever holds the signing key could have rewritten and signed the whole log');
     else if (base.entries > anchoredUpTo) warnings.push(`${base.entries - anchoredUpTo} entries after the last verified anchor are not anchored`);
+    if (base.entries > anchoredUpTo && options.allowPartial !== true) {
+        return { ok: false, reason: `${base.entries - anchoredUpTo} of ${base.entries} entries are not covered by a verified anchor: anchor the log before exporting, or pass allowPartial: true`, at: anchoredUpTo + 1 };
+    }
     return { ...base, anchored: anchoredUpTo > 0, anchoredUpTo, anchorRecords: records.length, warnings };
 }

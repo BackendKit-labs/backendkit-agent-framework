@@ -10,6 +10,13 @@ Before 1.0, a minor bump is a breaking one: `^0.39.0` does not cover `0.40.0`. T
 2. Run `tsc`, then **run your tests**. The compiler catches renamed imports; it does not catch [a change of behavior](#validation-throws-since-agent-core-034).
 :::
 
+## A bundle check is ok only when it covers every entry (agent-core 0.51)
+
+`verifyAuditBundle` and `verifyAuditBundleAnchored` used to answer `ok: true` for a bundle that was consistent but covered by nothing past some point: no checkpoints, entries after the last one, or (anchored) entries after the last verified anchor. That is also what a log rewritten and rehashed by someone without the key looks like. Now such a bundle is `ok: false`, with a reason that says how many entries nothing covers.
+
+- **Before exporting**, sign the head (`sink.checkpoint()`) and, if you anchor, anchor it: the bundle then verifies whole.
+- **A log still being written**, checked on purpose: `allowPartial: true` gives the old answer, with `unsignedTail` and `anchoredUpTo` saying how much is covered. Don't pass it to judge evidence.
+
 ## With nobody to ask, a tool that may change something is refused (agent-core 0.51)
 
 An engine with no `policy`, `approver`, `approvals`, `onToolApproval` or sandbox policy has nobody to answer an ask. Until 0.50 it ran every tool unasked. Now it runs only the tools that declare `readOnly: true`; any other (one that declares `destructive`, or nothing) is **refused**, with a reason that says how to fix it, and the audit records it as `deny`.

@@ -341,11 +341,13 @@ export function renderSkeleton(spec: DesignSpec, options: { stubs?: 'throw' | 'e
         files.push({
             path: 'src/evidence.ts',
             content: [
-                "import { anchorAuditLog, exportAuditBundle, fileAnchor, verifyAuditBundle, verifyAuditBundleAnchored } from '@backendkit-labs/agent-core';",
+                "import { anchorAuditLog, ed25519Signer, exportAuditBundle, fileAnchor, HashChainAuditSink, verifyAuditBundle, verifyAuditBundleAnchored } from '@backendkit-labs/agent-core';",
                 '',
                 '/** Writes a bundle a third party can check. Call it when it matters: end of day, before an audit. */',
-                'export async function exportEvidence(options: { auditDir?: string; publicKeyPem: string; outDir: string' + (f.anchored ? '; witnessFile: string' : '') + ' }) {',
+                'export async function exportEvidence(options: { auditDir?: string; signingKeyPem: string; publicKeyPem: string; outDir: string' + (f.anchored ? '; witnessFile: string' : '') + ' }) {',
                 "  const dir = options.auditDir ?? './audit';",
+                '  // Sign the head first: entries after the last checkpoint are covered by nothing, and a bundle with any does not verify.',
+                "  new HashChainAuditSink(`${dir}/audit.log`, { checkpoints: { signer: ed25519Signer(options.signingKeyPem, 'k1'), path: `${dir}/checkpoints.ndjson` } }).checkpoint();",
                 ...(f.anchored ? [
                     '  // The witness file must be where the operator cannot write: another host, a write-once volume.',
                     '  await anchorAuditLog({ log: `${dir}/audit.log`, anchors: `${dir}/anchors.ndjson`, anchor: fileAnchor(options.witnessFile) });',

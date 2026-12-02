@@ -102,6 +102,18 @@ describe('signing the head before every export is safe', () => {
         expect(s.exportAndVerify('b')).toMatchObject({ ok: true, signedUpTo: 3, checkpoints: 1 });
     });
 
+    it('two asynchronous signs of the same head at once write one checkpoint', async () => {
+        const { privateKey } = generateKeyPairSync('ed25519');
+        const inner = ed25519Signer(privateKey, 'k1');
+        const slow = { kid: 'k1', sign: (m: string | Uint8Array) => new Promise<string>(r => setTimeout(() => r(inner.sign(m as never) as string), 20)) };
+        const cps = join(dir, 'checkpoints.ndjson');
+        const sink = new HashChainAuditSink(join(dir, 'audit.ndjson'), { checkpoints: { signer: slow as never, path: cps } });
+        sink.write(event(1));
+        const [a, b] = await Promise.all([sink.checkpointAsync(), sink.checkpointAsync()]);
+        expect(readFileSync(cps, 'utf8').trim().split('\n')).toHaveLength(1);
+        expect(a!.sig).toBe(b!.sig);
+    });
+
     it('a file that already repeats a checkpoint (written by agent-core 0.50) still verifies', () => {
         const s = setup();
         const sink = s.open();

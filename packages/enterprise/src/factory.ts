@@ -72,6 +72,17 @@ export interface EnterpriseSetupOptions {
     secretResolver?: (name: string, agentId: string) => string | undefined | Promise<string | undefined>;
     /** Confined execution (see BaseEngineOptions.sandbox), e.g. from `@backendkit-labs/agent-sandbox`. Needs agent-core >= 0.30. */
     sandbox?: import('@backendkit-labs/agent-core').SandboxRunner;
+    /** Decides every tool call (allow, deny, ask); see agent-core `BaseEngineOptions.policy`. */
+    policy?: import('@backendkit-labs/agent-core').BaseEngineOptions['policy'];
+    /** Who answers an `ask` right away; see agent-core `BaseEngineOptions.approver`. */
+    approver?: import('@backendkit-labs/agent-core').BaseEngineOptions['approver'];
+    /** Where an `ask` waits for a person who answers later; see agent-core `BaseEngineOptions.approvals`. */
+    approvals?: import('@backendkit-labs/agent-core').BaseEngineOptions['approvals'];
+    /**
+     * With nobody to ask (no `policy`, `approver`, `approvals` or `sandbox`), agent-core 0.51 refuses every tool that is not `readOnly`:
+     * `write_knowledge`, `n8n_trigger`, the memory tools that write... `true` lets them run unasked: tests and scripts only.
+     */
+    allowUngovernedTools?: boolean;
     /** Token-aware context compaction for every session. Needs agent-core >= 0.28. */
     context?: import('@backendkit-labs/agent-core').ContextOptions;
 }
@@ -232,6 +243,10 @@ export function createEnterpriseSetup(opts: EnterpriseSetupOptions): EnterpriseS
             ...(opts.jobs ? { jobs: opts.jobs } : {}),
             ...(opts.secretResolver ? { secretResolver: opts.secretResolver } : {}),
             ...(opts.sandbox ? { sandbox: opts.sandbox } : {}),
+            ...(opts.policy ? { policy: opts.policy } : {}),
+            ...(opts.approver ? { approver: opts.approver } : {}),
+            ...(opts.approvals ? { approvals: opts.approvals } : {}),
+            ...(opts.allowUngovernedTools !== undefined ? { allowUngovernedTools: opts.allowUngovernedTools } : {}),
             ...(opts.context ? { context: opts.context } : {}),
             ...(opts.agentIdentity ? { agentIdentity: opts.agentIdentity } : {}),
             ...(opts.identity || caller?.userId ? { identity: { ...opts.identity, ...(caller?.userId ? { userId: caller.userId } : {}) } } : {}),

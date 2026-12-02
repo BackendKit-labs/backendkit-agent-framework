@@ -1975,7 +1975,7 @@ export class AgentEngine {
                     : this.governed
                         ? await this.gate.decide(toolDef, effective.args, principal, sandboxDecisions, approved,
                             approved?.approvalId ?? hashArgs({ run: this.currentRunId ?? null, agent: profile.id, tool: call.name, args: this.parseArgs(effective.args) }))
-                        : await this.decideLegacy(effective, profile.id, sandboxDecisions);
+                        : await this.decideLegacy(effective, profile.id, sandboxDecisions, toolDef);
                 settle = (verdict as { settle?: SettleHook }).settle;
                 if (!verdict.run) {
                     result = verdict.message; success = false;
@@ -2077,11 +2077,13 @@ export class AgentEngine {
     /** The legacy gate (onToolApproval + the built-in list of tools that ask), unchanged, as a verdict. */
     private async decideLegacy(
         call: { name: string; args: string }, agentId: string, sandboxDecisions: AuditSandboxDecision[],
+        /** The definition the call resolved to. Not looked up again in the registry: `tool_search` is built per agent and is not in it. */
+        toolDef: import('../types').ToolDefinition,
     ): Promise<GovernedVerdict> {
         const sandboxAsk = this.opts.sandbox?.approvalFor
-            ? this.opts.sandbox.approvalFor({ agentId, sessionId: this.opts.sessionId ?? 'default' }, call.name, toolFacts(this.opts.tools.get(call.name)))
+            ? this.opts.sandbox.approvalFor({ agentId, sessionId: this.opts.sessionId ?? 'default' }, call.name, toolFacts(toolDef))
             : undefined;
-        const gate = await this.gate.serialize(() => this.approvalGate.check(call, agentId, sandboxAsk, this.opts.tools.get(call.name)));
+        const gate = await this.gate.serialize(() => this.approvalGate.check(call, agentId, sandboxAsk, toolDef));
         if (gate === 'rejected') {
             return { run: false, decision: 'deny', reason: 'rejected by the approver', message: `Tool call "${call.name}" was rejected by the user.` };
         }

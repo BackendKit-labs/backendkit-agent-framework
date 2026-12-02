@@ -99,3 +99,42 @@ describe('the tools core gives an agent declare what they do', () => {
         });
     });
 });
+
+describe('tool_search, built per agent, counts as the read it declares', () => {
+    it('with nobody to ask and no opt-in, an agent with deferred tools can search and run a read it finds', async () => {
+        let runs = 0;
+        const find = defineTool({ name: 'crm_find_deal', description: 'finds a deal in the CRM', readOnly: true, input: z.object({}), execute: async () => { runs++; return 'deal D-1'; } });
+        let i = 0;
+        const provider: LLMProvider = {
+            async chat(_m, _t, cb) {
+                const step = i++;
+                const call = (name: string, args: string, id: string) => {
+                    cb.onToolCall?.(name, args, id);
+                    cb.onDone({ role: 'assistant', content: null, tool_calls: [{ id, type: 'function', function: { name, arguments: args } }] });
+                };
+                if (step === 0) return call('tool_search', JSON.stringify({ query: 'crm deal' }), 's1');
+                if (step === 1) return call('crm_find_deal', '{}', 'f1');
+                cb.onChunk?.('done'); cb.onDone({ role: 'assistant', content: 'done' });
+            },
+        };
+        const engine = createBaseEngine({
+            requireAgentIdentity: false,
+            providers: { mock: provider }, defaultProvider: 'mock',
+            agents: [{ ...testAgent, allowedTools: ['crm_find_deal'], deferTools: ['crm_*'] }], defaultAgent: testAgent.id, tools: [find],
+            transport: createMockTransport().transport, workingDir: process.cwd(), iterationMode: 'auto',
+        });
+        const result = await engine.run('find the deal');
+        expect(result.toolCalls.map(c => `${c.name}:${c.success}`)).toEqual(['tool_search:true', 'crm_find_deal:true']);
+        expect(runs).toBe(1);
+    });
+});
+
+describe('a raw ToolDefinition that says both readOnly and destructive', () => {
+    it('counts as destructive: with nobody to ask it is refused', async () => {
+        let runs = 0;
+        const tool: ToolDefinition = { name: 'act', description: 'x', readOnly: true, destructive: true, parameters: { type: 'object', properties: {} }, execute: async () => { runs++; return 'ok'; } };
+        const { engine } = setup(tool);
+        await engine.run('do it');
+        expect(runs).toBe(0);
+    });
+});

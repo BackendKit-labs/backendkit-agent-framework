@@ -57,7 +57,7 @@ With `learning` on the engine:
 2. The **same failure seen three times** (the tool, the kind of failure and, when the error has one, its code) becomes a **lesson** in that agent's system prompt and a **proposed rule** that waits for a person.
 3. A person approves it, or not. **An agent cannot approve what it learned.** Approving, teaching and adding a rule require a human by default.
 
-An approved rule is enforced when the engine also has `policy`, `approver` or `approvals`. With `learning` alone there is nobody to ask, so a tool that is not `readOnly` is refused anyway; the lessons and the proposals still come.
+An approved rule is enforced when the engine also has `policy`, `approver` or `approvals`. With `learning` alone there is nobody to ask, so a tool that is not `readOnly` is refused before it runs; a refusal is not a failure of the tool, so nothing is learned from it. Lessons still come from `readOnly` tools that fail.
 
 ```ts
 for (const p of await learning.proposals()) console.log(p.id, p.reason);

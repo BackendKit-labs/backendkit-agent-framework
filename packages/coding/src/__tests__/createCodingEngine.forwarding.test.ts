@@ -27,6 +27,18 @@ describe('createCodingEngine option forwarding', () => {
         expect(call.requireAgentIdentity).toBe(false);
     });
 
+    it('forwards what governs the tools (policy, approver, approvals, allowUngovernedTools): with none, the tools that write are refused (core 0.51)', () => {
+        const policy = { decide: () => ({ effect: 'allow' as const }) };
+        const approver = { ref: { kind: 'human' as const, id: 'ana' }, request: async () => ({ decision: 'approve' as const, by: { kind: 'human' as const, id: 'ana' }, at: '' }) };
+        const approvals = { put: jest.fn() } as never;
+        createCodingEngine({ providers: { ollama: {} } as never, defaultProvider: 'ollama', disablePersistence: true, policy, approver, approvals, allowUngovernedTools: true });
+        const call = (core.createBaseEngine as jest.Mock).mock.calls.at(-1)![0];
+        expect(call.policy).toBe(policy);
+        expect(call.approver).toBe(approver);
+        expect(call.approvals).toBe(approvals);
+        expect(call.allowUngovernedTools).toBe(true);
+    });
+
     it('createCodingEngine adds no identity by itself: you say who the agent is and whom it acts for', () => {
         createCodingEngine({ providers: { ollama: {} } as never, defaultProvider: 'ollama', disablePersistence: true });
         const call = (core.createBaseEngine as jest.Mock).mock.calls.at(-1)![0];

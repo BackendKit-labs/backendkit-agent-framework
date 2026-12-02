@@ -42,6 +42,14 @@ describe('enterprise engineFactory and identity', () => {
         expect(lastCall().identity).toEqual({ userId: 'u-42' });
     });
 
+    it('forwards what governs the tools: with none, write_knowledge and the other tools with an effect are refused (core 0.51)', () => {
+        const policy = { decide: () => ({ effect: 'allow' as const }) };
+        const approver = { ref: { kind: 'human' as const, id: 'ana' }, request: async () => ({ decision: 'approve' as const, by: { kind: 'human' as const, id: 'ana' }, at: '' }) };
+        const approvals = { put: jest.fn() };
+        setup({ policy, approver, approvals, allowUngovernedTools: true }).engineFactory('s1', transport);
+        expect(lastCall()).toMatchObject({ policy, approver, approvals, allowUngovernedTools: true });
+    });
+
     it('with neither, no identity is invented', () => {
         setup({ agentIdentity: core.selfAssertedIdentities() }).engineFactory('s1', transport);
         expect(lastCall().identity).toBeUndefined();

@@ -25,7 +25,10 @@ createBaseEngine({
 - **A tool that only reads** but declares nothing: declare it, `readOnly: true`. It runs as before.
 - **An agent meant to act on its own** (an autonomous agent, a trigger): give it the policy that says what it may do. "Nobody configured anything" is no longer a permission.
 - **Tests and scripts you run yourself:** `allowUngovernedTools: true` restores the old behaviour, explicitly.
-- **With `learning` alone**, the learned rules were never enforced; now the calls they were about are refused unless something governs the engine.
+- **With `learning` alone**, the learned rules were never enforced; now the calls they were about are refused unless something governs the engine (and a refused call teaches nothing).
+- **MCP tools** carry `readOnly` only when you trust the server's annotations (`trustAnnotations`) or pin their facts (`toolFacts`) in its config. Otherwise every MCP tool counts as changing something.
+- **`createCodingEngine` and `createEnterpriseSetup`** take `policy`, `approver`, `approvals` and `allowUngovernedTools` too. Without any (nor `onToolApproval` or a `sandbox`), their tools that write (`write_file`, `run_command`, `write_knowledge`...) are refused.
+- **Projects made with `create-bk-agent`:** the example query is `readOnly`; the example action needs a policy or an approver.
 
 ## An agent needs an identity and a person to act for (agent-core 0.49)
 

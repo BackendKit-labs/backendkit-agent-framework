@@ -7,7 +7,7 @@ import { createMockTransport, createScriptedProvider, testAgent, type Turn } fro
 /** 30 tools of a made-up CRM. `crm_find_contact` and `crm_find_deal` answer to "find"; the rest have their own words. */
 function crmTools(executed: string[], defer = true): ToolDefinition[] {
     const make = (name: string, description: string): ToolDefinition => ({
-        name, description, parameters: { type: 'object', properties: {} }, ...(defer ? { defer: true } : {}),
+        name, description, readOnly: true, parameters: { type: 'object', properties: {} }, ...(defer ? { defer: true } : {}),   // lookups
         execute: async () => { executed.push(name); return `${name} ran`; },
     });
     return [
@@ -32,7 +32,7 @@ function build(script: Turn[], opts: { agent?: Partial<AgentProfile>; tools?: To
     const { provider, lists } = recording(script);
     const { transport, events } = createMockTransport();
     const tools = opts.tools ?? [plain, ...crmTools(executed)];
-    const engine = createBaseEngine({ requireAgentIdentity: false, allowUngovernedTools: true,
+    const engine = createBaseEngine({ requireAgentIdentity: false,
         providers: { mock: provider }, defaultProvider: 'mock',
         agents: [{ ...testAgent, allowedTools: tools.map(t => t.name), delegatesTo: [], ...opts.agent }], defaultAgent: testAgent.id,
         tools, transport, workingDir: process.cwd(), ...opts.extra,

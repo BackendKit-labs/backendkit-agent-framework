@@ -28,7 +28,7 @@ The audit also records what a log usually forgets: the calls that did **not** ru
 | `NdjsonAuditSink` (a file of lines) | nothing: it is a log | anyone with the file |
 | `HashChainAuditSink` | editing or removing a line in the middle (each entry hashes the previous one) | someone who rewrites the whole file recomputing every hash |
 | + **signed events** (the agent's identity signs each one) | rewriting events: the signature covers the content | whoever holds the key |
-| + **signed checkpoints** and an **export** | a third party checks it offline with only your public key | cutting off the entries after the last checkpoint |
+| + **signed checkpoints** and an **export** | a third party checks it offline with only your public key | removing the entries written after the last checkpoint: what remains still verifies |
 | + an **anchor** outside the operator's reach | even whoever holds the key and rewrote everything | what happened after the last anchor |
 
 ## Where it applies

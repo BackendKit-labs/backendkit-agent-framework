@@ -14,7 +14,7 @@ Before 1.0, a minor bump is a breaking one: `^0.39.0` does not cover `0.40.0`. T
 
 `verifyAuditBundle` and `verifyAuditBundleAnchored` used to answer `ok: true` for a bundle that was consistent but covered by nothing past some point: no checkpoints, entries after the last one, or (anchored) entries after the last verified anchor. That is also what a log rewritten and rehashed by someone without the key looks like. Now such a bundle is `ok: false`, with a reason that says how many entries nothing covers.
 
-- **Before exporting**, sign the head (`sink.checkpoint()`) and, if you anchor, anchor it: the bundle then verifies whole.
+- **Before exporting**, sign the head (`sink.checkpoint()`) and, if you anchor, anchor it: the bundle then verifies whole. Since 0.51, `checkpoint()` with nothing written since the last checkpoint returns that one and appends nothing, so calling it before every export is safe. Before, it signed the same head again and every later bundle failed with `checkpoint N does not go forward`; 0.51 accepts a file that already has such a repeat.
 - **A log still being written**, checked on purpose: `allowPartial: true` gives the old answer, with `unsignedTail` and `anchoredUpTo` saying how much is covered. Don't pass it to judge evidence.
 
 ## With nobody to ask, a tool that may change something is refused (agent-core 0.51)

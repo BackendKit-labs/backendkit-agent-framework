@@ -303,7 +303,7 @@ It checks the chain, each signature, that every checkpoint names a real entry wi
 
 What it does **not** prove, and the result says so:
 
-- **Entries after the last checkpoint** are not covered by any signature (`unsignedTail`). Cutting them off is not detected, unless an anchor covers them (below).
+- **Entries written after the last checkpoint and removed before the export** leave no trace: what remains is fully signed and verifies. Only an anchor taken after them catches it (below). Sign often (`checkpoints.every`), not only before an export.
 - **Whoever holds the private key can rewrite the log and sign it again.** What stops that is an anchor outside their reach (below). Without one, `anchored` is `false`.
 - **The keys in the bundle are not to be trusted.** Without `trustedKeys` the check uses the bundle's own `keys.json` and says `keySource: 'bundle'`: it shows the log is consistent with the key it carries, not who owns it.
 

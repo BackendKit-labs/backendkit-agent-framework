@@ -5,7 +5,7 @@
  * `allowPartial: true` accepts a bundle that is consistent but not fully covered (a log still being written), as before.
  */
 import { generateKeyPairSync } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HashChainAuditSink } from '../audit';
@@ -67,6 +67,52 @@ describe('verifyAuditBundle: ok means every entry is signed', () => {
     });
 });
 
+describe('signing the head before every export is safe', () => {
+    const setup = (every?: number) => {
+        const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+        const log = join(dir, 'audit.ndjson'), cps = join(dir, 'checkpoints.ndjson');
+        const open = () => new HashChainAuditSink(log, { checkpoints: { signer: ed25519Signer(privateKey, 'k1'), path: cps, ...(every ? { every } : {}) } });
+        const exportAndVerify = (name: string) => {
+            const out = join(dir, name);
+            exportAuditBundle({ log, checkpoints: cps, publicKeys: { k1: publicKey }, outDir: out });
+            return verifyAuditBundle(out, { trustedKeys: { k1: publicKey } });
+        };
+        return { open, exportAndVerify, cps };
+    };
+
+    it('two exports with nothing written in between: both ok, one checkpoint', () => {
+        const s = setup();
+        const sink = s.open();
+        for (let i = 1; i <= 3; i++) sink.write(event(i));
+        s.open().checkpoint();
+        expect(s.exportAndVerify('b1')).toMatchObject({ ok: true, signedUpTo: 3, checkpoints: 1 });
+        s.open().checkpoint();
+        expect(s.exportAndVerify('b2')).toMatchObject({ ok: true, signedUpTo: 3, checkpoints: 1 });
+        sink.write(event(4));
+        s.open().checkpoint();
+        expect(s.exportAndVerify('b3')).toMatchObject({ ok: true, signedUpTo: 4, checkpoints: 2 });
+    });
+
+    it('an export right after the automatic checkpoint: ok, no second checkpoint', () => {
+        const s = setup(3);
+        const sink = s.open();
+        for (let i = 1; i <= 3; i++) sink.write(event(i));   // `every: 3` signs entry 3
+        expect(sink.checkpoint()).toMatchObject({ seq: 3 });
+        s.open().checkpoint();
+        expect(s.exportAndVerify('b')).toMatchObject({ ok: true, signedUpTo: 3, checkpoints: 1 });
+    });
+
+    it('a file that already repeats a checkpoint (written by agent-core 0.50) still verifies', () => {
+        const s = setup();
+        const sink = s.open();
+        for (let i = 1; i <= 3; i++) sink.write(event(i));
+        sink.checkpoint();
+        const line = readFileSync(s.cps, 'utf8');
+        writeFileSync(s.cps, line + line);   // the same head signed twice, as 0.50 did
+        expect(s.exportAndVerify('b')).toMatchObject({ ok: true, signedUpTo: 3, checkpoints: 2 });
+    });
+});
+
 describe('verifyAuditBundleAnchored: ok means every entry is signed and anchored', () => {
     it('signed and anchored to the end is ok', async () => {
         const b = await bundle(3, 3, true);
@@ -84,6 +130,14 @@ describe('verifyAuditBundleAnchored: ok means every entry is signed and anchored
         const b = await bundle(3, 0, false);
         const r = await verifyAuditBundleAnchored(b.out, { trustedKeys: b.trustedKeys, anchors: b.anchors });
         expect(r.ok).toBe(false);
+    });
+
+    it('allowPartial reaches the signature check too: signed up to the middle, anchored to the end', async () => {
+        const b = await bundle(4, 2, true);
+        const strict = await verifyAuditBundleAnchored(b.out, { trustedKeys: b.trustedKeys, anchors: b.anchors });
+        expect(strict.ok).toBe(false);
+        if (!strict.ok) expect(strict.reason).toContain('2 of 4 entries are not covered by any signature');
+        expect(await verifyAuditBundleAnchored(b.out, { trustedKeys: b.trustedKeys, anchors: b.anchors, allowPartial: true })).toMatchObject({ ok: true, signedUpTo: 2, anchoredUpTo: 4 });
     });
 
     it('anchored only up to the middle is not ok; allowPartial accepts it', async () => {

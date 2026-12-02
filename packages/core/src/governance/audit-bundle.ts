@@ -153,7 +153,8 @@ export function verifyAuditBundle(dir: string, options: { trustedKeys?: Record<s
         if (!valid) return { ok: false, reason: `checkpoint ${n} has a signature that does not verify`, at: n };
         if (!hashes.has(c.seq) || c.seq < 1) return { ok: false, reason: `checkpoint ${n} covers entry ${c.seq}, which the log does not have (the log was cut)`, at: n };
         if (hashes.get(c.seq) !== c.head) return { ok: false, reason: `checkpoint ${n} signs a head that is not the hash of entry ${c.seq} (the log differs from what was signed)`, at: n };
-        if (c.seq <= lastSeq) return { ok: false, reason: `checkpoint ${n} does not go forward (entry ${c.seq} after ${lastSeq})`, at: n };
+        // Signing a head that was already signed (an export with nothing new since the last checkpoint) repeats a claim: it adds nothing and breaks nothing.
+        if (c.seq < lastSeq) return { ok: false, reason: `checkpoint ${n} does not go forward (entry ${c.seq} after ${lastSeq})`, at: n };
         if (c.at < lastAt) return { ok: false, reason: `checkpoint ${n} is dated before the previous one`, at: n };
         lastSeq = c.seq;
         lastAt = c.at;

@@ -155,6 +155,6 @@ So only someone with **both** the signing key and write access to the witness co
 
 ## What the auditor still cannot know
 
-- **What happened after the last checkpoint and anchor.** The result reports it (`unsignedTail`, entries after `anchoredUpTo`). Checkpoint and anchor before every export.
+- **What happened after the last checkpoint and anchor.** Entries written after them and removed before the export leave no trace: what remains is fully covered. Sign often (`checkpoints.every`) and anchor often, not only before an export; calling `checkpoint()` again with nothing new is harmless.
 - **That the operator recorded everything.** The log proves what is in it was not changed; a tool that bypassed the engine wrote nothing. Run every tool through the engine, a flow step or a served tool, which all write the same event.
 - **What the arguments were.** Only their hash. To check that an event is about a given invoice, the auditor needs the arguments from another source and hashes them.

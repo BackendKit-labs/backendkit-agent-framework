@@ -208,7 +208,7 @@ describe('ReplayProvider — overrides', () => {
 
 describe('record → replay (SPEC-0007 A.4)', () => {
     const readTool = defineTool({
-        name: 'read_note', description: 'reads a note', input: z.object({ id: z.number() }),
+        name: 'read_note', description: 'reads a note', readOnly: true, input: z.object({ id: z.number() }),
         execute: async ({ id }) => `note ${id}: remember the milk`,
     });
     const agent = { id: 'a', name: 'A', icon: 'x', description: 'd', systemPrompt: 'be brief', allowedTools: ['read_note'], delegatesTo: [] };

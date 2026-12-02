@@ -234,6 +234,7 @@ export class ObsidianRAGProvider {
         const self = this;
         return defineTool({
             name: 'search_knowledge',
+            readOnly: true,   // it only reads
             description:
                 "Search the company's knowledge base (Obsidian vault). " +
                 'Use this when you need domain-specific information, processes, policies, or internal documentation.',

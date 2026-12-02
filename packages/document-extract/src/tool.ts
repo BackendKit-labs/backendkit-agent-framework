@@ -37,6 +37,7 @@ export function createReadDocumentTool(options: ReadDocumentToolOptions = {}) {
     const resolvePath = options.resolvePath ?? defaultResolve;
     return defineTool({
         name: 'read_document',
+        readOnly: true,   // it only reads
         concurrencySafe: true,
         description: [
             'Read the text of a PDF, Word (.docx), Excel (.xlsx), CSV or plain-text file.',

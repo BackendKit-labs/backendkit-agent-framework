@@ -4,6 +4,8 @@ import type { ToolApprovalDecision, ToolDefinition } from '../types';
 export interface ApprovalGateOptions {
     onToolApproval?: (toolName: string, agentId: string, argsPreview: string) => Promise<ToolApprovalDecision>;
     transport: Transport;
+    /** Let a tool that may change something run when nobody can be asked. See `AgentEngineOptions.allowUngovernedTools`. */
+    allowUngovernedTools?: boolean;
 }
 
 export class ApprovalGate {
@@ -28,12 +30,19 @@ export class ApprovalGate {
          * `destructive` and `alwaysAsk` ask even after "approve all".
          */
         tool?: Pick<ToolDefinition, 'readOnly' | 'destructive' | 'alwaysAsk'>,
-    ): Promise<'run' | 'rejected' | 'no-approver'> {
+    ): Promise<'run' | 'rejected' | 'no-approver' | 'ungoverned'> {
         // The policy wants a human and there is none: refuse. Never "run because nobody can be asked".
         // Not even disableToolApproval() lifts this: without an approver that flag can only come from code,
         // never from a person choosing "approve all".
         if (sandbox === 'ask' && !this.opts.onToolApproval) return 'no-approver';
-        if (!this.opts.onToolApproval) return 'run';
+        if (!this.opts.onToolApproval) {
+            // A sandbox policy in charge decided this tool needs nobody (its `ask` was refused above).
+            if (sandbox !== undefined) return 'run';
+            // No policy, no approver, no sandbox: only what declares it changes nothing runs (ADR-0009: a tool that declares
+            // nothing may change something). An ask with nobody to answer it is a refusal, as everywhere else; it used to run.
+            if (tool?.readOnly === true && tool.destructive !== true) return 'run';
+            return this.opts.allowUngovernedTools === true ? 'run' : 'ungoverned';
+        }
 
         const preview = call.args.slice(0, 200);
 

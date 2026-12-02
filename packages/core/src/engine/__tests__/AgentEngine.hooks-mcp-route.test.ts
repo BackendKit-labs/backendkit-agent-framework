@@ -53,7 +53,7 @@ async function build(mode: 'agent' | 'tools') {
     const { hook, calls } = recordingHook();
     const { transport, events } = createMockTransport();
     const engine = new AgentEngine({
-        requireAgentIdentity: false,
+        requireAgentIdentity: false, allowUngovernedTools: true,
         model: { provider: 'mock', id: 'mock' }, agents, tools, providers,
         defaultProvider: 'mock', transport, defaultAgentId: 'test-agent',
         mcpManager, hooks: [hook],

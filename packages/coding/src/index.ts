@@ -398,6 +398,17 @@ export interface CodingEngineOptions {
      * iteration mode is manual. Return 'approve', 'approve_all', or 'reject'.
      */
     onToolApproval?: (toolName: string, agentId: string, argsPreview: string) => Promise<import('@backendkit-labs/agent-core').ToolApprovalDecision>;
+    /** Decides every tool call (allow, deny, ask); see agent-core `BaseEngineOptions.policy`. */
+    policy?: import('@backendkit-labs/agent-core').BaseEngineOptions['policy'];
+    /** Who answers an `ask` right away (a person, another agent, a service); see agent-core `BaseEngineOptions.approver`. */
+    approver?: import('@backendkit-labs/agent-core').BaseEngineOptions['approver'];
+    /** Where an `ask` waits for a person who answers later; see agent-core `BaseEngineOptions.approvals`. */
+    approvals?: import('@backendkit-labs/agent-core').BaseEngineOptions['approvals'];
+    /**
+     * With nobody to ask (no `policy`, `approver`, `approvals`, `onToolApproval` or `sandbox`), agent-core 0.51 refuses every tool that is not
+     * `readOnly`: `write_file`, `edit_file`, `run_command`... `true` lets them run unasked: tests and scripts only.
+     */
+    allowUngovernedTools?: boolean;
     /**
      * Called when maxIterations is reached in 'interactive' mode.
      * Return true to continue, false to stop.
@@ -689,6 +700,10 @@ export function createCodingEngine(opts: CodingEngineOptions): ReturnType<typeof
         ],
         ...(opts.mcpServers?.length ? { mcpServers: opts.mcpServers } : {}),
         ...(opts.onToolApproval ? { onToolApproval: opts.onToolApproval } : {}),
+        ...(opts.policy ? { policy: opts.policy } : {}),
+        ...(opts.approver ? { approver: opts.approver } : {}),
+        ...(opts.approvals ? { approvals: opts.approvals } : {}),
+        ...(opts.allowUngovernedTools !== undefined ? { allowUngovernedTools: opts.allowUngovernedTools } : {}),
         ...(opts.onIterationLimit ? { onIterationLimit: opts.onIterationLimit } : {}),
         ...(opts.onStep ? { onStep: opts.onStep } : {}),
         ...(opts.subAgentContextMessages ? { subAgentContextMessages: opts.subAgentContextMessages } : {}),

@@ -5,6 +5,7 @@ import { defineTool, z } from '@backendkit-labs/agent-core';
 
 export const exampleAction = defineTool({
     name:        'create_ticket',
+    // Declares nothing, so it counts as changing something: it runs only when a policy or an approver allows it.
     description: 'Creates a support ticket in the ticketing system (example — replace with your integration)',
     input: z.object({
         title:    z.string().describe('Short description of the issue'),

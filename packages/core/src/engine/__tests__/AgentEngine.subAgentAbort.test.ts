@@ -33,7 +33,7 @@ describe('AgentEngine — abort() reaches a sub-agent mid-call', () => {
         providers.register('slow', specialistProvider);
 
         const { transport } = createMockTransport();
-        const engine = new AgentEngine({ requireAgentIdentity: false,
+        const engine = new AgentEngine({ requireAgentIdentity: false, allowUngovernedTools: true,
             model: { provider: 'mock', id: 'mock' }, agents, tools, providers,
             defaultProvider: 'mock', transport, defaultAgentId: testAgent.id, iterationMode: 'auto', maxIterations: 5,
         });
@@ -73,7 +73,7 @@ describe('AgentEngine — abort() reaches a sub-agent mid-call', () => {
         tools.register({ name: 'second', description: 'must not run', parameters: params, execute: async () => { ran.push('second'); return 'ran'; } });
 
         const { transport } = createMockTransport();
-        engine = new AgentEngine({ requireAgentIdentity: false,
+        engine = new AgentEngine({ requireAgentIdentity: false, allowUngovernedTools: true,
             model: { provider: 'mock', id: 'mock' }, agents, tools, providers,
             defaultProvider: 'mock', transport, defaultAgentId: testAgent.id, iterationMode: 'auto', maxIterations: 5,
         });

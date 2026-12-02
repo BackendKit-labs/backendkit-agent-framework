@@ -86,11 +86,8 @@ const result = await verifyAuditBundleAnchored('bundle', {
   trustedKeys: { 'ops-2026': readFileSync('auditor/operator-key.pem', 'utf8') },
   anchors: [fileAnchor('witness/heads.ndjson')],
 });
+// `ok` means every entry is under a valid signature and a verified anchor. Anything less is refused, with the reason.
 if (!result.ok) throw new Error(`rejected: ${result.reason}`);
-// `ok` means the bundle agrees with itself and with what signs it, not that something signs it all. Demand that checkpoints and the witness cover every entry.
-if (result.signedUpTo < result.entries || result.anchoredUpTo < result.entries) {
-  throw new Error(`rejected: of ${result.entries} entries, ${result.signedUpTo} signed and ${result.anchoredUpTo} anchored`);
-}
 console.log(`ok: ${result.entries} entries, signed up to ${result.signedUpTo}, anchored up to ${result.anchoredUpTo}, keys from the ${result.keySource}`);
 
 for (const line of readFileSync('bundle/audit.ndjson', 'utf8').trim().split('\n')) {
@@ -118,14 +115,9 @@ const options = {
   anchors: [fileAnchor('witness/heads.ndjson')],
 };
 
-// The auditor's rule from step 2: consistent, and every entry signed and anchored.
 async function verdict(dir: string): Promise<string> {
   const result = await verifyAuditBundleAnchored(dir, options);
-  if (!result.ok) return `rejected: ${result.reason}`;
-  if (result.signedUpTo < result.entries || result.anchoredUpTo < result.entries) {
-    return `rejected: of ${result.entries} entries, ${result.signedUpTo} signed and ${result.anchoredUpTo} anchored`;
-  }
-  return 'accepted';
+  return result.ok ? 'accepted' : `rejected: ${result.reason}`;
 }
 
 function forge(dir: string, rehash: boolean, strip = false) {
@@ -154,15 +146,15 @@ forge('bundle-stripped', true, true);
 for (const dir of ['bundle-edited', 'bundle-rehashed', 'bundle-stripped']) console.log(`${dir}: ${await verdict(dir)}`);
 // bundle-edited: rejected: the log is not intact at entry 2: hash does not match the content (the entry was modified)
 // bundle-rehashed: rejected: checkpoint 1 signs a head that is not the hash of entry 2 (the log differs from what was signed)
-// bundle-stripped: rejected: of 2 entries, 0 signed and 0 anchored
+// bundle-stripped: rejected: 2 of 2 entries are not covered by any signature: sign a checkpoint before exporting, or pass allowPartial: true
 ```
 
-The first edit breaks the chain. The second makes the chain consistent again, and is caught because the signed checkpoint and the witness hold the old head. The third removes what holds the old head, and the bundle is then consistent: `verifyAuditBundleAnchored` answers `ok: true`, with `signedUpTo: 0`, `anchoredUpTo: 0` and a warning. It is caught only because the auditor demands that signatures and the witness cover every entry. **Check those numbers, not only `ok`.**
+The first edit breaks the chain. The second makes the chain consistent again, and is caught because the signed checkpoint and the witness hold the old head. The third removes what holds the old head: the bundle is consistent again, but nothing vouches for it, and `ok` requires every entry to be signed and anchored. `allowPartial: true` accepts a bundle that is only partly covered (a log still being written); don't pass it to judge evidence. Before agent-core 0.51 such a bundle came back `ok: true` with `signedUpTo: 0`: on an older version, check `signedUpTo` and `anchoredUpTo` against `entries` yourself.
 
-With that rule, only someone with **both** the signing key and write access to the witness could rewrite the past, which is why the witness has to live out of the operator's reach.
+So only someone with **both** the signing key and write access to the witness could rewrite the past, which is why the witness has to live out of the operator's reach.
 
 ## What the auditor still cannot know
 
-- **What happened after the last checkpoint and anchor.** The result reports it (`unsignedTail`, entries after `anchoredUpTo`). Checkpoint and anchor before every export.
+- **What happened after the last checkpoint and anchor.** Entries written after them and removed before the export leave no trace: what remains is fully covered. Sign often (`checkpoints.every`) and anchor often, not only before an export; calling `checkpoint()` again with nothing new is harmless.
 - **That the operator recorded everything.** The log proves what is in it was not changed; a tool that bypassed the engine wrote nothing. Run every tool through the engine, a flow step or a served tool, which all write the same event.
 - **What the arguments were.** Only their hash. To check that an event is about a given invoice, the auditor needs the arguments from another source and hashes them.

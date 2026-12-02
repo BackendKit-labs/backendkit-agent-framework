@@ -299,11 +299,11 @@ const result = verifyAuditBundle('./bundle', { trustedKeys: { k1: publicKeyPem }
 
 It checks the chain, each signature, that every checkpoint names a real entry with that hash, and that they go forward. Changing, dropping or reordering anything the checkpoints cover is detected, including a log rewritten whole with every hash recomputed. Keys can rotate: keep the old public keys to verify old checkpoints.
 
-`ok: true` means the bundle agrees with itself and with what signs it. It does not mean something signs all of it: a bundle with its checkpoints removed is consistent too, and comes back `ok` with `signedUpTo: 0`. An auditor accepts it only when `signedUpTo` (and, with anchors, `anchoredUpTo`) reaches `entries`: [the guide](/guides/hand-an-audit-to-a-third-party/) does that.
+`ok: true` means every entry is covered: by a valid signature, and with `verifyAuditBundleAnchored` also by a verified anchor. A bundle with its checkpoints or anchors removed is consistent, but nothing vouches for it, so it is refused with the reason. `allowPartial: true` accepts a bundle only partly covered (a log still being written), and the result says how much (`unsignedTail`, `anchoredUpTo`). Before agent-core 0.51 such a bundle came back `ok: true` with `signedUpTo: 0`. See [the guide](/guides/hand-an-audit-to-a-third-party/).
 
 What it does **not** prove, and the result says so:
 
-- **Entries after the last checkpoint** are not covered by any signature (`unsignedTail`). Cutting them off is not detected, unless an anchor covers them (below).
+- **Entries written after the last checkpoint and removed before the export** leave no trace: what remains is fully signed and verifies. Only an anchor taken after them catches it (below). Sign often (`checkpoints.every`), not only before an export.
 - **Whoever holds the private key can rewrite the log and sign it again.** What stops that is an anchor outside their reach (below). Without one, `anchored` is `false`.
 - **The keys in the bundle are not to be trusted.** Without `trustedKeys` the check uses the bundle's own `keys.json` and says `keySource: 'bundle'`: it shows the log is consistent with the key it carries, not who owns it.
 

@@ -4,7 +4,7 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, wr
 import { dirname } from 'node:path';
 import { canonicalJson } from '../shared/utils/canonical-json';
 import type { AuditEvent, AuditSink } from './types';
-import { appendCheckpoint, checkpointMessage, type AuditCheckpoint, type CheckpointSigner } from './audit-checkpoint';
+import { appendCheckpoint, checkpointMessage, readCheckpoints, type AuditCheckpoint, type CheckpointSigner } from './audit-checkpoint';
 import { agentSignatureProblem, type AgentSignatureCheckOptions } from './agent-signature';
 
 /** Keeps events in memory, in write order. For tests and for in-process inspection. */
@@ -184,7 +184,9 @@ export class HashChainAuditSink implements AuditSink {
 
     /**
      * Signs the current head and appends the checkpoint to its file. Returns it, or `undefined` when the sink was built
-     * without `checkpoints` or the log is empty (there is nothing to sign). Errors are thrown, like the writes.
+     * without `checkpoints` or the log is empty (there is nothing to sign). If the head is already signed (nothing was
+     * written since the last checkpoint), returns that checkpoint and appends nothing: calling it before every export is safe.
+     * Errors are thrown, like the writes.
      */
     checkpoint(at?: string): AuditCheckpoint | undefined {
         const pending = this.signNow(at);
@@ -205,13 +207,28 @@ export class HashChainAuditSink implements AuditSink {
         const cp = this.options.checkpoints;
         if (!cp || this.seq === 0) return undefined;
         const { seq, prevHash: head } = this;
+        // The head is already signed (nothing written since the last checkpoint): return that one, append nothing.
+        const already = this.lastSigned(cp.path);
+        if (already && already.seq === seq && already.head === head) return already;
         const sig = cp.signer.sign(checkpointMessage({ seq, head, at, kid: cp.signer.kid }));
         const finish = (signature: string): AuditCheckpoint => {
+            const again = this.lastSigned(cp.path);
+            if (again && again.seq === seq && again.head === head) return again;   // an earlier asynchronous call got there first
             const signed: AuditCheckpoint = { seq, head, at, kid: cp.signer.kid, sig: signature };
             appendCheckpoint(cp.path, signed);
+            this.last = signed;
             return signed;
         };
         return typeof sig === 'string' ? finish(sig) : sig.then(finish);
+    }
+
+    /** The last checkpoint this sink knows of: the one it appended, or, for a sink opened on an existing log, the file's last line. */
+    private last: AuditCheckpoint | undefined | null = null;
+    private lastSigned(path: string): AuditCheckpoint | undefined {
+        if (this.last === null) {
+            try { this.last = readCheckpoints(path).at(-1); } catch { this.last = undefined; }
+        }
+        return this.last;
     }
 }
 

@@ -111,19 +111,21 @@ describe('a bundle checked with the keys the verifier trusts', () => {
         expect(r.ok && r.warnings.join(' ')).toMatch(/keys inside the bundle/);
     });
 
-    it('entries after the last checkpoint are reported as not covered', () => {
+    it('entries after the last checkpoint fail the bundle; allowPartial accepts it and reports them as not covered', () => {
         const { k, out } = exported(7, 3, () => undefined);   // checkpoints at 3 and 6; entry 7 is unsigned
-        const r = verifyAuditBundle(out, { trustedKeys: { k1: k.publicKey } });
+        expect(verifyAuditBundle(out, { trustedKeys: { k1: k.publicKey } })).toMatchObject({ ok: false, reason: expect.stringContaining('1 of 7 entries are not covered by any signature'), at: 7 });
+        const r = verifyAuditBundle(out, { trustedKeys: { k1: k.publicKey }, allowPartial: true });
         expect(r).toMatchObject({ ok: true, signedUpTo: 6, unsignedTail: 1 });
         expect(r.ok && r.warnings.join(' ')).toMatch(/1 entries after the last checkpoint/);
     });
 
-    it('a bundle with no checkpoints only has its chain checked, and says so', () => {
+    it('a bundle with no checkpoints fails; with allowPartial only its chain is checked, and it says so', () => {
         const { log, cps, out } = paths();
         const sink = new HashChainAuditSink(log);
         sink.write(event(1));
         exportAuditBundle({ log, checkpoints: cps, publicKeys: {}, outDir: out });
-        const r = verifyAuditBundle(out);
+        expect(verifyAuditBundle(out).ok).toBe(false);
+        const r = verifyAuditBundle(out, { allowPartial: true });
         expect(r).toMatchObject({ ok: true, checkpoints: 0, signedUpTo: 0, unsignedTail: 1 });
         expect(r.ok && r.warnings.join(' ')).toMatch(/no checkpoints/);
     });
@@ -267,9 +269,9 @@ describe('bundle manifest', () => {
             const out = join(dir, 'out');
             const m = exportAuditBundle({ log, checkpoints: join(dir, 'none.ndjson'), publicKeys: {}, outDir: out });
             expect(m.entries).toBe(3);
-            expect(verifyAuditBundle(out)).toMatchObject({ ok: true, entries: 3 });
+            expect(verifyAuditBundle(out, { allowPartial: true })).toMatchObject({ ok: true, entries: 3 });   // no checkpoints: partial
             writeFileSync(join(out, 'manifest.json'), JSON.stringify({ ...m, entries: 9 }));
-            const r = verifyAuditBundle(out);
+            const r = verifyAuditBundle(out, { allowPartial: true });
             expect(r).toMatchObject({ ok: true });
             expect((r as { warnings: string[] }).warnings.some(w => /manifest\.json says 9 entries/.test(w))).toBe(true);
         } finally { rmSync(dir, { recursive: true, force: true }); }

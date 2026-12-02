@@ -114,11 +114,13 @@ describe('a bundle with anchors', () => {
         expect(r.ok && r.warnings.join(' ')).not.toMatch(/not anchored/);
     });
 
-    it('entries after the last verified anchor are reported as not anchored', async () => {
+    it('entries after the last verified anchor fail the bundle; allowPartial accepts it and reports them as not anchored', async () => {
         const k = keys();
         await operator(7, k, [3, 5]);
         exportBundle(k);
-        const r = await verifyAuditBundleAnchored(p().out, { trustedKeys: { k1: k.publicKey }, anchors: [fileAnchor(p().witness)] });
+        expect(await verifyAuditBundleAnchored(p().out, { trustedKeys: { k1: k.publicKey }, anchors: [fileAnchor(p().witness)] }))
+            .toMatchObject({ ok: false, reason: expect.stringContaining('2 of 7 entries are not covered by a verified anchor'), at: 6 });
+        const r = await verifyAuditBundleAnchored(p().out, { trustedKeys: { k1: k.publicKey }, anchors: [fileAnchor(p().witness)], allowPartial: true });
         expect(r).toMatchObject({ ok: true, anchored: true, anchoredUpTo: 5, anchorRecords: 2 });
         expect(r.ok && r.warnings.join(' ')).toMatch(/2 entries after the last verified anchor are not anchored/);
     });
@@ -174,7 +176,8 @@ describe('a bundle with anchors', () => {
         const k = keys();
         await operator(3, k);
         exportBundle(k);
-        const r = await verifyAuditBundleAnchored(p().out, { trustedKeys: { k1: k.publicKey }, anchors: [] });
+        expect((await verifyAuditBundleAnchored(p().out, { trustedKeys: { k1: k.publicKey }, anchors: [] })).ok).toBe(false);   // nothing anchors it
+        const r = await verifyAuditBundleAnchored(p().out, { trustedKeys: { k1: k.publicKey }, anchors: [], allowPartial: true });
         expect(r).toMatchObject({ ok: true, anchored: false, anchoredUpTo: 0, anchorRecords: 1 });
         expect(r.ok && r.warnings.join(' ')).toMatch(/of a kind you did not pass/);
         expect(r.ok && r.warnings.join(' ')).toMatch(/not anchored outside/);
@@ -189,13 +192,14 @@ describe('a bundle with anchors', () => {
         expect(r).toMatchObject({ ok: false, reason: expect.stringContaining('witness unreachable') });
     });
 
-    it('a bundle made without anchors still verifies, and says it is not anchored', async () => {
+    it('a bundle made without anchors fails the anchored check; with allowPartial it verifies and says it is not anchored', async () => {
         const k = keys();
         await operator(3, k, []);
         const { log, cps, out } = p();
         const m = exportAuditBundle({ log, checkpoints: cps, publicKeys: { k1: k.publicKey }, outDir: out });
         expect(m.anchors).toBeUndefined();
-        const r = await verifyAuditBundleAnchored(out, { trustedKeys: { k1: k.publicKey }, anchors: [fileAnchor(p().witness)] });
+        expect((await verifyAuditBundleAnchored(out, { trustedKeys: { k1: k.publicKey }, anchors: [fileAnchor(p().witness)] })).ok).toBe(false);
+        const r = await verifyAuditBundleAnchored(out, { trustedKeys: { k1: k.publicKey }, anchors: [fileAnchor(p().witness)], allowPartial: true });
         expect(r).toMatchObject({ ok: true, anchored: false, anchorRecords: 0 });
     });
 });

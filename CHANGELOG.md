@@ -1,5 +1,58 @@
 # Changelog
 
+## v0.52.0 (2026-12-05)
+
+**Lo que no está gobernado no actúa, y una auditoría solo vale si cubre todo.** `agent-core` pasa a 0.51 porque las dos cosas rompen. Los demás paquetes sacan un parche: el rango de `agent-core` se amplía a `<0.52.0`.
+
+- **Una tool que puede cambiar algo, sin nadie a quien preguntar, se rechaza** (#411).
+  - Sin `policy`, `approver`, `approvals`, `onToolApproval` ni `sandbox`, solo corren las tools que declaran `readOnly: true` (y no `destructive`). Antes corrían todas sin preguntar.
+  - El rechazo dice por qué: `tool "X" may change something (it does not declare readOnly: true) and nobody can be asked`.
+  - `allowUngovernedTools: true` devuelve el comportamiento anterior; es para tests y scripts.
+  - Las tools de lectura de los paquetes declaran `readOnly`:
+    - core: `memory_recall` y `memory_search_knowledge`;
+    - aval-tools: `check_payment` y `list_own_history`;
+    - document-extract: `read_document`;
+    - enterprise: la búsqueda en la base de conocimiento.
+  - `createCodingEngine` y `createEnterpriseSetup` aceptan y reenvían `policy`, `approver`, `approvals` y `allowUngovernedTools`.
+- **`verifyAuditBundle` y `verifyAuditBundleAnchored` dan `ok` solo si cada entrada está cubierta** (#413).
+  - Cada entrada tiene que estar bajo una firma válida y, en la variante anclada, también bajo un ancla verificada.
+  - Si no, el resultado es `ok: false` y dice cuántas entradas no cubre nada. Antes, un bundle sin checkpoints ni anclas (lo que deja quien reescribe el log sin la clave) daba `ok: true` con `signedUpTo: 0`.
+  - `allowPartial: true` devuelve la respuesta anterior, para un log que todavía se está escribiendo.
+  - `checkpoint()` sin entradas nuevas desde el último checkpoint devuelve ese y no añade nada. Antes firmaba otra vez el mismo head, y todo bundle posterior fallaba con `checkpoint N does not go forward`. El verificador acepta los ficheros que ya tienen esa repetición.
+- **Plantillas.**
+  - El agente que genera la plantilla `coding` pregunta en la terminal antes de `write_file`, `edit_file` o `run_command`: `[y]es / [a]ll / [n]o`. Sin eso, core 0.51 se las rechazaría.
+  - En `single` y `multi-agent`, la tool de consulta de ejemplo declara `readOnly`. En esas dos y en `enterprise`, la de acción explica que necesita una política o un aprobador.
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-core` | 0.51.0 | Tools sin gobierno rechazadas (`allowUngovernedTools`); `ok` del bundle exige cobertura total (`allowPartial`); `checkpoint()` idempotente (rompe) |
+| `agent-providers` | 0.3.21 | Core `>=0.27.0 <0.52.0` |
+| `agent-sandbox` | 0.1.28 | Core `>=0.49.15 <0.52.0` |
+| `agent-flow-queue` | 0.1.12 | Core `>=0.49.22 <0.52.0` |
+| `agent-flow-sql` | 0.1.7 | Core `>=0.49.21 <0.52.0` |
+| `agent-usage` | 0.1.2 | Core `>=0.49.24 <0.52.0` |
+| `agent-mandates` | 0.1.13 | Core `>=0.49.24 <0.52.0` |
+| `agent-otel` | 0.1.25 | Core `>=0.27.0 <0.52.0` |
+| `agent-testkit` | 0.1.23 | Core `>=0.49.0 <0.52.0` |
+| `agent-coding` | 0.32.20 | `createCodingEngine` reenvía `policy`, `approver`, `approvals` y `allowUngovernedTools`. Core `>=0.49.15 <0.52.0` |
+| `agent-enterprise` | 0.12.1 | `createEnterpriseSetup` reenvía lo mismo; la búsqueda en la base de conocimiento es `readOnly`. Core `>=0.50.0 <0.52.0` |
+| `document-extract` | 0.1.18 | `read_document` es `readOnly`. Core `>=0.48.0 <0.52.0` |
+| `aval-tools` | 0.1.32 | `check_payment` y `list_own_history` son `readOnly`. Core `>=0.48.0 <0.52.0` |
+| `agent-web` | 0.6.21 | Core `>=0.24.0 <0.52.0` |
+| `mcp-server` | 0.19.19 | Core `>=0.49.17 <0.52.0` |
+| `create-bk-agent` | 0.24.11 | Los proyectos generados usan core `^0.51.0`; el agente `coding` pide permiso en la terminal. Core `>=0.24.0 <0.52.0` |
+
+Se publican los 16 desde master, en este orden:
+1. `agent-core`, `agent-providers`, `agent-sandbox`, `agent-flow-queue`, `agent-flow-sql`, `agent-usage`, `agent-mandates`, `agent-otel`, `agent-testkit`;
+2. `agent-coding`, `agent-enterprise`, `document-extract`, `aval-tools`, `agent-web`, `mcp-server`;
+3. `create-bk-agent`, al final.
+
+Tags: `<paquete>@<versión>`.
+
+**Cuidado: rompe** (`agent-core` 0.51). La guía [Migrar entre versiones](https://backendkit-agent-framework.vercel.app/guides/migrate-between-versions/) tiene las dos secciones.
+- **Un agente sin política ni aprobador** deja de ejecutar las tools que escriben. Dale una `policy`, un `approver` o un `onToolApproval`, o declara `readOnly: true` en las tools que solo leen. En tests, usa `allowUngovernedTools: true`.
+- **Quien juzgue un bundle de auditoría** recibe ahora `ok: false` si queda algo sin firmar o sin anclar. Firma el head (`checkpoint()`) y ancla antes de exportar. `allowPartial: true` solo para un log a medio escribir, nunca para juzgar evidencia.
+
 ## v0.51.1 (2026-12-01)
 
 **La respuesta final, sin fugas, y los hooks en cada turno.** Dos arreglos de `agent-core`, que `mcp-server` y `agent-web` también aplican:

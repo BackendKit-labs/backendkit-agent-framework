@@ -84,6 +84,7 @@ console.log(result.toolCalls.map(c => `${c.name}:${c.success}`)); // [ 'invoice_
 - Delegation has a **depth limit** and a recorded **delegation chain**, so a loop of agents asking each other stops, and the policy knows who asked whom.
 - A delegation is a call like any other: a [policy](../governance/) can allow, ask or deny it.
 - Calls to `ask_agent` in the same turn can run in parallel.
+- **Only a real answer comes back as one.** The answer is the text of the delegate's last turn, the one where it asked for no more tools. If it stops without one, the asking agent gets an `Error: …` and the delegation counts as failed (`success: false`, audit outcome `error`). That happens when it is still calling tools at `maxIterations` (a delegate always stops there, whatever the `iterationMode`), when its last turn has no text, or when the run is aborted. The error carries what it wrote along the way as `partial: …`, so the asking agent can decide what to do with it.
 
 Use it when the *model* should decide who handles what, and the path is not known in advance.
 

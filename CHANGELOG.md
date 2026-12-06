@@ -21,6 +21,7 @@
   - `checkpoint()` sin entradas nuevas desde el último checkpoint devuelve ese y no añade nada. Antes firmaba otra vez el mismo head, y todo bundle posterior fallaba con `checkpoint N does not go forward`. El verificador acepta los ficheros que ya tienen esa repetición.
 - **Plantillas.**
   - El agente que genera la plantilla `coding` pregunta en la terminal antes de `write_file`, `edit_file` o `run_command`: `[y]es / [a]ll / [n]o`. Sin eso, core 0.51 se las rechazaría.
+  - El motor que genera la plantilla `enterprise` lleva una `policy`. Deja pasar las lecturas, `write_knowledge` (solo añade notas en `<vault>/agentes/`) y las tools de memoria del propio agente. Rechaza las demás tools que pueden cambiar algo, con un motivo que dice dónde permitirlas. Sin ella, core 0.51 le rechazaría `write_knowledge` al especialista.
   - En `single` y `multi-agent`, la tool de consulta de ejemplo declara `readOnly`. En esas dos y en `enterprise`, la de acción explica que necesita una política o un aprobador.
 
 | Paquete | Versión | |
@@ -40,7 +41,7 @@
 | `aval-tools` | 0.1.32 | `check_payment` y `list_own_history` son `readOnly`. Core `>=0.48.0 <0.52.0` |
 | `agent-web` | 0.6.21 | Core `>=0.24.0 <0.52.0` |
 | `mcp-server` | 0.19.19 | Core `>=0.49.17 <0.52.0` |
-| `create-bk-agent` | 0.24.11 | Los proyectos generados usan core `^0.51.0`; el agente `coding` pide permiso en la terminal. Core `>=0.24.0 <0.52.0` |
+| `create-bk-agent` | 0.24.11 | Los proyectos generados usan core `^0.51.0`; el agente `coding` pide permiso en la terminal y el motor `enterprise` lleva una política. Core `>=0.24.0 <0.52.0` |
 
 Se publican los 16 desde master, en este orden:
 1. `agent-core`, `agent-providers`, `agent-sandbox`, `agent-flow-queue`, `agent-flow-sql`, `agent-usage`, `agent-mandates`, `agent-otel`, `agent-testkit`;

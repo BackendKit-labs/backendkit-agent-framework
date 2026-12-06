@@ -31,6 +31,19 @@ describe('scaffold', () => {
             expect(fs.existsSync(path.join(dir, 'src'))).toBe(true);
         });
 
+    // agent-core 0.51 refuses a tool that may change something when nobody can be asked. These two templates give their
+    // agents such tools (write_file/edit_file/run_command; write_knowledge), so the engine they build must say who decides.
+    it('coding: the generated agent asks in the terminal before a tool that may change something', () => {
+        const src = read(path.join(gen({ architecture: 'coding' }), 'src', 'index.ts'));
+        expect(src).toMatch(/createCodingEngine\(\{[\s\S]*onToolApproval:[\s\S]*\}\);/);
+    });
+
+    it('enterprise: the generated engine has a policy that lets write_knowledge through', () => {
+        const src = read(path.join(gen({ architecture: 'enterprise', deployMode: 'repl', vaultPath: '/vault' }), 'src', 'engine.ts'));
+        expect(src).toMatch(/new AgentEngine\(\{[\s\S]*\n\s+policy,\s*\n[\s\S]*\}\);/);
+        expect(src).toMatch(/const allowed = new Set\(\['write_knowledge'/);
+    });
+
     it('refuses to overwrite an existing directory', () => {
         const dir = path.join(root, 'taken');
         fs.mkdirSync(dir);

@@ -5,6 +5,7 @@ import {
     AgentRegistry,
     ToolRegistry,
     ProviderRegistry,
+    type ToolPolicy,
     type Transport,
     createMemorySystem,
     selfAssertedIdentities,
@@ -60,6 +61,18 @@ export function createEngine(transport: Transport): AgentEngine {
     for (const t of memory.getTools()) tools.register(t);
     // TODO: register business-specific tools (CRM, ticketing system, internal APIs)
 
+    // ── What the agents may do without asking anyone ─────────────────────────
+    // A tool that only reads runs. write_knowledge only adds notes under <vaultPath>/agentes/, and the memory tools
+    // write the agent's own memory: allowed. Anything else that may change something (example_action, the business
+    // tools you add) is refused until you decide: allow it here, or give the engine an `approver` that asks someone.
+    // Without a policy or an approver, agent-core refuses every tool that does not declare readOnly: true.
+    const allowed = new Set(['write_knowledge', ...memory.getTools().map(t => t.name)]);
+    const policy: ToolPolicy = {
+        decide: (_who, call) => call.tool.readOnly === true || allowed.has(call.tool.name)
+            ? { effect: 'allow' }
+            : { effect: 'deny', reason: `"${call.tool.name}" may change something: allow it in the policy of src/engine.ts, or give the engine an approver` },
+    };
+
     // ── Agents ────────────────────────────────────────────────────────────────
     const agents = new AgentRegistry();
     agents
@@ -85,6 +98,7 @@ export function createEngine(transport: Transport): AgentEngine {
         defaultProvider:    'default',
         defaultAgentId:     'orchestrator',
         transport,
+        policy,
         maxIterations:      30,
         iterationMode:      'auto',
         historyPath:        HISTORY,

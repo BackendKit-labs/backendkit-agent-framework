@@ -17,7 +17,7 @@ Before 1.0, a minor bump is a breaking one: `^0.39.0` does not cover `0.40.0`. T
 - **A tool that delegates with `ctx.askAgent`:** check for a result that starts with `Error:`, as it already had to for a refused delegation.
 - **A long task that needs more turns:** raise `maxIterations`. A delegate stops there in every `iterationMode`.
 
-A provider of your own that gives its text only in `onDone` (`onChunk` is optional) no longer loses it: the main agent, a delegate and a tool's `ctx.llmCall` all used to get `''`.
+A provider of your own that gives its text only in `onDone` (`onChunk` is optional) no longer loses it: the main agent, a delegate, a tool's `ctx.llmCall` and `adaptProviderToLLMClient` (agent-coding's intent detector and QA reviewer, and its episode summaries) all used to get `''` or nothing.
 
 ## The `auto-edit` preset asks before an effect outside the workspace (agent-sandbox 0.2)
 

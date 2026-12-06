@@ -58,6 +58,7 @@ import { CODING_SERVICES } from './context-services';
 import { codingContextHooks } from './context-hooks';
 import { PersistentMemory } from './store/PersistentMemory';
 import { ConfigLoader } from './config/ConfigLoader';
+import { summarizeEpisodes } from './episode-summary';
 
 // ── Stack detection ───────────────────────────────────────────────────────────
 
@@ -540,23 +541,8 @@ export function createCodingEngine(opts: CodingEngineOptions): ReturnType<typeof
         historyPath = join(store.projectDir, 'memory', 'history.json');
         // Summarize old episodes with the LLM when they pile up.
         // Runs async (fire-and-forget) so it never blocks a tool call.
-        const episodicSummarizeFn = async (episodes: import('@backendkit-labs/agent-core').Episode[]): Promise<string> => {
-            const provider = providers[opts.defaultProvider] ?? Object.values(providers)[0];
-            if (!provider) return episodes.map(e => e.content).join(' | ');
-            const list = episodes.map((e, i) =>
-                `${i + 1}. ${e.content}${e.tags.length ? ` [${e.tags.join(', ')}]` : ''}`
-            ).join('\n');
-            const prompt =
-                `Summarize these agent experiences into ONE concise paragraph (max 120 words). ` +
-                `Preserve key facts, patterns, and outcomes:\n\n${list}`;
-            let result = '';
-            await provider.chat(
-                [{ role: 'user', content: prompt }],
-                [],
-                { onChunk: (d) => { result += d; }, onToolCall: () => {}, onDone: () => {}, onError: () => {} },
-            );
-            return result.trim() || episodes.map(e => e.content).join(' | ');
-        };
+        const episodicSummarizeFn = (episodes: import('@backendkit-labs/agent-core').Episode[]): Promise<string> =>
+            summarizeEpisodes(providers[opts.defaultProvider] ?? Object.values(providers)[0], episodes);
 
         memorySystem = createMemorySystem({
             episodic:   { provider: 'json', path: join(store.projectDir, 'memory', 'episodes.json') },

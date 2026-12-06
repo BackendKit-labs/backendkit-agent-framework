@@ -18,6 +18,8 @@ export const CODING_OWN_STATE_TOOLS: readonly string[] = [
     'save_context', 'save_audit', 'update_session', 'save_learning', 'save_user_preference',
     // the memory system's writing tools (agent-core), registered when the engine has one
     'memory_remember', 'memory_save_knowledge', 'memory_learn_pattern',
+    // with `jobs: true`: cancels only a background job this same agent started
+    'job_kill',
 ];
 
 export interface CodingSandboxOptions {

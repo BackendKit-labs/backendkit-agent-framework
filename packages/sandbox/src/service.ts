@@ -73,7 +73,7 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
         if (policy.commandTools().includes(tool)) return 'command';
         if (policy.ownStateTools().includes(tool)) return 'own-state';
         if (policy.writeTools().includes(tool)) return 'write';
-        return facts?.readOnly === true && facts.destructive !== true ? 'read' : 'write';
+        return facts?.readOnly === true && facts.destructive !== true ? 'read' : 'effect';
     };
 
     return {
@@ -86,7 +86,8 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
 
         authorizeTool(caller, tool, facts) {
             const r = policy.resolve(caller, tool);
-            if (r.mode === 'read-only' && kindOf(tool, facts) === 'write') {
+            const kind = kindOf(tool, facts);
+            if (r.mode === 'read-only' && (kind === 'write' || kind === 'effect')) {
                 const why = policy.writeTools().includes(tool) ? 'writes'
                     : facts?.destructive === true ? 'has an effect (destructive)'
                     : 'does not declare readOnly, so it may have an effect';

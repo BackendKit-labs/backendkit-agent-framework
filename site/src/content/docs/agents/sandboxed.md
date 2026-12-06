@@ -24,9 +24,11 @@ Each call also has a network setting: `none` (the default for the first two mode
 | Preset | Mode | A person must agree to |
 |---|---|---|
 | `read-only` | `read-only` | nothing (nothing writes) |
-| `ask` (default) | `workspace-write` | file writes and commands |
-| `auto-edit` | `workspace-write` | commands |
+| `ask` (default) | `workspace-write` | file writes, commands and other effects |
+| `auto-edit` | `workspace-write` | commands and other effects |
 | `full` | `danger-full-access` | nothing |
+
+"Other effects" are the tools that may change something outside the workspace: one that is `destructive` (a payment, an email) or does not declare `readOnly: true`, and is neither a file edit (`writeTools`) nor the agent's own state (`ownStateTools`). No workspace confines them, so only `full` lets them run unasked. With no approver given to the engine, a tool that asks is refused.
 
 ## It fails closed
 

@@ -59,6 +59,10 @@ describe('presets', () => {
         expect(needsApproval('commands', 'write')).toBe(false);
         expect(needsApproval('writes-and-commands', 'write')).toBe(true);
         expect(needsApproval('writes-and-commands', 'read')).toBe(false);
+        // An effect the workspace does not confine (a payment, an email): only `none` lets it through unasked.
+        expect(needsApproval('commands', 'effect')).toBe(true);
+        expect(needsApproval('writes-and-commands', 'effect')).toBe(true);
+        expect(needsApproval('none', 'effect')).toBe(false);
     });
 
     it('isPermissionPreset rejects inherited property names', () => {

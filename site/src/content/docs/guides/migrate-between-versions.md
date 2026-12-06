@@ -1,6 +1,6 @@
 ---
 title: Migrate between versions
-description: What broke in each breaking release of agent-core and agent-coding, and what to change in your code.
+description: What broke in each breaking release of agent-core, agent-coding and agent-sandbox, and what to change in your code.
 ---
 
 Before 1.0, a minor bump is a breaking one: `^0.39.0` does not cover `0.40.0`. This page lists the breaking releases in order, so you can jump several at once. For each one: what changed and what you change.
@@ -9,6 +9,15 @@ Before 1.0, a minor bump is a breaking one: `^0.39.0` does not cover `0.40.0`. T
 1. Raise the dependency ranges in `package.json` and install.
 2. Run `tsc`, then **run your tests**. The compiler catches renamed imports; it does not catch [a change of behavior](#validation-throws-since-agent-core-034).
 :::
+
+## The `auto-edit` preset asks before an effect outside the workspace (agent-sandbox 0.2)
+
+`auto-edit` lets file edits run unasked. Until 0.1, it also let through any tool that is not a command: a `destructive` one (a payment, an email) or one that declares nothing ran without asking, and with no approver it simply ran. Now such a tool asks, as in `ask`; with no approver given to the engine, it is refused (`SANDBOX_DENIED`: needs approval and no approver is configured). `full` is unchanged: nothing asks.
+
+- **A tool that edits files in the workspace:** list it in the policy's `writeTools`, and it runs unasked as before.
+- **A tool that writes only the agent's own state** (its memory, its notes): list it in `ownStateTools`. agent-coding's `CODING_OWN_STATE_TOOLS` now includes the memory system's `memory_remember`, `memory_save_knowledge` and `memory_learn_pattern`, and `job_kill` (with `jobs: true`; it cancels only a job the same agent started). They run unasked under every preset, `read-only` included.
+- **A tool that only reads:** declare `readOnly: true` on it.
+- **Anything else** (payments, emails, APIs): give the engine an approver, or a `policy` that allows it.
 
 ## A bundle check is ok only when it covers every entry (agent-core 0.51)
 

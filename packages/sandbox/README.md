@@ -45,11 +45,13 @@ The service picks the first backend that can really **enforce** the mode:
 | Preset | Mode | Needs a human for |
 |---|---|---|
 | `read-only` | `read-only` | nothing (nothing writes) |
-| `ask` (default) | `workspace-write` | file writes and commands |
-| `auto-edit` | `workspace-write` | commands |
+| `ask` (default) | `workspace-write` | file writes, commands and other effects |
+| `auto-edit` | `workspace-write` | commands and other effects |
 | `full` | `danger-full-access` | nothing |
 
-`auto-edit` differs from the SPEC-0006 table: the command allowlist of `run_command` is still a hard block, so "auto-edit" means edits run and every command asks. `needsApproval(level, kind)` and `matchPreset(mode, approval)` are exported; a combination that matches no preset is reported as `custom`.
+"Other effects" are the tools that may change something outside the workspace: one that is `destructive` (a payment, an email) or does not declare `readOnly: true`, and is neither in `writeTools` nor in `ownStateTools`. No workspace confines them, so only `full` lets them run unasked. With no approver given to the engine, a tool that asks is refused.
+
+`auto-edit` differs from the SPEC-0006 table: the command allowlist of `run_command` is still a hard block, so "auto-edit" means file edits (`writeTools`) run and every command asks. `needsApproval(level, kind)` and `matchPreset(mode, approval)` are exported; a combination that matches no preset is reported as `custom`.
 
 ## The policy is data
 

@@ -56,7 +56,7 @@ import type { Transport } from '../transport/Transport';
 import type { AgentRegistry } from './AgentRegistry';
 import type { ToolRegistry } from './ToolRegistry';
 import { ProviderRegistry } from './ProviderRegistry';
-import { DelegationBus } from '../delegation/DelegationBus';
+import { DelegationBus, type DelegationResult } from '../delegation/DelegationBus';
 import { SessionMemory } from '../memory/SessionMemory';
 import { SkillActivator } from '../skills/activator';
 import { MCPClientManager } from '../mcp/MCPClientManager';
@@ -267,6 +267,11 @@ function toolFacts(tool: ToolDefinition | undefined): import('../sandbox/types')
 /** The arguments of a delegation, as `ask_agent` takes them: what its policies see and its audit event records. */
 function delegationArgs(c: { agentId: string; question: string; context?: string }): Record<string, unknown> {
     return { agent_id: c.agentId, question: c.question, ...(c.context !== undefined ? { context: c.context } : {}) };
+}
+
+/** The text of the message a provider hands to onDone: what the turn said when the provider streamed nothing. */
+function textOfDone(msg: LLMMessage | null): string {
+    return typeof msg?.content === 'string' ? msg.content : '';
 }
 
 import type { ZodType } from 'zod';
@@ -633,7 +638,8 @@ export class AgentEngine {
                 [],
                 {
                     onChunk: (delta) => { chunks.push(delta); },
-                    onDone: () => resolve(chunks.join('')),
+                    // onChunk is optional: a provider may give its text only in onDone.
+                    onDone: (msg) => resolve(chunks.join('') || textOfDone(msg)),
                     onError: reject,
                     onMetrics: (inputTokens, outputTokens, usage) => {
                         this.transport.emit(metricsEvent(inputTokens, outputTokens, usage, {
@@ -1498,6 +1504,14 @@ export class AgentEngine {
 
             if (!finalMessage) break;
 
+            // onChunk is optional: a provider may give its text only in onDone. Then that is the answer, shown once.
+            const unstreamed = streamBuffer ? '' : textOfDone(finalMessage);
+            if (unstreamed) {
+                streamBuffer = unstreamed;
+                if (holdOutput) heldTokens.push(unstreamed);
+                else this.transport.emit({ type: 'token', content: unstreamed, agent_id: currentProfile.id });
+            }
+
             const guardedOut = await this.guardOutput(finalMessage as LLMMessage, currentProfile.id);
             finalMessage = guardedOut.message;
             if (guardedOut.touched) streamBuffer = guardedOut.text;
@@ -1642,7 +1656,7 @@ export class AgentEngine {
         this.transport.emit({ type: 'block_end', status: 'ok', agent_id: profile.id });
     }
 
-    private async runAgentInternal(agentId: string, question: string, context?: string, depth = 0, outputBuffer?: import('../types').AgentEvent[], chain?: string[]): Promise<{ agentId: string; content: string; inputTokens: number; outputTokens: number; elapsedMs: number }> {
+    private async runAgentInternal(agentId: string, question: string, context?: string, depth = 0, outputBuffer?: import('../types').AgentEvent[], chain?: string[]): Promise<DelegationResult> {
         const profile = this.opts.agents.get(agentId);
         if (!profile) throw new Error(`Agent "${agentId}" not registered`);
         // Delegation chain of this sub-agent, oldest first (SPEC-0014 principal).
@@ -1673,7 +1687,10 @@ export class AgentEngine {
             { role: 'user', content: context ? `${question}\n\nContext:\n${context}` : question },
         ];
 
-        let finalContent = '';
+        /** The text of the turn that ended the work, if one did. */
+        let answer: string | undefined;
+        /** The last text it wrote, on any turn. */
+        let partial = '';
         let totalInputTokens = 0;
         let totalOutputTokens = 0;
         const maxIter = this.opts.maxIterations ?? 100;
@@ -1770,6 +1787,13 @@ export class AgentEngine {
             }
 
             if (this.aborted || !finalMessage) break;
+            // onChunk is optional: a provider may give its text only in onDone. Then that is the turn's text, shown once.
+            const unstreamed = streamContent ? '' : textOfDone(finalMessage);
+            if (unstreamed) {
+                streamContent = unstreamed;
+                if (holdOutput) heldTokens.push(unstreamed);
+                else if (!profile.suppressDefaultOutput) emit({ type: 'token', content: unstreamed, agent_id: profile.id });
+            }
             const guardedOut = await this.guardOutput(finalMessage as LLMMessage, profile.id);
             finalMessage = guardedOut.message;
             if (guardedOut.touched) streamContent = guardedOut.text;
@@ -1777,10 +1801,14 @@ export class AgentEngine {
                 const shown = guardedOut.touched ? guardedOut.text : heldTokens.join('');
                 if (shown) emit({ type: 'token', content: shown, agent_id: profile.id });
             }
-            if (streamContent) finalContent = streamContent;
+            // What it said along the way: handed back as partial when it ends without an answer, never as the answer.
+            if (streamContent) partial = streamContent;
             messages.push(finalMessage);
 
-            if (toolCalls.length === 0) break;
+            if (toolCalls.length === 0) {
+                answer = streamContent;
+                break;
+            }
 
             const toolResults: LLMMessage[] = [];
             for (const call of toolCalls) {
@@ -1798,9 +1826,17 @@ export class AgentEngine {
             messages.push(...toolResults);
         }
 
-        emit({ type: 'block_end', status: 'ok', agent_id: profile.id });
-
-        return { agentId, content: finalContent, inputTokens: totalInputTokens, outputTokens: totalOutputTokens, elapsedMs: Date.now() - start };
+        // Only the text of a turn that ended the work (no tool calls) is an answer. Anything else is an error the caller
+        // sees as one: a text from an earlier turn, or none, is no answer (it used to be handed back as if it were).
+        const failure = this.aborted ? `agent "${agentId}" was stopped: the run was aborted`
+            : answer === undefined ? `agent "${agentId}" stopped after ${iter} iterations without a final answer`
+            : !answer ? `agent "${agentId}" ended without an answer`
+            : undefined;
+        emit({ type: 'block_end', status: failure ? 'error' : 'ok', agent_id: profile.id });
+        const usage = { inputTokens: totalInputTokens, outputTokens: totalOutputTokens, elapsedMs: Date.now() - start };
+        if (!failure) return { agentId, content: answer!, ...usage };
+        const error = partial && partial !== answer ? `${failure}; partial: ${partial}` : failure;
+        return { agentId, content: `Error: ${error}`, error, ...usage };
 
     }
 

@@ -10,6 +10,15 @@ Before 1.0, a minor bump is a breaking one: `^0.39.0` does not cover `0.40.0`. T
 2. Run `tsc`, then **run your tests**. The compiler catches renamed imports; it does not catch [a change of behavior](#validation-throws-since-agent-core-034).
 :::
 
+## A delegate with no final answer is an error (agent-core 0.52)
+
+`ask_agent` (and `ctx.askAgent`, `consultAgent`) used to hand back the last text the delegate wrote on any turn, as a success, even when it had not finished. Until 0.51 that covered three cases: it was still calling tools at `maxIterations`, its last turn had no text (an earlier "let me look at the file…" came back as the answer, or `''`), or the run was aborted. Now each of them is an error: the asking agent gets `Error: agent "x" stopped after N iterations without a final answer; partial: …` (or `ended without an answer`, or `was stopped: the run was aborted`), the delegation's `tool_result` and `RunResult.toolCalls` entry say `success: false`, its audit outcome is `error`, and the delegate's `block_end` has `status: 'error'`.
+
+- **A tool that delegates with `ctx.askAgent`:** check for a result that starts with `Error:`, as it already had to for a refused delegation.
+- **A long task that needs more turns:** raise `maxIterations`. A delegate stops there in every `iterationMode`.
+
+A provider of your own that gives its text only in `onDone` (`onChunk` is optional) no longer loses it: the main agent, a delegate, a tool's `ctx.llmCall` and `adaptProviderToLLMClient` (agent-coding's intent detector and QA reviewer, and its episode summaries) all used to get `''` or nothing.
+
 ## The `auto-edit` preset asks before an effect outside the workspace (agent-sandbox 0.2)
 
 `auto-edit` lets file edits run unasked. Until 0.1, it also let through any tool that is not a command: a `destructive` one (a payment, an email) or one that declares nothing ran without asking, and with no approver it simply ran. Now such a tool asks, as in `ask`; with no approver given to the engine, it is refused (`SANDBOX_DENIED`: needs approval and no approver is configured). `full` is unchanged: nothing asks.

@@ -7,12 +7,13 @@ export interface LLMChatClient {
 
 /**
  * Adapts a streaming LLMProvider to the simpler LLMChatClient interface: accumulates the streamed
- * response into a single string.
+ * response into a single string (or takes it from onDone when nothing was streamed).
  */
 export function adaptProviderToLLMClient(provider: LLMProvider): LLMChatClient {
     return {
         async chat(messages, _tools, _temperature, options) {
             let accumulated = '';
+            let done = '';
             let failure: Error | undefined;
 
             await provider.chat(
@@ -23,14 +24,15 @@ export function adaptProviderToLLMClient(provider: LLMProvider): LLMChatClient {
                 [],
                 {
                     onChunk: (delta) => { accumulated += delta; },
-                    onDone: () => { /* stream finished */ },
+                    // onChunk is optional: a provider may give its text only here.
+                    onDone: (msg) => { if (typeof msg.content === 'string') done = msg.content; },
                     onError: (err) => { failure = err; },
                 },
                 options,
             );
 
             if (failure) throw failure;
-            return { content: accumulated || null };
+            return { content: accumulated || done || null };
         },
     };
 }

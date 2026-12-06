@@ -63,14 +63,15 @@ export function createEngine(transport: Transport): AgentEngine {
 
     // ── What the agents may do without asking anyone ─────────────────────────
     // A tool that only reads runs. write_knowledge only adds notes under <vaultPath>/agentes/, and the memory tools
-    // write the agent's own memory: allowed. Anything else that may change something (example_action, the business
-    // tools you add) is refused until you decide: allow it here, or give the engine an `approver` that asks someone.
+    // write the agent's own memory: allowed. Anything else that may change something (create_ticket, the business
+    // tools you add) asks: with no `approver` given to the engine it is refused, with one the approver decides.
+    // To let a tool run unasked, add its name to `allowed`.
     // Without a policy or an approver, agent-core refuses every tool that does not declare readOnly: true.
     const allowed = new Set(['write_knowledge', ...memory.getTools().map(t => t.name)]);
     const policy: ToolPolicy = {
         decide: (_who, call) => call.tool.readOnly === true || allowed.has(call.tool.name)
             ? { effect: 'allow' }
-            : { effect: 'deny', reason: `"${call.tool.name}" may change something: allow it in the policy of src/engine.ts, or give the engine an approver` },
+            : { effect: 'ask', reason: `"${call.tool.name}" may change something: give the engine an approver, or add it to \`allowed\` in src/engine.ts` },
     };
 
     // ── Agents ────────────────────────────────────────────────────────────────

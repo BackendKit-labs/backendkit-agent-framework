@@ -20,8 +20,8 @@
   - `allowPartial: true` devuelve la respuesta anterior, para un log que todavía se está escribiendo.
   - `checkpoint()` sin entradas nuevas desde el último checkpoint devuelve ese y no añade nada. Antes firmaba otra vez el mismo head, y todo bundle posterior fallaba con `checkpoint N does not go forward`. El verificador acepta los ficheros que ya tienen esa repetición.
 - **Plantillas.**
-  - El agente que genera la plantilla `coding` pregunta en la terminal antes de `write_file`, `edit_file` o `run_command`: `[y]es / [a]ll / [n]o`. Sin eso, core 0.51 se las rechazaría.
-  - El motor que genera la plantilla `enterprise` lleva una `policy`. Deja pasar las lecturas, `write_knowledge` (solo añade notas en `<vault>/agentes/`) y las tools de memoria del propio agente. Rechaza las demás tools que pueden cambiar algo, con un motivo que dice dónde permitirlas. Sin ella, core 0.51 le rechazaría `write_knowledge` al especialista.
+  - El agente que genera la plantilla `coding` pregunta en la terminal antes de `write_file`, `edit_file` o `run_command`: `[y]es / [a]ll this session / [n]o`. Sin eso, core 0.51 se las rechazaría.
+  - El motor que genera la plantilla `enterprise` lleva una `policy`. Deja pasar las lecturas, `write_knowledge` (solo añade notas en `<vault>/agentes/`) y las tools de memoria del propio agente. Las demás tools que pueden cambiar algo piden aprobación: sin `approver` se rechazan con un motivo que dice qué hacer, y con uno decide él. Sin ella, core 0.51 le rechazaría `write_knowledge` al especialista.
   - En `single` y `multi-agent`, la tool de consulta de ejemplo declara `readOnly`. En esas dos y en `enterprise`, la de acción explica que necesita una política o un aprobador.
 
 | Paquete | Versión | |

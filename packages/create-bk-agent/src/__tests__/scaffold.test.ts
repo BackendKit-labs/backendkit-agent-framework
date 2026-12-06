@@ -42,6 +42,9 @@ describe('scaffold', () => {
         const src = read(path.join(gen({ architecture: 'enterprise', deployMode: 'repl', vaultPath: '/vault' }), 'src', 'engine.ts'));
         expect(src).toMatch(/new AgentEngine\(\{[\s\S]*\n\s+policy,\s*\n[\s\S]*\}\);/);
         expect(src).toMatch(/const allowed = new Set\(\['write_knowledge'/);
+        // The rest asks, so an approver given to the engine decides; a `deny` would win over any approver.
+        expect(src).toMatch(/: \{ effect: 'ask', reason:/);
+        expect(src).not.toMatch(/effect: 'deny'/);
     });
 
     it('refuses to overwrite an existing directory', () => {

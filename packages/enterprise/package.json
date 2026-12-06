@@ -1,6 +1,6 @@
 {
   "name": "@backendkit-labs/agent-enterprise",
-  "version": "0.12.1",
+  "version": "0.12.2",
   "description": "Business agents with local LLM and RAG knowledge base for agent-core",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -18,7 +18,7 @@
     "prepublishOnly": "npm run build"
   },
   "peerDependencies": {
-    "@backendkit-labs/agent-core": ">=0.50.0 <0.52.0"
+    "@backendkit-labs/agent-core": ">=0.50.0 <0.53.0"
   },
   "dependencies": {
     "@backendkit-labs/retry": "^0.1.2",

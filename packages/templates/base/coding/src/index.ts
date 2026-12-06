@@ -17,6 +17,8 @@ if (!apiKey) {
 // ── Engine ────────────────────────────────────────────────────────────────────
 
 const transport = new TerminalTransport();
+const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+const ask = (question: string) => new Promise<string>(resolve => rl.question(question, resolve));
 
 const engine = createCodingEngine({
     // Who this agent is, and on whose behalf it acts (both are required). Swap `selfAssertedIdentities()` for your identity provider's.
@@ -27,11 +29,15 @@ const engine = createCodingEngine({
     workingDir:      process.cwd(),
     appName:         'my-coding-agent',
     transport,
+    // A tool that may change something (write_file, edit_file, run_command) asks you first; one that only reads runs.
+    // Without someone to ask (this, a `policy` or an `approver`), agent-core refuses those tools.
+    onToolApproval: async (tool, _agentId, args) => {
+        const answer = (await ask(`\nRun ${tool} ${args}?  [y]es / [a]ll this session / [n]o: `)).trim().toLowerCase();
+        return answer.startsWith('a') ? 'approve_all' : answer.startsWith('y') ? 'approve' : 'reject';
+    },
 });
 
 // ── REPL ──────────────────────────────────────────────────────────────────────
-
-const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 
 function prompt() {
     rl.question('\n❯ ', async (input) => {

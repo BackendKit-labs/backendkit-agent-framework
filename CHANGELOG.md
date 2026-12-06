@@ -1,5 +1,58 @@
 # Changelog
 
+## v0.53.0 (2026-12-06)
+
+**Un delegado sin respuesta final es un error, y `auto-edit` ya no deja pasar efectos fuera del workspace.** `agent-core` pasa a 0.52 y `agent-sandbox` a 0.2, porque los dos cambian de comportamiento. Los demás paquetes sacan un parche: el rango de `agent-core` se amplía a `<0.53.0`.
+
+- **Un agente delegado sin respuesta final devuelve un error, no su último texto** (#416).
+  - La respuesta de `ask_agent`, `ctx.askAgent` y `consultAgent` es solo el texto del turno en que el delegado dejó de pedir tools.
+  - Si no hay tal turno, el que pregunta recibe un error con el texto parcial adjunto:
+    - `Error: agent "x" stopped after N iterations without a final answer; partial: …`, si sigue pidiendo tools al llegar a `maxIterations`;
+    - `… ended without an answer`, si su último turno no tiene texto;
+    - `… was stopped: the run was aborted`, si se aborta.
+  - La delegación cuenta como fallida: `success: false`, auditoría `error` y `block_end` con `status: 'error'`. Antes devolvía como éxito el último texto de cualquier turno, o `''`.
+  - Un `agentApprover` cuyo agente escribió "APPROVE" en un turno que no era su respuesta aprobaba; ahora rechaza.
+- **`onChunk` es opcional: el texto que llega solo en `onDone` ya no se pierde** (#416). Se arregla en:
+  - el bucle principal;
+  - un delegado;
+  - `ctx.llmCall`;
+  - `adaptProviderToLLMClient`, que usan el detector de intención y el revisor QA de coding;
+  - el resumidor de episodios de coding.
+- **El preset `auto-edit` pregunta antes de un efecto fuera del workspace** (#415).
+  - Afecta a una tool `destructive` (un pago, un email) o a una que no declara `readOnly: true`: pregunta como en `ask`, y sin aprobador se rechaza (`SANDBOX_DENIED`). Antes corría sin preguntar.
+  - Siguen sin preguntar las ediciones de archivos (`writeTools`) y el estado propio del agente (`ownStateTools`). `full` no cambia.
+  - `CODING_OWN_STATE_TOOLS` incluye ahora las tools de memoria que escriben (`memory_remember`, `memory_save_knowledge`, `memory_learn_pattern`) y `job_kill`, que solo cancela trabajos del mismo agente. Corren sin preguntar en todos los presets, `read-only` incluido.
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-core` | 0.52.0 | Un delegado sin respuesta final es un error; texto de `onDone` sin `onChunk` (rompe) |
+| `agent-providers` | 0.3.22 | Core `>=0.27.0 <0.53.0` |
+| `agent-sandbox` | 0.2.0 | `auto-edit` pregunta antes de un efecto fuera del workspace (rompe). Core `>=0.49.15 <0.53.0` |
+| `agent-flow-queue` | 0.1.13 | Core `>=0.49.22 <0.53.0` |
+| `agent-flow-sql` | 0.1.8 | Core `>=0.49.21 <0.53.0` |
+| `agent-usage` | 0.1.3 | Core `>=0.49.24 <0.53.0` |
+| `agent-mandates` | 0.1.14 | Core `>=0.49.24 <0.53.0` |
+| `agent-otel` | 0.1.26 | Core `>=0.27.0 <0.53.0` |
+| `agent-testkit` | 0.1.24 | Core `>=0.49.0 <0.53.0` |
+| `agent-coding` | 0.32.21 | Sandbox `^0.2.0`; `CODING_OWN_STATE_TOOLS` con las tools de memoria y `job_kill`; el resumidor de episodios usa el texto de `onDone`. Core `>=0.49.15 <0.53.0` |
+| `agent-enterprise` | 0.12.2 | Core `>=0.50.0 <0.53.0` |
+| `document-extract` | 0.1.19 | Core `>=0.48.0 <0.53.0` |
+| `aval-tools` | 0.1.33 | Core `>=0.48.0 <0.53.0` |
+| `agent-web` | 0.6.22 | Core `>=0.24.0 <0.53.0` |
+| `mcp-server` | 0.19.20 | Core `>=0.49.17 <0.53.0` |
+| `create-bk-agent` | 0.24.12 | Los proyectos generados usan core `^0.52.0`. Core `>=0.24.0 <0.53.0` |
+
+Se publican los 16 desde master, en este orden:
+1. `agent-core`, `agent-providers`, `agent-sandbox`, `agent-flow-queue`, `agent-flow-sql`, `agent-usage`, `agent-mandates`, `agent-otel`, `agent-testkit`;
+2. `agent-coding`, `agent-enterprise`, `document-extract`, `aval-tools`, `agent-web`, `mcp-server`;
+3. `create-bk-agent`, al final.
+
+Tags: `<paquete>@<versión>`.
+
+**Cuidado: rompe.** La guía [Migrar entre versiones](https://backendkit-agent-framework.vercel.app/guides/migrate-between-versions/) tiene las dos secciones.
+- **`agent-core` 0.52: quien use la respuesta de una delegación** recibe ahora `Error: …` cuando el delegado no terminó. Una tool que delega con `ctx.askAgent` debe comprobar si el resultado empieza por `Error:`. Para tareas largas, sube `maxIterations`: un delegado se detiene ahí en cualquier `iterationMode`.
+- **`agent-sandbox` 0.2: quien use `auto-edit` con tools que escriben fuera del workspace** necesita un aprobador o una `policy` que las permita. Las tools que editan archivos van en `writeTools`, y las que solo escriben el estado propio del agente, en `ownStateTools`.
+
 ## v0.52.0 (2026-12-05)
 
 **Lo que no está gobernado no actúa, y una auditoría solo vale si cubre todo.** `agent-core` pasa a 0.51 porque las dos cosas rompen. Los demás paquetes sacan un parche: el rango de `agent-core` se amplía a `<0.52.0`.

@@ -255,6 +255,12 @@ describe('SandboxService — approvalFor and environment switch', () => {
         const autoEdit = svcFor({ preset: 'auto-edit', writeTools: writes });
         expect(autoEdit.approvalFor!(caller, 'run_command')).toBe('ask');
         expect(autoEdit.approvalFor!(caller, 'write_file')).toBe('none');
+        // auto-edit lets FILE EDITS run (writeTools, confined to the workspace); an effect outside it still asks.
+        expect(autoEdit.approvalFor!(caller, 'pay', { destructive: true })).toBe('ask');
+        expect(autoEdit.approvalFor!(caller, 'mystery')).toBe('ask');
+        expect(autoEdit.approvalFor!(caller, 'read_file', { readOnly: true })).toBe('none');
+        // full means no approval at all, by its name.
+        expect(svcFor({ preset: 'full' }).approvalFor!(caller, 'pay', { destructive: true })).toBe('none');
 
         for (const preset of ['read-only', 'full'] as const) {
             expect(svcFor({ preset, writeTools: writes }).approvalFor!(caller, 'run_command')).toBe('none');
@@ -262,9 +268,11 @@ describe('SandboxService — approvalFor and environment switch', () => {
     });
 
     it('commandTools decides what counts as a command; the default is run_command', () => {
-        expect(svcFor({ preset: 'auto-edit' }).approvalFor!(caller, 'shell')).toBe('none');
+        expect(svcFor({ preset: 'auto-edit', writeTools: ['shell'] }).approvalFor!(caller, 'shell')).toBe('none');
         expect(svcFor({ preset: 'auto-edit', commandTools: ['shell'] }).approvalFor!(caller, 'shell')).toBe('ask');
-        expect(svcFor({ preset: 'auto-edit', commandTools: ['shell'] }).approvalFor!(caller, 'run_command')).toBe('none');
+        // run_command is then no command: as a file edit it runs, as an undeclared tool it asks like any other effect.
+        expect(svcFor({ preset: 'auto-edit', commandTools: ['shell'], writeTools: ['run_command'] }).approvalFor!(caller, 'run_command')).toBe('none');
+        expect(svcFor({ preset: 'auto-edit', commandTools: ['shell'] }).approvalFor!(caller, 'run_command')).toBe('ask');
     });
 
     it('approval follows a policy change and per-agent rules', () => {

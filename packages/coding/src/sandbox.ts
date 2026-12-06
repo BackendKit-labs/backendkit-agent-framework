@@ -14,7 +14,11 @@ export const CODING_WRITE_TOOLS: readonly string[] = ['write_file', 'edit_file']
  * Tools of the coding set that write only the agent's own store (its memory, outside the workspace): they keep working in
  * `read-only` and never ask. Named on purpose: the sandbox refuses every other tool that does not declare `readOnly: true`.
  */
-export const CODING_OWN_STATE_TOOLS: readonly string[] = ['save_context', 'save_audit', 'update_session', 'save_learning', 'save_user_preference'];
+export const CODING_OWN_STATE_TOOLS: readonly string[] = [
+    'save_context', 'save_audit', 'update_session', 'save_learning', 'save_user_preference',
+    // the memory system's writing tools (agent-core), registered when the engine has one
+    'memory_remember', 'memory_save_knowledge', 'memory_learn_pattern',
+];
 
 export interface CodingSandboxOptions {
     /** Starting point for mode and approval. Default `ask`. */

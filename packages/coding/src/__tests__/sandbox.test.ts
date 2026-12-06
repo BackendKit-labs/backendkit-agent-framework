@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, existsSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { createBaseEngine, type AgentEvent, type LLMProvider, type SandboxRunner } from '@backendkit-labs/agent-core';
+import { createBaseEngine, createMemorySystem, type AgentEvent, type LLMProvider, type SandboxRunner } from '@backendkit-labs/agent-core';
 import type { SandboxService } from '@backendkit-labs/agent-sandbox';
 import { buildCodingSandbox, CODING_WRITE_TOOLS, readFileTool, writeFileTool, runCommandTool, CODING_TOOLS } from '../index';
 
@@ -43,6 +43,23 @@ describe('buildCodingSandbox', () => {
         expect(asks('auto-edit')).toEqual(['none', 'ask', 'none']);
         expect(asks('read-only')).toEqual(['none', 'none', 'none']);
         expect(asks('full')).toEqual(['none', 'none', 'none']);
+    });
+
+    it('auto-edit: of every tool a coding engine registers (memory included), only run_command asks', () => {
+        const dir = mkdtempSync(join(tmpdir(), 'coding-mem-'));
+        try {
+            const memory = createMemorySystem({
+                episodic: { provider: 'json', path: join(dir, 'e.json') },
+                semantic: { provider: 'json', path: join(dir, 's.json') },
+                procedural: { provider: 'json', path: join(dir, 'p.json') },
+            });
+            const tools = [...CODING_TOOLS, ...memory.getTools()];
+            const facts = (t: (typeof tools)[number]) => ({ ...(t.readOnly !== undefined ? { readOnly: t.readOnly } : {}), ...(t.destructive !== undefined ? { destructive: t.destructive } : {}) });
+            const s = buildCodingSandbox({ preset: 'auto-edit' });
+            expect(tools.filter(t => s.approvalFor!(caller, t.name, facts(t)) === 'ask').map(t => t.name)).toEqual(['run_command']);
+            // An effect outside the workspace is no file edit: it asks.
+            expect(s.approvalFor!(caller, 'pay_invoice', { destructive: true })).toBe('ask');
+        } finally { rmSync(dir, { recursive: true, force: true }); }
     });
 
     it('defaults to the ask preset', () => {

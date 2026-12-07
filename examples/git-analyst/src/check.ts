@@ -161,6 +161,10 @@ const checks: Array<[string, () => Promise<void>]> = [
         const inner = path.join(repo, 'not-a-repo');
         mkdirSync(inner);
         await assert.rejects(gitLogTool({ roots: [inner] }).execute({ cwd: inner }, {} as never), /not a git repository/i);
+        // An empty .git folder passes as a folder; git must not take it as "no repository here" and walk on up.
+        mkdirSync(path.join(inner, '.git'));
+        const out = await gitLogTool({ roots: [inner] }).execute({ cwd: inner }, {} as never).catch((e: Error) => e.message);
+        assert.doesNotMatch(out, /fix: signed|feat: first/, 'read the repository around the root');
         assert.equal(existsSync(marker), false, 'gpg.program of the outer repository ran');
     }],
     ['the caller cannot slip an option in as a ref or ask for an unbounded log', async () => {

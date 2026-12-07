@@ -9,11 +9,13 @@ import type { ToolDefinition } from '@backendkit-labs/agent-core';
  *
  * - Only repositories under the allowed roots (`GIT_ANALYST_REPOS`, separated by the system path delimiter;
  *   default: the server's directory), given by their top folder. It must hold a real `.git` folder, also under a
- *   root, with no `commondir` or `alternates` naming another repository (a `.git` file is refused too), so git
- *   never walks up to a repository around the folder and never opens a network path. `GIT_NO_REPLACE_OBJECTS=1`:
+ *   root, with no `commondir` or `alternates` naming another repository (a `.git` file is refused too). Git is
+ *   told to read that folder (`GIT_DIR`), so it never walks up to a repository around it. `GIT_NO_REPLACE_OBJECTS=1`:
  *   a replace ref cannot swap in another commit.
- * - What is in the allowed roots is trusted as content: a repository planted there with links inside its `.git`
- *   folder can still show the history of another repository this server can read. It cannot run anything.
+ * - What is in the allowed roots is trusted as content: a repository planted there can still, with links inside
+ *   its `.git` folder, show the history of another repository this server can read; with its config
+ *   (`include.path`), make git read a file on a network path; with `info/grafts`, reorder its own history.
+ *   It cannot run anything.
  * - `--no-show-signature`: a repository's own config (`log.showSignature` + `gpg.program`) would otherwise run a
  *   program of its choosing on every signed commit.
  * - `GIT_NO_LAZY_FETCH=1`: a repository set up as a partial clone would otherwise fetch a missing commit from its
@@ -64,7 +66,7 @@ export function gitLogTool(opts: GitLogOptions): ToolDefinition {
                 range.push(`${ref}..HEAD`);
             }
             const argv = ['--no-pager', '-C', repo, 'log', '--no-show-signature', '--format=%h %s', `-n${max}`, ...range];
-            return run(git, argv);
+            return run(git, argv, path.join(repo, '.git'));
         },
     };
 }
@@ -107,9 +109,10 @@ export function findGit(): string {
     throw new Error('git was not found on PATH');
 }
 
-function run(git: string, argv: string[]): Promise<string> {
+function run(git: string, argv: string[], gitDir: string): Promise<string> {
+    // GIT_DIR: git reads that folder and never looks for another one (an empty or broken .git would make it walk up).
     // GIT_NO_REPLACE_OBJECTS: a replace ref cannot swap a commit for another one.
-    const env = { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_NO_REPLACE_OBJECTS: '1' };
+    const env = { ...process.env, GIT_DIR: gitDir, GIT_NO_LAZY_FETCH: '1', GIT_NO_REPLACE_OBJECTS: '1' };
     return new Promise((resolve, reject) => {
         execFile(git, argv, { env, windowsHide: true, maxBuffer: 4 * 1024 * 1024, timeout: 30_000 }, (err, stdout, stderr) => {
             if (err) reject(new Error(`git log failed: ${(stderr || err.message).trim()}`));

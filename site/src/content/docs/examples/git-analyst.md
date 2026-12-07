@@ -70,7 +70,7 @@ export function createEngine(transport: CallbackTransport, opts: { provider?: LL
 
 **3. What it may run.** Served over MCP, there is nobody to ask, and an engine with nobody to ask runs only the tools marked `readOnly`; `git_log` is one. The commits come from `git_log` and not from a shell command because the repository path comes from the caller, and a repository can run programs of its own while its log is read:
 
-- it reads only repositories under the allowed folders, given by their top folder: the `.git` folder must be a real folder, also under them, and must not name another repository to read from (`commondir`, `alternates`; a `.git` file is refused too), so git never walks up to a repository around it and never opens a network path;
+- it reads only repositories under the allowed folders, given by their top folder: the `.git` folder must be a real folder, also under them, and must not name another repository to read from (`commondir`, `alternates`; a `.git` file is refused too); git is told to read that folder (`GIT_DIR`), so it never walks up to a repository around it;
 - it runs git with `GIT_NO_REPLACE_OBJECTS=1`: a replace ref cannot swap one commit for another;
 - it runs git with `--no-show-signature`: a repository's config (`log.showSignature` with `gpg.program`) would otherwise run a program of its choosing on every signed commit;
 - it runs git with `GIT_NO_LAZY_FETCH=1`: a repository set up as a partial clone would otherwise fetch a missing commit from its remote through a program of its choosing (`core.sshCommand`);
@@ -79,7 +79,7 @@ export function createEngine(transport: CallbackTransport, opts: { provider?: LL
 
 `npm run check` builds such a repository, has the agent read it through `git_log`, and shows the program does not run.
 
-What it does not promise: the allowed folders are trusted as content. Whoever can put files there can plant a repository whose `.git` folder holds links to another repository's objects and refs, and so show the history of any repository this server can read. Nothing runs that way, but list in `GIT_ANALYST_REPOS` only folders whose writers you trust.
+What it does not promise: the allowed folders are trusted as content. Whoever can put files there can plant a repository whose `.git` folder holds links to another repository's objects and refs, and so show the history of any repository this server can read; whose config (`include.path`) makes git read a file on a network path; or whose `info/grafts` reorders its own history. Nothing runs that way, but list in `GIT_ANALYST_REPOS` only folders whose writers you trust.
 
 **4. The budget is plain configuration of the engine:**
 

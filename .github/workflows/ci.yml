@@ -234,7 +234,7 @@ jobs:
         include:
           - { dir: aval-scheduler,   run: 'npm run typecheck && npm test' }
           - { dir: git-agent,        run: 'npm run typecheck && npm run check' }
-          - { dir: git-analyst,      run: 'npm run typecheck' }
+          - { dir: git-analyst,      run: 'npm run typecheck && npm run check' }
           - { dir: mandate-agent,    run: 'npm run typecheck && npm test' }
           - { dir: portfolio-advisor, run: 'npm run typecheck && npm test' }
           - { dir: vault-pilot,      run: 'npm run typecheck && npm run check' }

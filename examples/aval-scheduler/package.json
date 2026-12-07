@@ -14,9 +14,9 @@
     "mcp:payments-source": "node dist/mcp-payments-source/server.js"
   },
   "dependencies": {
-    "@backendkit-labs/agent-core": "^0.50.0",
-    "@backendkit-labs/agent-providers": "^0.3.20",
-    "@backendkit-labs/aval-tools": "^0.1.31",
+    "@backendkit-labs/agent-core": "^0.52.0",
+    "@backendkit-labs/agent-providers": "^0.3.22",
+    "@backendkit-labs/aval-tools": "^0.1.33",
     "@modelcontextprotocol/sdk": "^1.12.0",
     "dotenv": "^16.0.0",
     "express": "^5.2.1",
@@ -24,7 +24,7 @@
     "zod": "^4.6.6"
   },
   "devDependencies": {
-    "@backendkit-labs/agent-testkit": "^0.1.22",
+    "@backendkit-labs/agent-testkit": "^0.1.24",
     "@types/express": "^5.0.0",
     "@types/jest": "^29.0.0",
     "@types/node": "^20.0.0",

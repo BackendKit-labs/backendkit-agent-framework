@@ -49,6 +49,7 @@ function need(label: string, value: string | undefined): string {
 
 export const gitStatus = defineTool({
     name: 'git_status',
+    readOnly: true,   // it only reads the repository
     description: 'Show the working tree status (staged, unstaged, untracked files)',
     input: z.object({
         cwd: z.string().describe('Repository path'),
@@ -59,6 +60,7 @@ export const gitStatus = defineTool({
 
 export const gitLog = defineTool({
     name: 'git_log',
+    readOnly: true,   // it only reads the repository
     description: 'Show commit history. Supports filtering by author, path, count, and grep.',
     input: z.object({
         cwd:    z.string(),
@@ -82,6 +84,7 @@ export const gitLog = defineTool({
 
 export const gitDiff = defineTool({
     name: 'git_diff',
+    readOnly: true,   // it only reads the repository
     description: 'Show changes between commits, branches, or working tree',
     input: z.object({
         cwd:    z.string(),
@@ -104,6 +107,7 @@ export const gitDiff = defineTool({
 
 export const gitShow = defineTool({
     name: 'git_show',
+    readOnly: true,   // it only reads the repository
     description: 'Show a specific commit: message, author, and diff',
     input: z.object({
         cwd:  z.string(),
@@ -116,6 +120,7 @@ export const gitShow = defineTool({
 
 export const gitBlame = defineTool({
     name: 'git_blame',
+    readOnly: true,   // it only reads the repository
     description: 'Show what revision and author last modified each line of a file',
     input: z.object({
         cwd:  z.string(),
@@ -129,6 +134,7 @@ export const gitBlame = defineTool({
 
 export const gitReflog = defineTool({
     name: 'git_reflog',
+    readOnly: true,   // it only reads the repository
     description: 'Show the reflog — all recent HEAD movements including resets and checkouts',
     input: z.object({
         cwd:   z.string(),
@@ -231,6 +237,7 @@ export const gitMerge = defineTool({
 
 export const gitRebase = defineTool({
     name: 'git_rebase',
+    destructive: true,   // it rewrites history or changes the remote
     description: 'Rebase current branch onto another',
     input: z.object({
         cwd:    z.string(),
@@ -266,6 +273,7 @@ export const gitCherryPick = defineTool({
 
 export const gitReset = defineTool({
     name: 'git_reset',
+    destructive: true,   // it rewrites history or changes the remote
     description: 'Reset HEAD to a previous state. soft=keep staged, mixed=unstage, hard=discard all',
     input: z.object({
         cwd:  z.string(),
@@ -317,6 +325,7 @@ export const gitStash = defineTool({
 
 export const gitPush = defineTool({
     name: 'git_push',
+    destructive: true,   // it rewrites history or changes the remote
     description: 'Push commits to a remote repository',
     input: z.object({
         cwd:          z.string(),

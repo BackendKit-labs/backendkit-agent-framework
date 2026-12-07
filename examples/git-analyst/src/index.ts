@@ -3,6 +3,7 @@ import { AgentMCPServer } from '@backendkit-labs/mcp-server';
 import { createCodingEngineFromConfig } from '@backendkit-labs/agent-coding';
 import { CallbackTransport, selfAssertedIdentities } from '@backendkit-labs/agent-core';
 import { z } from 'zod';
+import { gitAnalystPolicy } from './policy';
 
 const PORT = parseInt(process.env.PORT ?? '3010', 10);
 const CWD  = process.env.AGENT_CWD ?? process.cwd();
@@ -90,6 +91,8 @@ const server = new AgentMCPServer({
             // Who this agent is and on whose behalf it acts: both are required.
             agentIdentity: selfAssertedIdentities(),
             identity: { userId: process.env.USERNAME ?? process.env.USER ?? 'me' },
+            // Served over MCP, so nobody can be asked: the policy says what runs (read tools and `git log`, nothing else).
+            policy: gitAnalystPolicy(),
         }),
 });
 

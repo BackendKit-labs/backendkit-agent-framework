@@ -5,10 +5,11 @@
  *   npm run check
  */
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { ProviderRegistry, selfAssertedIdentities } from '@backendkit-labs/agent-core';
 import { createEnterpriseSetup, ENTERPRISE_TOOLS } from '@backendkit-labs/agent-enterprise';
 import { mockTransport, scriptedProvider } from '@backendkit-labs/agent-testkit';
-import { makeWorkspace, type Workspace } from './vault';
+import { makeWorkspace, vaultPilotPolicy, type Workspace } from './vault';
 
 /** A department agent is asked something; the scripted model calls one tool with one query, then answers. */
 async function callTool(ws: Workspace, agent: string, tool: string, query: string, extra: { globalExcludeFolders?: string[] } = {}) {
@@ -86,6 +87,23 @@ async function main(): Promise<void> {
   await check('with globalExcludeFolders: [] the General agent searches the whole vault, as the operator chose', async () => {
     const { text } = await callTool(ws, 'general', ENTERPRISE_TOOLS.SEARCH_GENERAL, 'parental leave', { globalExcludeFolders: [] });
     assert.match(text, /16 weeks/);
+  });
+
+  await check('an agent writes a note back into its copy of the vault, as ask.ts lets it', async () => {
+    const model = scriptedProvider([
+      { tool_calls: [{ id: 'w1', name: 'write_knowledge', args: { title: 'Leave FAQ', content: 'Parental leave is 16 weeks.' } }] },
+      { content: 'saved' },
+    ]);
+    const providers = new ProviderRegistry();
+    providers.register('main', model);
+    providers.register('local', model);
+    const setup = createEnterpriseSetup({ ...ws, providers, defaultProvider: 'main', maxIterations: 4, agentIdentity: selfAssertedIdentities(), identity: { userId: 'check' }, policy: vaultPilotPolicy });
+    const engine = setup.engineFactory(`check-write-${Date.now()}`, mockTransport().transport);
+    engine.switchAgent('hr');
+    const result = await engine.run('Record that parental leave is 16 weeks.');
+    assert.deepEqual(result.toolCalls.map(c => `${c.name}:${c.success}`), ['write_knowledge:true']);
+    const written = readdirSync(ws.vaultPath, { recursive: true }).map(String).filter(f => /leave-faq/i.test(f));
+    assert.equal(written.length, 1, 'the note is in the copy');
   });
 
 

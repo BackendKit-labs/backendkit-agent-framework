@@ -1,0 +1,40 @@
+import type { ToolPolicy } from '@backendkit-labs/agent-core';
+
+/**
+ * What the analyst may run without asking anyone: it is served over MCP, so there is nobody to ask.
+ *
+ * - Tools that only read (`readOnly: true`): allowed.
+ * - `run_command`: only `git log`, optionally with `-C "<repository>"`, and only with the flags and refs below.
+ *   The repository path and the tag come from the MCP caller and go into the prompt, so a command is checked
+ *   token by token: no shell characters, no `--output` (it writes a file), no `--ext-diff` (it runs a program).
+ * - Anything else (write_file, edit_file, any other command): denied.
+ *
+ * Since agent-core 0.51 an engine with no policy and no approver refuses every tool that is not `readOnly`.
+ */
+export function gitAnalystPolicy(): ToolPolicy {
+    return {
+        decide: (_principal, call) => {
+            if (call.tool.readOnly) return { effect: 'allow', reason: 'read-only tool' };
+            if (call.tool.name === 'run_command') {
+                const why = whyNotGitLog(String(call.args.command ?? ''));
+                return why ? { effect: 'deny', reason: `run_command: ${why}` } : { effect: 'allow', reason: 'git log' };
+            }
+            return { effect: 'deny', reason: `"${call.tool.name}" is not something the git analyst does` };
+        },
+    };
+}
+
+const FLAG = /^(?:-\d{1,4}|--(?:oneline|no-merges|reverse|decorate|stat|shortstat)|--(?:max-count|since|until)=[\w.:-]+)$/;
+const REF = /^[A-Za-z0-9_][\w./-]*(?:\.\.[A-Za-z0-9_][\w./-]*)?$/;
+
+/** Why `command` is not an allowed `git log`, or undefined when it is. */
+export function whyNotGitLog(command: string): string | undefined {
+    const m = /^git\s+(?:-C\s+(?:"([^"\r\n]*)"|([^\s"]+))\s+)?log(\s.*)?$/.exec(command.trim());
+    if (!m) return 'only "git [-C <repository>] log ..." is allowed';
+    const repo = m[1] ?? m[2];
+    if (repo !== undefined && (repo === '' || /[;|&$`<>\r\n'"%^!]/.test(repo))) return 'the repository path has shell characters';
+    for (const token of (m[3] ?? '').trim().split(/\s+/).filter(Boolean)) {
+        if (token.startsWith('-') ? !FLAG.test(token) : !REF.test(token)) return `"${token}" is not an allowed git log argument`;
+    }
+    return undefined;
+}

@@ -1,4 +1,4 @@
-import { createBaseEngine, selfAssertedIdentities, type AgentIdentityProvider, type CallbackTransport } from '@backendkit-labs/agent-core';
+import { createBaseEngine, selfAssertedIdentities, type AgentIdentityProvider, type Approver, type CallbackTransport, type LLMProvider } from '@backendkit-labs/agent-core';
 import { OpenAICompatibleProvider } from '@backendkit-labs/agent-providers';
 import { loadConfig, type Config } from './config';
 import { ORCHESTRATOR_PROFILE } from './agents/orchestrator';
@@ -20,6 +20,14 @@ export interface GitEngineOptions {
     userId?: string;
     /** The digital identity of the agent. Default: self-asserted (the audit marks it); in production, your identity provider's. */
     agentIdentity?: AgentIdentityProvider;
+    /**
+     * Who answers before a tool that changes the repository runs (commit, branch, reset, push…). The CLI asks
+     * the person at the terminal. Without one, only the read tools run: since agent-core 0.51 an engine with
+     * nobody to ask refuses every tool that is not `readOnly`.
+     */
+    approver?: Approver;
+    /** The model. Default: an OpenAI-compatible provider from the configuration (tests pass a scripted one). */
+    provider?: LLMProvider;
 }
 
 export function createGitEngine(transport: CallbackTransport, opts: GitEngineOptions = {}): GitEngine {
@@ -28,7 +36,7 @@ export function createGitEngine(transport: CallbackTransport, opts: GitEngineOpt
 
     // One provider implementation shared by every agent package: retries, abort and usage reporting
     // come with it. Model and base URL are explicit so any OpenAI-compatible endpoint works.
-    const provider = new OpenAICompatibleProvider({
+    const provider = opts.provider ?? new OpenAICompatibleProvider({
         apiKey:  config.llmApiKey,
         baseUrl: config.llmBaseUrl,
         model:   config.llmModel,
@@ -61,6 +69,7 @@ export function createGitEngine(transport: CallbackTransport, opts: GitEngineOpt
         identity:        { userId: opts.userId ?? process.env.USERNAME ?? process.env.USER ?? 'me' },
         agentIdentity:   opts.agentIdentity ?? selfAssertedIdentities(),
         transport,
+        ...(opts.approver ? { approver: opts.approver } : {}),
         maxIterations:   40,
         iterationMode:   'auto',
         workingDir:      process.cwd(),

@@ -8,12 +8,13 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "dev": "tsx src/index.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check": "tsx src/check.ts"
   },
   "dependencies": {
-    "@backendkit-labs/agent-coding": "^0.32.19",
-    "@backendkit-labs/agent-core": "^0.50.0",
-    "@backendkit-labs/mcp-server": "^0.19.17",
+    "@backendkit-labs/agent-coding": "^0.32.21",
+    "@backendkit-labs/agent-core": "^0.52.0",
+    "@backendkit-labs/mcp-server": "^0.19.20",
     "zod": "^4.6.6"
   },
   "devDependencies": {

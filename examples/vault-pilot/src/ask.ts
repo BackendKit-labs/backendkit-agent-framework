@@ -12,7 +12,7 @@ import 'dotenv/config';
 import { CallbackTransport, ProviderRegistry, selfAssertedIdentities } from '@backendkit-labs/agent-core';
 import { createEnterpriseSetup } from '@backendkit-labs/agent-enterprise';
 import { DeepSeekProvider } from '@backendkit-labs/agent-providers';
-import { makeWorkspace } from './vault';
+import { makeWorkspace, vaultPilotPolicy } from './vault';
 
 const DEFAULTS: Record<string, string> = {
   hr: 'How long is parental leave for the birth parent, and how do I ask for it?',
@@ -34,7 +34,7 @@ async function main(): Promise<void> {
   providers.register('local', provider);       // HR and finance ask for a local model; here they share the cloud one
 
   const ws = makeWorkspace();
-  const setup = createEnterpriseSetup({ ...ws, providers, defaultProvider: 'main', agentIdentity: selfAssertedIdentities(), identity: { userId: process.env.USERNAME ?? process.env.USER ?? 'me' } });
+  const setup = createEnterpriseSetup({ ...ws, providers, defaultProvider: 'main', agentIdentity: selfAssertedIdentities(), identity: { userId: process.env.USERNAME ?? process.env.USER ?? 'me' }, policy: vaultPilotPolicy });
   console.log('Indexing the sample vault...');
   await setup.indexAll();
 

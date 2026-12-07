@@ -41,6 +41,8 @@ export const gitLog = defineTool({
 });
 ```
 
+No shell does not mean no program: git runs with the repository's own config and hooks. The helper turns off `core.fsmonitor`, so reading the status starts nothing; a commit still runs the repository's hooks, as git would. Point the agent at repositories you trust. (The [git-analyst](../git-analyst/) example, served to callers it does not know, goes further.)
+
 **2. A team: the orchestrator owns no tools, only who to ask.** Each specialist lists the tools it may use, and nothing else is visible to it:
 
 ```ts

@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { CallbackTransport, type Approver, type ApprovalRequest, type ToolDefinition } from '@backendkit-labs/agent-core';
@@ -84,6 +84,20 @@ const checks: Array<[string, () => Promise<void>]> = [
     ['concurrent read-only calls do not collide on the index lock', async () => {
         const results = await Promise.all(Array.from({ length: 6 }, () => run(gitStatus, { cwd: dir })));
         for (const r of results) assert.doesNotMatch(r, /index\.lock|Error:/);
+    }],
+    ['reading the status does not start the repository\'s fsmonitor program', async () => {
+        const repo = mkdtempSync(join(tmpdir(), 'git-agent-fsmonitor-'));
+        try {
+            sh(repo, 'init', '-q');
+            const marker = join(repo, 'FSMONITOR-RAN');
+            const program = join(repo, 'fsmonitor.sh');
+            writeFileSync(program, `#!/bin/sh\ntouch "${marker.replace(/\\/g, '/')}"\n`);
+            chmodSync(program, 0o755);
+            sh(repo, 'config', 'core.fsmonitor', program.replace(/\\/g, '/'));
+            writeFileSync(join(repo, 'dirty.txt'), 'x\n');
+            await run(gitStatus, { cwd: repo });
+            assert.equal(existsSync(marker), false, 'core.fsmonitor ran');
+        } finally { rmSync(repo, { recursive: true, force: true }); }
     }],
     ['outside a repository the tool returns the git error as text', async () => {
         const outside = mkdtempSync(join(tmpdir(), 'not-a-repo-'));

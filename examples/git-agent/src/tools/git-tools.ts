@@ -15,7 +15,7 @@ const MAX_OUTPUT = 10_000;
  * GIT_OPTIONAL_LOCKS=0 stops read-only commands (status) from taking the index lock;
  * `-c core.fsmonitor=false`: `git status` does not start the fsmonitor program the repository's config names.
  *
- * Git still runs with the rest of the repository's config and its hooks: a clean/smudge filter (git-lfs) runs
+ * Git still runs with the rest of the repository's config and its hooks: a clean filter (git-lfs) runs
  * during status, a commit runs its hooks. Point the agent only at repositories you trust, as you would git itself.
  */
 export async function git(args: string[], cwd: string): Promise<string> {

@@ -1,5 +1,34 @@
 # Changelog
 
+## v0.53.1 (2026-12-07)
+
+**Un agente servido no le pasa a un cliente la conversación de otro, una llamada cortada es un error, y las `extraTools` llegan a los agentes.** Parches de `mcp-server`, `agent-web` y `agent-coding`.
+
+- **Cada llamada, disparo o sesión nueva empieza con la conversación vacía** (#423). Afecta a tres caminos:
+  - cada llamada a una tool de prompt de `mcp-server`;
+  - cada disparo de `TriggerBus`;
+  - cada sesión nueva de `SessionManager` en `agent-web`.
+
+  Antes, un engine que guarda el historial en disco (`historyPath`, como el de coding y las plantillas `single`, `multi-agent` y `enterprise`) cargaba la conversación de las llamadas anteriores, fuera de quien fuera. Dentro de una sesión la conversación sigue. Vaciar el historial escribe `[]` en `historyPath`.
+- **Una tool de prompt cuyo run se corta devuelve `isError`** (#420). Pasa cuando el run se detiene por presupuesto (`abortOnBudget`) o por abort; el cliente MCP recibe uno de estos mensajes:
+  - `The run was stopped: it went over its cost budget.`
+  - `The run was stopped before it finished.`
+
+  Antes recibía la respuesta parcial, o `(no output)`, como si fuera un éxito. Un run que supera el presupuesto sin `abortOnBudget` sigue respondiendo con normalidad.
+- **Las `extraTools` de `createCodingEngine` se ofrecen a todos los agentes** (#422). Antes se registraban, pero no entraban en el `allowedTools` de ningún agente, así que el modelo no las veía. Lo que se ejecuta lo siguen decidiendo la política, el aprobador y la sandbox.
+- **Ejemplos y docs:**
+  - `git-analyst` lee el log con una tool `git_log` de solo lectura en lugar de un shell (#419);
+  - `git-agent` lee el estado sin arrancar el `core.fsmonitor` del repo (#421);
+  - la página de coding lista los ids reales de los agentes.
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-coding` | 0.32.22 | `extraTools` para todos los agentes |
+| `agent-web` | 0.6.23 | Un disparo o una sesión nueva empieza con la conversación vacía |
+| `mcp-server` | 0.19.21 | Una llamada empieza con la conversación vacía; un run cortado devuelve `isError` |
+
+Ningún rango cambia: las tres son parches dentro de los rangos que ya tienen los demás paquetes, las plantillas y los ejemplos.
+
 ## v0.53.0 (2026-12-06)
 
 **Un delegado sin respuesta final es un error, y `auto-edit` ya no deja pasar efectos fuera del workspace.** `agent-core` pasa a 0.52 y `agent-sandbox` a 0.2, porque los dos cambian de comportamiento. Los demás paquetes sacan un parche: el rango de `agent-core` se amplía a `<0.53.0`.

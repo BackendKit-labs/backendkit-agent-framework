@@ -29,6 +29,7 @@ function makeEngine(): jest.Mocked<Pick<AgentEngine, 'run' | 'abort'>> & AgentEn
     return {
         run:      jest.fn().mockResolvedValue(undefined),
         abort:    jest.fn(),
+        clearHistory: jest.fn(),
         use:      jest.fn(),
         getTools: jest.fn().mockReturnValue([]),
     } as unknown as jest.Mocked<Pick<AgentEngine, 'run' | 'abort'>> & AgentEngine;

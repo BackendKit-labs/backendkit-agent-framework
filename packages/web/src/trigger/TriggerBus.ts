@@ -328,6 +328,9 @@ export class TriggerBus {
 
         try {
             const engine = this.engineFactory(sessionId, transport);
+            // Each firing starts from an empty conversation: an engine that keeps its history on disk (`historyPath`)
+            // would otherwise hand it what earlier firings said.
+            engine.clearHistory();
             const prompt  = await def.buildPrompt(payload);
 
             const run = await engine.run(prompt);

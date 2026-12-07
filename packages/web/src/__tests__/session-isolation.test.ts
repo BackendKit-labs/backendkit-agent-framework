@@ -11,7 +11,7 @@ import type { AuthHook } from '../server/AgentServer';
 jest.setTimeout(20_000);
 
 const engine = () => ({
-    run: jest.fn().mockResolvedValue(undefined), abort: jest.fn(), use: jest.fn(), getTools: jest.fn().mockReturnValue([]),
+    run: jest.fn().mockResolvedValue(undefined), abort: jest.fn(), clearHistory: jest.fn(), use: jest.fn(), getTools: jest.fn().mockReturnValue([]),
 }) as unknown as AgentEngine;
 
 const asUser: AuthHook = async (req) => {

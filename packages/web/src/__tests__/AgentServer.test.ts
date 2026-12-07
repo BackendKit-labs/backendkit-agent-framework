@@ -16,6 +16,7 @@ function makeEngine(): jest.Mocked<AgentEngine> {
     return {
         run:      jest.fn().mockResolvedValue(undefined),
         abort:    jest.fn(),
+        clearHistory: jest.fn(),
         use:      jest.fn(),
         getTools: jest.fn().mockReturnValue([]),
     } as unknown as jest.Mocked<AgentEngine>;

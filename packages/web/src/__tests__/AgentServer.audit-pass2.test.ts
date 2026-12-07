@@ -16,7 +16,7 @@ jest.setTimeout(20_000);
 const EVIL = { origin: 'https://evil.example' };
 
 function engineWith(run: (input: string) => Promise<void>) {
-    return { run: jest.fn(run), abort: jest.fn(), use: jest.fn(), getTools: jest.fn().mockReturnValue([]) } as unknown as jest.Mocked<AgentEngine>;
+    return { run: jest.fn(run), abort: jest.fn(), clearHistory: jest.fn(), use: jest.fn(), getTools: jest.fn().mockReturnValue([]) } as unknown as jest.Mocked<AgentEngine>;
 }
 
 async function start(opts: Record<string, unknown>, engine = engineWith(async () => undefined)) {
@@ -179,7 +179,7 @@ describe('a session with a turn running is not idle', () => {
     it('sweepIdle leaves it, and takes it once the turn ended', () => {
         jest.useFakeTimers();
         try {
-            const sm = new SessionManager({ engineFactory: () => ({ abort() {} }) as never, maxIdleMs: 1000 });
+            const sm = new SessionManager({ engineFactory: () => ({ abort() {}, clearHistory() {} }) as never, maxIdleMs: 1000 });
             const socket = { on: jest.fn(), send: jest.fn(), close: jest.fn() } as never;
             const session = sm.create(socket, 'ana');
             session.activeRuns = 1;

@@ -13,7 +13,7 @@ const SECRET = 'test-secret-at-least-32-chars-long!';
 const token = () => jwt.sign({ sub: 'alice' }, SECRET);
 
 const engineFactory = () => ({
-    run: jest.fn().mockResolvedValue(undefined), abort: jest.fn(), use: jest.fn(), getTools: jest.fn().mockReturnValue([]),
+    run: jest.fn().mockResolvedValue(undefined), abort: jest.fn(), clearHistory: jest.fn(), use: jest.fn(), getTools: jest.fn().mockReturnValue([]),
 }) as unknown as AgentEngine;
 
 async function start(opts: Partial<ConstructorParameters<typeof AgentServer>[0]> = {}) {

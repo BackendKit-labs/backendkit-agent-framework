@@ -98,7 +98,7 @@ export class AuditReporter {
     this.lessons = new AuditLessonsLearned(this.docsDir);
     this.silentBuffer = new AuditSilentGatesBuffer(this.docsDir);
     this.pendingIssues = new AuditPendingIssues(this.docsDir);
-    this.findingTracer = new AuditFindingTracer(this.docsDir);
+    this.findingTracer = new AuditFindingTracer(this.docsDir, this.persist);
     this.ciBlocker = new AuditCiBlocker(this.docsDir);
     this.reflectionBridge = new AuditReflectionBridge();
   }

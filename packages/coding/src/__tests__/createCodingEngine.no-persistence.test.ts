@@ -69,7 +69,25 @@ describe('createCodingEngine with disablePersistence writes nothing to disk', ()
         expect(filesUnder(project)).toEqual([]);
     });
 
-    it('the agents and skills a person put in the home folder still load (reading configuration is not persisting)', () => {
+    it('marking a finding resolved does not rewrite a report already on disk', async () => {
+        const connect = jest.spyOn(Orchestrator.prototype, 'connectLearning');
+        createCodingEngine({
+            providers: { ollama: {} } as never, defaultProvider: 'ollama',
+            workingDir: project, appName: 'nopersist', disablePersistence: true, orchestration: true, requireAgentIdentity: false,
+        });
+        const reporter = (connect.mock.contexts.at(-1) as Orchestrator).getAuditReporter();
+        connect.mockRestore();
+        const audits = reporter.getAuditsDir();
+        fs.mkdirSync(audits, { recursive: true });
+        const report = path.join(audits, 'gate-security-v1.0.1.md');
+        fs.writeFileSync(report, '| f1 | unsafe eval |');
+        await reporter.recordGate('security', 'security', 'NO-GO', [{ id: 'f1', hallazgo: 'unsafe eval in a.ts', evidencia: 'a.ts', severidad: 'high' } as never]);
+        expect(await reporter.markFindingResolved('f1', 'abc123')).toBe(true);
+        await reporter.markFindingsResolvedByFiles('def456', ['a.ts']);
+        expect(fs.readFileSync(report, 'utf-8')).toBe('| f1 | unsafe eval |');
+    });
+
+    it('the agents a person put in the home folder still load (reading configuration is not persisting)', () => {
         const agents = path.join(home, '.nopersist', 'agents');
         fs.mkdirSync(agents, { recursive: true });
         fs.writeFileSync(path.join(agents, 'mine.json'), JSON.stringify({

@@ -19,20 +19,29 @@ function spending(): LLMProvider {
     } };
 }
 
-function server(opts: { budget?: number; abortInTool?: boolean }) {
+/** A model that answers at once, reporting one million input tokens ($3): over a $0.01 budget, but finished. */
+function answeringExpensively(): LLMProvider {
+    return { async chat(_m, _t, cb) {
+        cb.onMetrics?.(1_000_000, 0);
+        cb.onChunk?.('final answer');
+        cb.onDone({ role: 'assistant', content: 'final answer' });
+    } };
+}
+
+function server(opts: { budget?: number; abortInTool?: boolean; abortOnBudget?: boolean; provider?: LLMProvider }) {
     let engine: AgentEngine | undefined;
     return new AgentMCPServer({
         name: 'analyst', port: 0, tools: [],
         engineFactory: (transport) => {
             engine = createBaseEngine({
                 requireAgentIdentity: false, allowUngovernedTools: true,
-                providers: { mock: spending() }, defaultProvider: 'mock',
+                providers: { mock: opts.provider ?? spending() }, defaultProvider: 'mock',
                 agents: [{ id: 'a', name: 'A', icon: 'A', description: 'a', systemPrompt: 'Work.', allowedTools: ['step'] }], defaultAgent: 'a',
                 tools: [{ name: 'step', description: '', parameters: { type: 'object' }, readOnly: true,
                     execute: async () => { if (opts.abortInTool) engine!.abort(); return 'ok'; } }],
                 transport, workingDir: process.cwd(), maxIterations: 3,
                 ...(opts.budget !== undefined
-                    ? { abortOnBudget: true, observability: { costTracker: { ...pricing, budget: { perRun: opts.budget } } } }
+                    ? { abortOnBudget: opts.abortOnBudget ?? true, observability: { costTracker: { ...pricing, budget: { perRun: opts.budget } } } }
                     : {}),
             });
             return engine;
@@ -43,6 +52,11 @@ function server(opts: { budget?: number; abortInTool?: boolean }) {
 describe('AgentMCPServer: a prompt tool whose run was cut short fails the call', () => {
     it('a run stopped by its budget is an error, not an answer', async () => {
         await expect((server({ budget: 0.01 }) as any).runWithEngine('go')).rejects.toThrow(/budget/i);
+    });
+
+    it('a run over its budget that was not stopped (no abortOnBudget) still answers', async () => {
+        await expect((server({ budget: 0.01, abortOnBudget: false, provider: answeringExpensively() }) as any).runWithEngine('go'))
+            .resolves.toBe('final answer');
     });
 
     it('an aborted run is an error, not an answer', async () => {

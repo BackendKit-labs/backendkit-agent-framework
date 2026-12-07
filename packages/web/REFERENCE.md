@@ -415,8 +415,8 @@ unsub();
 Every trigger has the same three callbacks:
 
 - `buildPrompt(payload)` returns the prompt. `payload` is `undefined` for cron, the parsed body for a webhook, and `job.data` for a queue job.
-- `onComplete(result)` receives `{ sessionId, triggerName, firedAt, durationMs, output, events }`. `output` is the agent's final answer (`RunResult.text`), as the output guardrails left it; the raw stream is in `events`.
-- `onError(err, triggerName)` is called when the run throws.
+- `onComplete(result)` is called when the run finished, and receives `{ sessionId, triggerName, firedAt, durationMs, output, events, budgetExceeded, aborted, errors }`. `output` is the agent's final answer (`RunResult.text`), as the output guardrails left it; the raw stream is in `events`. `budgetExceeded` is true when the run cost more than its budget but was not stopped (no `abortOnBudget`).
+- `onError(err, triggerName)` is called when the run failed: it threw, ended with an error (the provider refused the key, for example), was aborted, or was stopped by its budget. Without it a failed run is silent. A failed queue job is marked failed.
 
 ### Cron trigger (requires `node-cron`)
 

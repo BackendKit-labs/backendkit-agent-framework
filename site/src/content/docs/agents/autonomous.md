@@ -73,6 +73,7 @@ const triggers = new TriggerBus(engineFactory)
     schedule: '*/15 * * * *',
     buildPrompt: () => 'Check all API endpoints and report any that are down.',
     onComplete: ({ output }) => { if (output.includes('DOWN')) pagerduty.alert(output); },
+    onError: (err) => pagerduty.alert(`health check did not run: ${err.message}`),
   })
   .addWebhook({
     name: 'github-pr',
@@ -83,7 +84,7 @@ const triggers = new TriggerBus(engineFactory)
   });
 ```
 
-A webhook answers immediately and the run continues in the background, so use `onComplete` for the result. A webhook needs a `secret` (or an explicit `allowUnsigned: true`): `addWebhook` throws without one, so a route that makes the agent run a prompt cannot be exposed by forgetting it. Webhook routes are authenticated by their signature: the server's `auth` hook (a JWT) does not apply to them, and they are accepted from any host, since a sender like GitHub has no token and does not come from loopback.
+A webhook answers immediately and the run continues in the background, so use `onComplete` for the result. A run that failed (an error such as a refused key, an abort, or a stop by its budget) reaches `onError`, not `onComplete`: give every trigger one, or a check that could not run looks like one that found nothing. A webhook needs a `secret` (or an explicit `allowUnsigned: true`): `addWebhook` throws without one, so a route that makes the agent run a prompt cannot be exposed by forgetting it. Webhook routes are authenticated by their signature: the server's `auth` hook (a JWT) does not apply to them, and they are accepted from any host, since a sender like GitHub has no token and does not come from loopback.
 
 ## Make unattended runs safe
 

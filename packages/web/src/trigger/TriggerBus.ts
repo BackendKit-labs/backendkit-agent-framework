@@ -21,6 +21,15 @@ export interface TriggerResult {
     /** The agent's final answer (`RunResult.text`), as the output guardrails left it: not the raw streamed tokens. */
     output:      string;
     events:      AgentEvent[];
+    /**
+     * The run went over its cost budget. With `abortOnBudget` such a run is stopped and reaches `onError` instead; without it
+     * the run finished, and this tells you it cost more than the budget.
+     */
+    budgetExceeded: boolean;
+    /** Always false here: an aborted run reaches `onError`. */
+    aborted:     boolean;
+    /** Always empty here: a run that ended with an error reaches `onError`. */
+    errors:      string[];
 }
 
 export interface TriggerDefinition {
@@ -31,9 +40,12 @@ export interface TriggerDefinition {
      * For cron triggers payload is undefined; for webhooks it's the parsed body.
      */
     buildPrompt: (payload?: unknown) => string | Promise<string>;
-    /** Called after a successful run. */
+    /** Called after a run that finished: not one that ended with an error, was aborted or was stopped by its budget. */
     onComplete?: (result: TriggerResult) => void | Promise<void>;
-    /** Called when the run throws. */
+    /**
+     * Called when the run fails: it throws, ends with an error (`RunResult.errors`, e.g. the provider refused the key), is
+     * aborted, or is stopped by its budget (`abortOnBudget`). For a queue job, the job is then marked failed.
+     */
     onError?: (err: Error, triggerName: string) => void | Promise<void>;
 }
 
@@ -334,6 +346,10 @@ export class TriggerBus {
             const prompt  = await def.buildPrompt(payload);
 
             const run = await engine.run(prompt);
+            // engine.run() does not throw when the run fails: it says so in the result. A failed run is not a completed one.
+            if (run.errors.length > 0) throw new Error(run.errors[0]);
+            if (run.budgetExceeded && run.aborted) throw new Error('The run was stopped: it went over its cost budget.');
+            if (run.aborted) throw new Error('The run was stopped before it finished.');
 
             const result: TriggerResult = {
                 sessionId,
@@ -343,6 +359,9 @@ export class TriggerBus {
                 // The final answer, as the output guardrails left it; the transport's tokens may still carry what they redacted.
                 output:      run.text,
                 events:      transport.getEvents(),
+                budgetExceeded: run.budgetExceeded,
+                aborted:     run.aborted,
+                errors:      run.errors,
             };
 
             await def.onComplete?.(result);

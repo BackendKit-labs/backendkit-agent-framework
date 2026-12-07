@@ -72,6 +72,7 @@ export function createEngine(transport: CallbackTransport, opts: { provider?: LL
 
 - it reads only repositories under the allowed folders, and git is stopped from walking up out of them into a repository around them;
 - it runs git with `--no-show-signature`: a repository's config (`log.showSignature` with `gpg.program`) would otherwise run a program of its choosing on every signed commit;
+- it runs git with `GIT_NO_LAZY_FETCH=1`: a repository set up as a partial clone would otherwise fetch a missing commit from its remote through a program of its choosing (`core.sshCommand`);
 - git is called directly, never through a shell, by the absolute path found on `PATH` at start-up, and the repository is passed with `-C`, never as the working folder;
 - the starting ref must begin with a letter, digit or `_` (`--output=x` is refused), and the count is 1 to 500.
 

@@ -11,6 +11,8 @@ import type { ToolDefinition } from '@backendkit-labs/agent-core';
  *   default: the server's directory). Git is also stopped from walking up out of a root to find a repository.
  * - `--no-show-signature`: a repository's own config (`log.showSignature` + `gpg.program`) would otherwise run a
  *   program of its choosing on every signed commit.
+ * - `GIT_NO_LAZY_FETCH=1`: a repository set up as a partial clone would otherwise fetch a missing commit from its
+ *   remote, through a program of its choosing (`core.sshCommand`).
  * - A starting ref begins with a letter, digit or `_`: `--output=x` is refused, never read as an option.
  * - Git called directly (no shell), by the absolute path found on PATH at start-up, with the repository passed
  *   with `-C`, never as the working directory.
@@ -47,8 +49,8 @@ export function gitLogTool(opts: GitLogOptions): ToolDefinition {
             if (!roots.some((root) => isInside(repo, root))) {
                 throw new Error(`"${args.cwd}" is not under the repositories this analyst may read`);
             }
-            const max = args.max_commits === undefined ? 20 : Number(args.max_commits);
-            if (!Number.isInteger(max) || max < 1 || max > MAX_COMMITS) throw new Error(`max_commits must be an integer from 1 to ${MAX_COMMITS}`);
+            const max = args.max_commits === undefined ? 20 : args.max_commits;
+            if (typeof max !== 'number' || !Number.isInteger(max) || max < 1 || max > MAX_COMMITS) throw new Error(`max_commits must be an integer from 1 to ${MAX_COMMITS}`);
             const range: string[] = [];
             if (args.from_ref !== undefined) {
                 const ref = String(args.from_ref);
@@ -81,7 +83,7 @@ export function findGit(): string {
 }
 
 function run(git: string, argv: string[], roots: string[]): Promise<string> {
-    const env = { ...process.env, GIT_CEILING_DIRECTORIES: roots.map((r) => path.dirname(r)).join(path.delimiter) };
+    const env = { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_CEILING_DIRECTORIES: roots.map((r) => path.dirname(r)).join(path.delimiter) };
     return new Promise((resolve, reject) => {
         execFile(git, argv, { env, windowsHide: true, maxBuffer: 4 * 1024 * 1024, timeout: 30_000 }, (err, stdout, stderr) => {
             if (err) reject(new Error(`git log failed: ${(stderr || err.message).trim()}`));

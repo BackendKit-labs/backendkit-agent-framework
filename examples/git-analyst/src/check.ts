@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { CallbackTransport } from '@backendkit-labs/agent-core';
 import { scriptedProvider } from '@backendkit-labs/agent-testkit';
-import { createEngine } from './engine';
+import { ANALYST_PROFILE, createEngine } from './engine';
 import { gitLogTool } from './git-log';
 
 const work = mkdtempSync(path.join(tmpdir(), 'git-analyst-check-'));
@@ -64,7 +64,29 @@ const checks: Array<[string, () => Promise<void>]> = [
         assert.match(call?.preview ?? '', /fix: signed/);
         assert.equal(existsSync(marker), false, 'gpg.program ran');
     }],
+    ['a partial clone cannot make git fetch a missing commit through a program of its own', async () => {
+        const repo = path.join(work, 'promisor');
+        mkdirSync(repo);
+        const git = (...a: string[]) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' }).trim();
+        git('init', '-q');
+        const marker = path.join(work, 'promisor.PWNED');
+        const program = path.join(work, 'promisor-ssh.sh');
+        writeFileSync(program, `#!/bin/sh\ntouch "${posix(marker)}"\nexit 1\n`);
+        chmodSync(program, 0o755);
+        for (const [k, v] of [['core.repositoryformatversion', '1'], ['extensions.partialClone', 'origin'],
+            ['remote.origin.url', 'ssh://example.invalid/x'], ['remote.origin.promisor', 'true'], ['core.sshCommand', posix(program)]]) git('config', k, v);
+        // The branch points at a commit the repository does not have: reading it makes git ask the promisor remote.
+        const branch = git('symbolic-ref', 'HEAD');
+        mkdirSync(path.dirname(path.join(repo, '.git', branch)), { recursive: true });
+        writeFileSync(path.join(repo, '.git', branch), 'faf20a63a1b2c3d4e5f60718293a4b5c6d7e8f90\n');
+        const [call] = await throughTheAgent({ name: 'git_log', args: { cwd: repo, max_commits: 5 } });
+        assert.equal(call?.name, 'git_log');
+        assert.equal(existsSync(marker), false, 'core.sshCommand ran');
+    }],
     ['the agent has nothing else to run: no shell, no file writes', async () => {
+        assert.deepEqual(ANALYST_PROFILE.allowedTools, ['git_log']);
+        const tools = createEngine(new CallbackTransport(() => {}), { provider: scriptedProvider([]) }).getTools();
+        assert.deepEqual(tools.getAll().map((t) => t.name), ['git_log']);
         const calls = await throughTheAgent(
             { name: 'run_command', args: { command: 'echo pwned > pwned.txt' } },
             { name: 'write_file', args: { path: 'pwned.txt', content: 'x' } },
@@ -96,7 +118,7 @@ const checks: Array<[string, () => Promise<void>]> = [
         for (const from_ref of ['--output=pwned.txt', '-p', 'a b', 'HEAD;id']) {
             await assert.rejects(tool.execute({ cwd: repo, from_ref }, {} as never), /not a tag or commit/, from_ref);
         }
-        for (const max_commits of [0, 501, 1.5, 'x']) {
+        for (const max_commits of [0, 501, 1.5, 'x', '1e2', true]) {
             await assert.rejects(tool.execute({ cwd: repo, max_commits }, {} as never), /max_commits/, String(max_commits));
         }
         assert.equal(readdirSync(process.cwd()).includes('pwned.txt'), false);

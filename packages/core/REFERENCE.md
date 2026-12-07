@@ -1418,13 +1418,15 @@ Create fire-and-forget agents that run on schedules or in response to events.
 ```typescript
 import { createAutonomousAgent } from '@backendkit-labs/agent-core';
 
+// Takes the options of createBaseEngine (providers, agents, tools, transport...) plus its triggers.
 const standupAgent = createAutonomousAgent({
-  engine:      myEngine,
-  schedule:    '0 9 * * 1-5',  // cron: weekdays at 9 AM
-  buildPrompt: () => 'Generate a daily standup summary from recent git commits and open PRs.',
-  onResult:    (output) => slack.postMessage('#standup', output),
-  onError:     (err) => logger.error('[standup-agent]', err),
+  ...engineOptions,
+  goal:     'Keep the team informed',
+  triggers: [
+    { type: 'schedule', cron: '0 9 * * 1-5', task: 'Generate a daily standup summary from recent git commits and open PRs.' },
+  ],
 });
+// There is no result callback: the run reports through the transport, including an `error` event when it fails.
 
 await standupAgent.start();
 // Stops the cron job

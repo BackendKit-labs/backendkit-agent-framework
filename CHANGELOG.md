@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.54.0 (2026-12-07)
+
+**Un disparo cuyo run falló llega a `onError`, no a `onComplete`.** Minor de `agent-web`, porque cambia el comportamiento ([guía de migración](https://backendkit-agent-framework.vercel.app/guides/migrate-between-versions/)).
+
+- **`TriggerBus`: un run fallido va a `onError`** (#427). Cuenta como fallido el run que:
+  - termina con error (el proveedor rechazó la clave, por ejemplo);
+  - se aborta;
+  - lo corta el presupuesto (`abortOnBudget`).
+
+  Antes, `onComplete` recibía el texto (vacío o parcial) como si el run hubiera terminado. Un job de cola queda ahora marcado como fallido.
+- **`TriggerResult` lleva `budgetExceeded`, `aborted` y `errors`**: un run que se pasó del presupuesto sin cortarse llega a `onComplete` con `budgetExceeded: true`.
+- **`agent-web` necesita `agent-core` 0.42 o posterior** (peer `>=0.42.0 <0.53.0`); antes declaraba 0.24.
+- **Docs:**
+  - el ejemplo de cron de `agent-enterprise` tiene `onError`;
+  - la referencia de `createAutonomousAgent` usa su API real (`triggers`).
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-web` | 0.7.0 | Un run fallido va a `onError`; `TriggerResult` con `budgetExceeded`, `aborted` y `errors` |
+| `create-bk-agent` | 0.24.13 | Los proyectos generados usan `agent-web ^0.7.0` |
+
 ## v0.53.2 (2026-12-07)
 
 **`disablePersistence: true` no escribe nada en disco.** Parche de `agent-coding`.

@@ -70,7 +70,7 @@ export function createEngine(transport: CallbackTransport, opts: { provider?: LL
 
 **3. What it may run.** Served over MCP, there is nobody to ask, and an engine with nobody to ask runs only the tools marked `readOnly`; `git_log` is one. The commits come from `git_log` and not from a shell command because the repository path comes from the caller, and a repository can run programs of its own while its log is read:
 
-- it reads only repositories under the allowed folders, and git is stopped from walking up out of them into a repository around them;
+- it reads only repositories under the allowed folders, given by their top folder: the `.git` folder must be a real folder, also under them, and git is told to read that one (`GIT_DIR`, `GIT_COMMON_DIR`), so a `.git` file, a link or a `commondir` pointing elsewhere is never followed;
 - it runs git with `--no-show-signature`: a repository's config (`log.showSignature` with `gpg.program`) would otherwise run a program of its choosing on every signed commit;
 - it runs git with `GIT_NO_LAZY_FETCH=1`: a repository set up as a partial clone would otherwise fetch a missing commit from its remote through a program of its choosing (`core.sshCommand`);
 - git is called directly, never through a shell, by the absolute path found on `PATH` at start-up, and the repository is passed with `-C`, never as the working folder;

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { ToolDefinition } from '@backendkit-labs/agent-core';
 
@@ -8,7 +8,9 @@ import type { ToolDefinition } from '@backendkit-labs/agent-core';
  * only picks a repository, a count and a starting ref.
  *
  * - Only repositories under the allowed roots (`GIT_ANALYST_REPOS`, separated by the system path delimiter;
- *   default: the server's directory). Git is also stopped from walking up out of a root to find a repository.
+ *   default: the server's directory), given by their top folder: it must hold a real `.git` folder, also under a
+ *   root, and git is told to read that one (`GIT_DIR`, `GIT_COMMON_DIR`). A `.git` file or a `commondir` pointing
+ *   elsewhere is never followed, and git never walks up to a repository around the folder.
  * - `--no-show-signature`: a repository's own config (`log.showSignature` + `gpg.program`) would otherwise run a
  *   program of its choosing on every signed commit.
  * - `GIT_NO_LAZY_FETCH=1`: a repository set up as a partial clone would otherwise fetch a missing commit from its
@@ -49,6 +51,7 @@ export function gitLogTool(opts: GitLogOptions): ToolDefinition {
             if (!roots.some((root) => isInside(repo, root))) {
                 throw new Error(`"${args.cwd}" is not under the repositories this analyst may read`);
             }
+            const gitDir = repositoryDir(repo, roots);
             const max = args.max_commits === undefined ? 20 : args.max_commits;
             if (typeof max !== 'number' || !Number.isInteger(max) || max < 1 || max > MAX_COMMITS) throw new Error(`max_commits must be an integer from 1 to ${MAX_COMMITS}`);
             const range: string[] = [];
@@ -58,9 +61,23 @@ export function gitLogTool(opts: GitLogOptions): ToolDefinition {
                 range.push(`${ref}..HEAD`);
             }
             const argv = ['--no-pager', '-C', repo, 'log', '--no-show-signature', '--format=%h %s', `-n${max}`, ...range];
-            return run(git, argv, roots);
+            return run(git, argv, gitDir);
         },
     };
+}
+
+/**
+ * The `.git` folder of `repo`, found without asking git: asking would already follow a `.git` file to wherever it
+ * points (another repository, a network path). It must be a real folder inside the allowed roots.
+ */
+function repositoryDir(repo: string, roots: string[]): string {
+    const dir = path.join(repo, '.git');
+    let isDir = false;
+    try { isDir = statSync(dir).isDirectory(); } catch { /* missing */ }
+    if (!isDir) throw new Error(`"${repo}" is not a git repository (it has no .git folder)`);
+    const real = canonical(dir);
+    if (!roots.some((root) => isInside(real, root))) throw new Error(`"${repo}/.git" is not under the repositories this analyst may read`);
+    return real;
 }
 
 /** The allowed roots from the environment: `GIT_ANALYST_REPOS`, else `fallback`. */
@@ -82,8 +99,9 @@ export function findGit(): string {
     throw new Error('git was not found on PATH');
 }
 
-function run(git: string, argv: string[], roots: string[]): Promise<string> {
-    const env = { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_CEILING_DIRECTORIES: roots.map((r) => path.dirname(r)).join(path.delimiter) };
+function run(git: string, argv: string[], gitDir: string): Promise<string> {
+    // GIT_DIR: git reads this folder and looks for no other. GIT_COMMON_DIR: and not the one its `commondir` file names.
+    const env = { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_DIR: gitDir, GIT_COMMON_DIR: gitDir };
     return new Promise((resolve, reject) => {
         execFile(git, argv, { env, windowsHide: true, maxBuffer: 4 * 1024 * 1024, timeout: 30_000 }, (err, stdout, stderr) => {
             if (err) reject(new Error(`git log failed: ${(stderr || err.message).trim()}`));

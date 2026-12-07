@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { CallbackTransport } from '@backendkit-labs/agent-core';
@@ -104,6 +104,34 @@ const checks: Array<[string, () => Promise<void>]> = [
         await assert.rejects(tool.execute({ cwd: hostileRepo('outside').repo }, {} as never), /not under/);
         await assert.rejects(tool.execute({ cwd: `${allowed}-evil` }, {} as never), /not under/);
         await assert.rejects(tool.execute({ cwd: path.join(allowed, '..', 'outside') }, {} as never), /not under/);
+    }],
+    ['a folder inside a root cannot point git at a repository outside it', async () => {
+        const outside = path.join(work, 'secret');
+        mkdirSync(outside);
+        const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-C', cwd, ...a], { encoding: 'utf8' }).trim();
+        git(outside, 'init', '-q');
+        git(outside, 'config', 'user.email', 'check@example.invalid');
+        git(outside, 'config', 'user.name', 'check');
+        git(outside, 'commit', '-q', '--allow-empty', '-m', 'SECRET outside');
+        const root = path.join(work, 'root');
+        // A .git file that says where the repository is.
+        const viaGitfile = path.join(root, 'gitfile');
+        mkdirSync(viaGitfile, { recursive: true });
+        writeFileSync(path.join(viaGitfile, '.git'), `gitdir: ${posix(path.join(outside, '.git'))}\n`);
+        // A repository whose commondir is another repository.
+        const viaCommondir = path.join(root, 'commondir');
+        mkdirSync(viaCommondir);
+        git(viaCommondir, 'init', '-q');
+        writeFileSync(path.join(viaCommondir, '.git', 'commondir'), `${posix(path.join(outside, '.git'))}\n`);
+        // A .git folder that is a link (a junction on Windows) to another repository.
+        const viaLink = path.join(root, 'link');
+        mkdirSync(viaLink);
+        symlinkSync(path.join(outside, '.git'), path.join(viaLink, '.git'), 'junction');
+        const tool = gitLogTool({ roots: [root] });
+        await assert.rejects(tool.execute({ cwd: viaGitfile }, {} as never), /no \.git folder/, 'gitfile');
+        await assert.rejects(tool.execute({ cwd: viaLink }, {} as never), /not under/, 'link');
+        const out = await tool.execute({ cwd: viaCommondir }, {} as never).catch((e: Error) => e.message);
+        assert.doesNotMatch(out, /SECRET/, 'commondir');
     }],
     ['git does not walk up out of an allowed root into the repository around it', async () => {
         const { repo, marker } = hostileRepo('outer');

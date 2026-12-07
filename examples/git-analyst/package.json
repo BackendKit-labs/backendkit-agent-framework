@@ -12,12 +12,13 @@
     "check": "tsx src/check.ts"
   },
   "dependencies": {
-    "@backendkit-labs/agent-coding": "^0.32.21",
     "@backendkit-labs/agent-core": "^0.52.0",
+    "@backendkit-labs/agent-providers": "^0.3.22",
     "@backendkit-labs/mcp-server": "^0.19.20",
     "zod": "^4.6.6"
   },
   "devDependencies": {
+    "@backendkit-labs/agent-testkit": "^0.1.24",
     "@types/node": "^20.0.0",
     "esbuild": "^0.28.1",
     "tsx": "^4.0.0",

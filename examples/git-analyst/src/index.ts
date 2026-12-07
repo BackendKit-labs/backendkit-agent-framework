@@ -1,12 +1,10 @@
 #!/usr/bin/env node
 import { AgentMCPServer } from '@backendkit-labs/mcp-server';
-import { createCodingEngineFromConfig } from '@backendkit-labs/agent-coding';
 import type { CallbackTransport } from '@backendkit-labs/agent-core';
 import { z } from 'zod';
-import { engineOptions } from './engine';
+import { CWD, createEngine } from './engine';
 
 const PORT = parseInt(process.env.PORT ?? '3010', 10);
-const CWD  = process.env.AGENT_CWD ?? process.cwd();
 
 const server = new AgentMCPServer({
     name:    'git-analyst',
@@ -21,7 +19,7 @@ const server = new AgentMCPServer({
                 max_commits: z.number().optional().describe('Number of commits to analyze (default 20)'),
             },
             buildPrompt: ({ cwd, max_commits }: { cwd?: string; max_commits?: number }) =>
-                `Run the command: git -C "${cwd ?? CWD}" log --oneline -${max_commits ?? 20}\n` +
+                `Call git_log with ${JSON.stringify({ cwd: cwd ?? CWD, max_commits: max_commits ?? 20 })}\n` +
                 `Then write a concise summary grouped by: Features, Bug Fixes, and Chores. Be brief.`,
         },
         {
@@ -42,12 +40,9 @@ const server = new AgentMCPServer({
                 from_tag: z.string().optional().describe('Starting tag or commit SHA (e.g. v1.0.0)'),
             },
             buildPrompt: ({ cwd, from_tag }: { cwd?: string; from_tag?: string }) => {
-                const dir = cwd ?? CWD;
-                const logCmd = from_tag
-                    ? `git -C "${dir}" log --oneline ${from_tag}..HEAD`
-                    : `git -C "${dir}" log --oneline -30`;
+                const args = from_tag ? { cwd: cwd ?? CWD, from_ref: from_tag } : { cwd: cwd ?? CWD, max_commits: 30 };
                 return (
-                    `Run: ${logCmd}\n` +
+                    `Call git_log with ${JSON.stringify(args)}\n` +
                     `Then generate professional release notes in markdown format. ` +
                     `Sections: ## Features, ## Bug Fixes, ## Breaking Changes. ` +
                     `Skip commits with no user-facing impact.`
@@ -55,8 +50,7 @@ const server = new AgentMCPServer({
             },
         },
     ],
-    engineFactory: (transport: CallbackTransport) =>
-        createCodingEngineFromConfig(engineOptions(transport)),
+    engineFactory: (transport: CallbackTransport) => createEngine(transport),
 });
 
 process.on('SIGINT', () => {

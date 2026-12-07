@@ -441,6 +441,7 @@ const triggers = new TriggerBus(enterprise.engineFactory)
     schedule:    '0 9 * * 1',
     buildPrompt: () => 'Summarize the knowledge base updates of the past week.',
     onComplete:  (result) => intranet.post('/announcements', result.output),
+    onError:     (err) => logger.error('[weekly-digest] did not run', err),
   });
 
 // Pick up new vault notes every night (incremental: only changed notes are embedded)

@@ -1,7 +1,22 @@
 import { createAutonomousAgent, selfAssertedIdentities } from '@backendkit-labs/agent-core';
-import type { AgentIdentityProvider, AutonomousAgent, AutonomousAgentOptions } from '@backendkit-labs/agent-core';
+import type { AgentIdentityProvider, AutonomousAgent, AutonomousAgentOptions, ToolPolicy } from '@backendkit-labs/agent-core';
 import { createAvalTools } from '@backendkit-labs/aval-tools';
 import { buildProfile } from './profile';
+
+/**
+ * Qué puede ejecutar el agente sin preguntar a nadie: corre solo, por cron, así que no hay a quién preguntar.
+ * Exactamente las tools de su perfil; cualquier otra se deniega. Cada gasto lo sigue decidiendo AVAL
+ * (autoriza, retiene para un humano o deniega): esta política dice qué puede intentar el agente, no cuánto gasta.
+ * Desde agent-core 0.51, un motor sin política ni aprobador rechaza toda tool que no sea `readOnly`.
+ */
+export function schedulerPolicy(allowed: readonly string[]): ToolPolicy {
+    const names = new Set(allowed);
+    return {
+        decide: (_principal, call) => names.has(call.tool.name)
+            ? { effect: 'allow', reason: 'tool del agente de pagos programados' }
+            : { effect: 'deny', reason: `"${call.tool.name}" no es una tool del agente de pagos programados` },
+    };
+}
 
 export interface SchedulerAgentOptions {
     /** Modelos disponibles y cuál usar. En producción un `DeepSeekProvider`; en las pruebas, uno guionizado. */
@@ -40,12 +55,14 @@ export interface SchedulerAgentOptions {
 export function buildSchedulerAgent(opts: SchedulerAgentOptions): AutonomousAgent {
     // pay, check_payment y list_own_history, del paquete de npm.
     const avalTools = createAvalTools({ baseUrl: opts.avalUrl });
+    const profile = buildProfile(opts.avalKey);
 
     return createAutonomousAgent({
         providers: opts.providers,
         defaultProvider: opts.defaultProvider,
-        agents: [buildProfile(opts.avalKey)],
+        agents: [profile],
         tools: [...avalTools],
+        policy: schedulerPolicy(profile.allowedTools ?? []),
         identity: { userId: opts.actsFor },
         agentIdentity: opts.agentIdentity ?? selfAssertedIdentities(),
         ...(opts.transport ? { transport: opts.transport } : {}),

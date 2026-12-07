@@ -8,10 +8,45 @@ import { execFileSync } from 'child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import type { ToolDefinition } from '@backendkit-labs/agent-core';
+import { CallbackTransport, type Approver, type ApprovalRequest, type ToolDefinition } from '@backendkit-labs/agent-core';
+import { scriptedProvider } from '@backendkit-labs/agent-testkit';
 import {
     gitStatus, gitLog, gitShow, gitCheckout, gitCommit, gitRebase, gitBranch, gitAdd, READ_ONLY_GIT_TOOLS, ALL_GIT_TOOLS,
 } from './tools/git-tools';
+import { createGitEngine } from './engine';
+import type { Config } from './config';
+
+const offlineConfig: Config = { llmApiKey: 'offline', llmBaseUrl: 'http://127.0.0.1:9', llmModel: 'scripted', structuredOutput: 'none', readOnly: false };
+
+/** The orchestrator hands a commit to the committer, which checks the status, stages and commits. */
+async function commitThroughTheAgent(repo: string, approver?: Approver) {
+    const file = `f-${Date.now()}.txt`;
+    writeFileSync(join(repo, file), 'x\n');
+    const provider = scriptedProvider([
+        { tool_calls: [{ id: 'o1', name: 'ask_agent', args: { agent_id: 'committer', question: `commit ${file}` } }] },
+        { tool_calls: [{ id: 'c1', name: 'git_status', args: { cwd: repo } }] },
+        { tool_calls: [{ id: 'c2', name: 'git_add', args: { cwd: repo, files: [file] } }] },
+        { tool_calls: [{ id: 'c3', name: 'git_commit', args: { cwd: repo, message: `chore: add ${file}` } }] },
+        { content: 'done' },
+        { content: 'done' },
+    ]);
+    const engine = createGitEngine(new CallbackTransport(() => {}), { config: offlineConfig, provider, userId: 'check', ...(approver ? { approver } : {}) });
+    const result = await engine.run(`commit ${file}`);
+    return { calls: result.toolCalls.map((c) => `${c.name}:${c.success}`), file };
+}
+
+/** An approver that answers `decision` and records which tools it was asked about. */
+function answering(decision: 'approve' | 'reject') {
+    const asked: string[] = [];
+    const approver: Approver = {
+        ref: { kind: 'human', id: 'check' },
+        request: async (req: ApprovalRequest) => {
+            if (req.subject.kind === 'tool_call' && 'call' in req.subject) asked.push(req.subject.call.tool.name);
+            return { decision, by: { kind: 'human', id: 'check' }, at: new Date().toISOString() };
+        },
+    };
+    return { approver, asked };
+}
 
 const run = (tool: ToolDefinition, args: Record<string, unknown>) => tool.execute(args, {} as never);
 const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe' }).toString();
@@ -59,6 +94,28 @@ const checks: Array<[string, () => Promise<void>]> = [
         const names = READ_ONLY_GIT_TOOLS.map((t) => t.name).sort();
         assert.deepEqual(names, ['git_blame', 'git_diff', 'git_log', 'git_reflog', 'git_show', 'git_status']);
         assert.ok(ALL_GIT_TOOLS.length > READ_ONLY_GIT_TOOLS.length);
+        // The engine runs a tool unasked only when it says so: exactly these declare it.
+        assert.deepEqual(ALL_GIT_TOOLS.filter((t) => t.readOnly).map((t) => t.name).sort(), names);
+    }],
+    ['with nobody to ask, the agent reads the repository but does not change it', async () => {
+        const before = sh(dir, 'rev-list', '--count', 'HEAD');
+        const { calls } = await commitThroughTheAgent(dir);
+        assert.deepEqual(calls, ['git_status:true', 'git_add:false', 'git_commit:false', 'ask_agent:true']);
+        assert.equal(sh(dir, 'rev-list', '--count', 'HEAD'), before);
+    }],
+    ['with an approver, it asks before each change, never before a read, and the commit lands', async () => {
+        const { approver, asked } = answering('approve');
+        const { calls, file } = await commitThroughTheAgent(dir, approver);
+        assert.deepEqual(calls, ['git_status:true', 'git_add:true', 'git_commit:true', 'ask_agent:true']);
+        assert.deepEqual(asked, ['git_add', 'git_commit']);
+        assert.match(sh(dir, 'log', '-1', '--format=%s'), new RegExp(file.replace('.', '\\.')));
+    }],
+    ['a rejected change does not run', async () => {
+        const before = sh(dir, 'rev-list', '--count', 'HEAD');
+        const { approver } = answering('reject');
+        const { calls } = await commitThroughTheAgent(dir, approver);
+        assert.deepEqual(calls, ['git_status:true', 'git_add:false', 'git_commit:false', 'ask_agent:true']);
+        assert.equal(sh(dir, 'rev-list', '--count', 'HEAD'), before);
     }],
 ];
 

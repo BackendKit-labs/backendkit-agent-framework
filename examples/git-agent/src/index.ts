@@ -1,5 +1,5 @@
 import * as readline from 'readline';
-import { CallbackTransport, StructuredOutputError } from '@backendkit-labs/agent-core';
+import { CallbackTransport, StructuredOutputError, type Approver } from '@backendkit-labs/agent-core';
 import { createGitEngine } from './engine';
 import { repoReport } from './report';
 
@@ -21,14 +21,30 @@ const transport = new CallbackTransport((event) => {
     }
 });
 
-const engine = createGitEngine(transport);
+const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+
+// Reads run unasked; anything that changes the repository (add, commit, branch, reset, push…) asks you first.
+const user = process.env.USERNAME ?? process.env.USER ?? 'me';
+const askAtTheTerminal: Approver = {
+    ref: { kind: 'human', id: user },
+    request: (req) => new Promise((resolve) => {
+        const what = req.subject.kind === 'tool_call' && 'call' in req.subject
+            ? `${req.subject.call.tool.name} ${JSON.stringify(req.subject.call.args)}`
+            : req.reason;
+        rl.question(`\n⚠  ${what}\n   Allow? [y/N] `, (answer) => resolve({
+            decision: /^y(es)?$/i.test(answer.trim()) ? 'approve' : 'reject',
+            by: { kind: 'human', id: user },
+            at: new Date().toISOString(),
+        }));
+    }),
+};
+
+const engine = createGitEngine(transport, { userId: user, approver: askAtTheTerminal });
 
 function usageLine(): string {
     const cost = engine.observability?.getRunCost() ?? 0;
     return `   ↑ ${inputTokens} ↓ ${outputTokens} tokens${cost > 0 ? ` · $${cost.toFixed(4)}` : ''}`;
 }
-
-const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 
 async function handle(input: string): Promise<void> {
     if (input.startsWith('/report')) {

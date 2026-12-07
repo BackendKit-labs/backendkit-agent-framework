@@ -77,6 +77,12 @@ npm test
 Lo que sigue sin probarse en automático es el modelo real (cuesta dinero cada corrida) y los triggers de
 webhook y evento. Para ver el agente contra un AVAL de verdad, ver [04 · Variables de entorno](./docs/04-variables-de-entorno.md).
 
+## Qué puede ejecutar sin preguntar
+
+Corre solo, por cron: no hay nadie a quien preguntar. `schedulerPolicy` (en `src/agent.ts`) le permite exactamente las
+tools de su perfil y deniega cualquier otra. Cuánto se gasta lo sigue decidiendo AVAL en cada `pay`. Sin esa política,
+`agent-core` 0.51 o posterior rechazaría todas sus tools que no son `readOnly`, `pay` incluida.
+
 ## Limitaciones conocidas
 
 Ver [05 · Limitaciones](./docs/05-limitaciones.md) — entre otras: el origen de pagos no tiene

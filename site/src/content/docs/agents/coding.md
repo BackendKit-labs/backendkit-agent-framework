@@ -88,7 +88,7 @@ console.log(result.toolCalls.map(c => `${c.name}:${c.success}`));
 | `security` | OWASP, vulnerabilities, auth, hardening |
 | `qa-engineer` | Unit, integration and e2e tests |
 
-Orchestration routes a task to the right one, or you select an agent yourself. You can add your own profiles as files (`~/.<appName>/agents/<id>.json`, or `.<appName>/agents/` in a trusted project); the first run copies the built-in ones there, so you can edit them too.
+Orchestration routes a task to the right one, or you select an agent yourself. You can add your own profiles as files (`~/.<appName>/agents/<id>.json`, or `.<appName>/agents/` in a trusted project); the built-in ones are copied there on start. Edit a built-in's prompt (its `.md`), and your edit stays; its `.json` (tools, delegation) is rewritten on every start, so to change those, make a profile of your own with another id.
 
 ## The tools
 

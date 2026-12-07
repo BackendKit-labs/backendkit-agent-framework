@@ -52,6 +52,8 @@ const server = new AgentMCPServer({
 });
 ```
 
+Nobody can be asked to approve what such an agent does, so its engine runs only the tools its [policy](../../concepts/governance/) allows; without one, only tools marked `readOnly`. The prompt above needs a way to read the log: the [git-analyst example](../../examples/git-analyst/) gives it a read-only `git_log` tool rather than a shell.
+
 If you do not want a model between the caller and the tool, `createToolServer` exposes plain tools that run **directly**. See [MCP](../../concepts/mcp/).
 
 ## To other agents: `agent-protocol`

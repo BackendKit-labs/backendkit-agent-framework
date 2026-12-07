@@ -51,7 +51,7 @@ function copyDir(src: string, dst: string): void {
  */
 export const GENERATED_DEP_RANGES = {
     '@backendkit-labs/mcp-server': '^0.19.4',
-    '@backendkit-labs/agent-web':  '^0.6.0',
+    '@backendkit-labs/agent-web':  '^0.7.0',
     '@backendkit-labs/agent-testkit': '^0.1.0',
     '@backendkit-labs/agent-enterprise': '^0.12.0',
 } as const;

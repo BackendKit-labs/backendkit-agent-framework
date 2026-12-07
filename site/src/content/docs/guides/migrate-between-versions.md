@@ -1,6 +1,6 @@
 ---
 title: Migrate between versions
-description: What broke in each breaking release of agent-core, agent-coding and agent-sandbox, and what to change in your code.
+description: What broke in each breaking release of agent-core, agent-coding, agent-sandbox and agent-web, and what to change in your code.
 ---
 
 Before 1.0, a minor bump is a breaking one: `^0.39.0` does not cover `0.40.0`. This page lists the breaking releases in order, so you can jump several at once. For each one: what changed and what you change.
@@ -9,6 +9,15 @@ Before 1.0, a minor bump is a breaking one: `^0.39.0` does not cover `0.40.0`. T
 1. Raise the dependency ranges in `package.json` and install.
 2. Run `tsc`, then **run your tests**. The compiler catches renamed imports; it does not catch [a change of behavior](#validation-throws-since-agent-core-034).
 :::
+
+## A trigger whose run failed reaches `onError` (agent-web 0.7)
+
+A `TriggerBus` trigger (cron, webhook, queue) used to call `onComplete` with the run's text, `''` or partial, when the run had failed: it ended with an error (the provider refused the key, for example), was aborted, or was stopped by its budget (`abortOnBudget`). `onError` was called only when something threw. Now each of those reaches `onError` with the reason, and a queue job is marked failed. `TriggerResult` also has `budgetExceeded`, `aborted` and `errors`: a run that cost more than its budget but was not stopped still reaches `onComplete`, with `budgetExceeded: true`.
+
+- **A trigger without `onError`:** add one. Without it a failed run is silent, as before, but it no longer looks like a run that found nothing.
+- **Code that checked `output === ''` in `onComplete` to detect a failure:** move it to `onError`.
+- **Code that builds a `TriggerResult` (a test fake):** add the three fields.
+- **agent-core:** agent-web 0.7 needs agent-core 0.42 or later.
 
 ## A delegate with no final answer is an error (agent-core 0.52)
 

@@ -90,6 +90,8 @@ export interface CodingLearningOptions {
     projectRoot?: string;
     /** Repetitions that make a pattern. Default 3. */
     threshold?: number;
+    /** Keep it in memory only: nothing is written, and it is gone when the process ends. */
+    inMemory?: boolean;
 }
 
 /**
@@ -98,9 +100,8 @@ export interface CodingLearningOptions {
  * can approve from another terminal.
  */
 export function createCodingLearning(options: CodingLearningOptions): Learning {
-    const dir = join(getProjectDir(options.appName, options.projectRoot), 'learning');
     return createLearning({
-        dir,
+        ...(options.inMemory ? {} : { dir: join(getProjectDir(options.appName, options.projectRoot), 'learning') }),
         ruleFor: policyRuleFor,
         ...(options.threshold !== undefined ? { threshold: options.threshold } : {}),
     });

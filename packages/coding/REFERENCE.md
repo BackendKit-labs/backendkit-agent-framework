@@ -44,7 +44,7 @@ interface CodingEngineOptions {
   appName?:               string;       // default: 'bk-agent' — used for ~/.{appName}/
 
   // Persistence
-  disablePersistence?:    boolean;      // skip ProjectStore (useful for testing)
+  disablePersistence?:    boolean;      // write nothing of its own to disk (served engines, tests)
 
   // MCP servers
   mcpServers?:            MCPServerConfig[];

@@ -125,6 +125,8 @@ An agent that edits files and runs commands is the case governance exists for:
 - **MCP servers** as extra tools (`mcpServers`).
 - **`AGENT.md`**: a file in the project that the agent reads at the start of every session, with the stack, the conventions and the rules for that repository.
 
+All that state lives in `~/.<appName>` (memory, history, learning, audit reports, the seeded agents and skills). With `disablePersistence: true` the engine writes none of it, and none in the project: learning and the audit gates stay in memory and end with the process, and no report is written. Your own profiles in `~/.<appName>/agents` still load. Use it for an engine you serve to others, and in tests.
+
 The `coding` architecture of `create-bk-agent` scaffolds a project with all of this and a terminal REPL.
 
 Reference: the [`agent-coding` page](../../packages/coding/).

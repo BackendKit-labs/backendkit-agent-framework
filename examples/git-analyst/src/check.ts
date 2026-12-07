@@ -4,10 +4,15 @@
  *   npm run check
  */
 import assert from 'node:assert/strict';
-import type { ToolCall, ToolDefinition } from '@backendkit-labs/agent-core';
-import { gitAnalystPolicy } from './policy';
+import { CallbackTransport, type ToolCall, type ToolDefinition, type ToolPolicy } from '@backendkit-labs/agent-core';
+import { engineOptions } from './engine';
 
-const policy = gitAnalystPolicy();
+// The policy the server's engines are built with (index.ts passes engineOptions to createCodingEngineFromConfig).
+const policy = engineOptions(new CallbackTransport(() => {})).policy as ToolPolicy | undefined;
+if (!policy || typeof policy.decide !== 'function') {
+    console.log('FAIL the server engine has no policy: with nobody to ask, run_command is refused');
+    process.exit(1);
+}
 const decide = async (name: string, args: Record<string, unknown> = {}, readOnly = false) =>
     (await policy.decide({ userId: 'check' } as never, { tool: { name, readOnly } as ToolDefinition, args } as ToolCall)).effect;
 const cmd = (command: string) => decide('run_command', { command });
@@ -37,6 +42,12 @@ const checks: Array<[string, () => Promise<void>]> = [
             'git -C "/r; rm -rf ~" log --oneline -5',
             'git -C "/r" log --oneline v1.0..HEAD\nrm -rf /',
             'git -C "/r" log --oneline %PATH%',
+            'git log\ntouch x',
+            'git log --oneline -5\rtouch x',
+            'git -C\ntouch log',
+            'git log\tx\u0000',
+            'git log --oneline -5 touch x',
+            'git -C /r/* log --oneline -5',
         ]) assert.equal(await cmd(c), 'deny', JSON.stringify(c));
     }],
     ['git log options that write or execute are denied', async () => {

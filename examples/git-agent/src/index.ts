@@ -29,7 +29,7 @@ const askAtTheTerminal: Approver = {
     ref: { kind: 'human', id: user },
     request: (req) => new Promise((resolve) => {
         const what = req.subject.kind === 'tool_call' && 'call' in req.subject
-            ? `${req.subject.call.tool.name} ${JSON.stringify(req.subject.call.args).slice(0, 160)}`
+            ? `${req.subject.call.tool.name} ${JSON.stringify(req.subject.call.args)}`
             : req.reason;
         rl.question(`\n⚠  ${what}\n   Allow? [y/N] `, (answer) => resolve({
             decision: /^y(es)?$/i.test(answer.trim()) ? 'approve' : 'reject',

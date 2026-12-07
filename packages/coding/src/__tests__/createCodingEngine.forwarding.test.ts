@@ -96,6 +96,17 @@ describe('createCodingEngine option forwarding', () => {
         expect(base.map(t => t.name)).not.toContain('deploy_preview');
     });
 
+    it('extraTools are offered to every agent: a tool no agent may call is a tool nobody can use', () => {
+        const extra = { name: 'deploy_preview', description: 'x', parameters: { type: 'object' }, readOnly: true, execute: async () => 'ok' };
+        createCodingEngine({ providers: { ollama: {} } as never, defaultProvider: 'ollama', disablePersistence: true, extraTools: [extra as never] });
+        const agents = (core.createBaseEngine as jest.Mock).mock.calls.at(-1)![0].agents as Array<{ id: string; allowedTools: string[] }>;
+        expect(agents.map(a => a.id)).toContain('general');
+        for (const a of agents) expect(a.allowedTools).toContain('deploy_preview');
+        createCodingEngine({ providers: { ollama: {} } as never, defaultProvider: 'ollama', disablePersistence: true });
+        const without = (core.createBaseEngine as jest.Mock).mock.calls.at(-1)![0].agents as Array<{ allowedTools: string[] }>;
+        for (const a of without) expect(a.allowedTools).not.toContain('deploy_preview');
+    });
+
     it('forwards the Anthropic cache and thinking options to the provider (ADR-0004)', () => {
         createCodingEngine({
             providers: { anthropic: { apiKey: 'k', maxTokens: 4000, cache: 'auto', cacheTtl: '1h', thinking: { budgetTokens: 2000 } } } as never,

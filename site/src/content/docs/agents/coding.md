@@ -77,18 +77,18 @@ console.log(result.toolCalls.map(c => `${c.name}:${c.success}`));
 
 | Agent | Specialty |
 |---|---|
-| `general` | General purpose, the default starting point |
-| `architect` | System design, ADRs, architecture decisions |
-| `backend-agent` | APIs, server logic, databases |
-| `frontend-agent` | React, CSS, accessibility, UX |
-| `devops-agent` | CI/CD, Docker, Kubernetes, infra |
-| `database-agent` | SQL, indexes, migrations, query tuning |
-| `security-reviewer` | Security audits, OWASP, threat modeling |
-| `qa-engineer` | Test strategy, edge cases, QA reviews |
-| `documentation-agent` | Docs, READMEs, API docs, changelogs |
-| `refactoring-agent` | Code cleanup, technical debt, design patterns |
+| `general` | The default starting point: analyzes the request and delegates to the specialists |
+| `coder` | Implementation: writes files, runs commands, carries out plans |
+| `project-manager` | The init workflow: design, specification, security, roadmap and `AGENT.md` |
+| `architecture` | System design, DDD, microservices, ADRs |
+| `backend` | APIs, controllers, services, ORMs, migrations |
+| `frontend` | React, Vue, components, CSS, UI/UX |
+| `data` | SQL, indexes, ETL, pipelines, ML |
+| `infrastructure` | Docker, Kubernetes, CI/CD, Terraform, cloud |
+| `security` | OWASP, vulnerabilities, auth, hardening |
+| `qa-engineer` | Unit, integration and e2e tests |
 
-Orchestration routes a task to the right one, or you select an agent yourself. You can add your own profiles.
+Orchestration routes a task to the right one, or you select an agent yourself. You can add your own profiles as files (`~/.<appName>/agents/<id>.json`, or `.<appName>/agents/` in a trusted project); the built-in ones are copied there on start. Edit a built-in's prompt (its `.md`), and your edit stays; its `.json` (tools, delegation) is rewritten on every start, so to change those, make a profile of your own with another id.
 
 ## The tools
 
@@ -96,7 +96,7 @@ Orchestration routes a task to the right one, or you select an agent yourself. Y
 
 ## Your own tools
 
-`createCodingEngine({ extraTools: [myTool] })` adds tools of yours after the coding tools. A tool with the name of an existing one does **not** replace it. To replace or wrap a built-in (to add a path check, say), use the registry of the engine:
+`createCodingEngine({ extraTools: [myTool] })` adds tools of yours after the coding tools and offers them to every agent; whether a call runs is still up to the policy, the approver and the sandbox. A tool with the name of an existing one does **not** replace it. To replace or wrap a built-in (to add a path check, say), use the registry of the engine:
 
 ```ts
 const engine = createCodingEngine({ agentIdentity: selfAssertedIdentities(), identity: { userId: 'me' }, /* ... */ });

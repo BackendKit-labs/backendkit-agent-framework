@@ -457,7 +457,8 @@ export interface CodingEngineOptions {
      */
     extraSkills?: Skill[];
     /**
-     * Extra tool definitions appended to CODING_TOOLS.
+     * Extra tool definitions appended to CODING_TOOLS, and offered to every agent (each one's `allowedTools` gets their
+     * names). What may actually run is still decided by the policy, the approver and the sandbox.
      *
      * Tools with an existing name are **not** replaced here: to override a builtin,
      * use `engine.getTools()` (`unregister(name)` + `register(definition)`), which is
@@ -648,11 +649,16 @@ export function createCodingEngine(opts: CodingEngineOptions): ReturnType<typeof
 
     // Agents that can run commands also get the job tools when jobs are on.
     const jobTools = ['job_output', 'job_list', 'job_kill'];
-    const engineAgents = opts.jobs
+    const withJobs = opts.jobs
         ? allAgents.map(a => a.allowedTools.includes('run_command')
             ? { ...a, allowedTools: [...new Set([...a.allowedTools, ...jobTools])] }
             : a)
         : allAgents;
+    // Every agent is offered the extraTools: registered but on no agent's list, the model would never see them.
+    const extraNames = (opts.extraTools ?? []).map(t => t.name);
+    const engineAgents = extraNames.length
+        ? withJobs.map(a => ({ ...a, allowedTools: [...new Set([...a.allowedTools, ...extraNames])] }))
+        : withJobs;
 
     // ── Delegate engine assembly to createBaseEngine ──────────────────────────
     return createBaseEngine({

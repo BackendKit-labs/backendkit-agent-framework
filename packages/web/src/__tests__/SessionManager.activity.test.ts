@@ -6,7 +6,7 @@ import type { SessionMetaStore } from '../store/SessionMetaStore';
 function socket(): WebSocket {
     return { on: jest.fn(), send: jest.fn(), close: jest.fn(), readyState: 1 } as unknown as WebSocket;
 }
-const engine = () => ({ run: jest.fn(), abort: jest.fn(), use: jest.fn(), getTools: jest.fn().mockReturnValue([]) }) as unknown as AgentEngine;
+const engine = () => ({ run: jest.fn(), abort: jest.fn(), clearHistory: jest.fn(), use: jest.fn(), getTools: jest.fn().mockReturnValue([]) }) as unknown as AgentEngine;
 function store() {
     return {
         set: jest.fn().mockResolvedValue(undefined),

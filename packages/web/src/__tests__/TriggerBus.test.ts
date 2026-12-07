@@ -16,6 +16,7 @@ function makeEngine(): jest.Mocked<AgentEngine> {
         // engine.run resolves to a RunResult, as the real engine does: TriggerResult.output is its text.
         run:      jest.fn().mockResolvedValue({ text: 'ok', toolCalls: [], errors: [], aborted: false, budgetExceeded: false, systemPrompts: [] }),
         abort:    jest.fn(),
+        clearHistory: jest.fn(),
         use:      jest.fn(),
         getTools: jest.fn().mockReturnValue([]),
     } as unknown as jest.Mocked<AgentEngine>;

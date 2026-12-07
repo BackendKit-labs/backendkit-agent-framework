@@ -93,6 +93,9 @@ export class SessionManager {
         }
 
         const engine = this.engineFactory(id, transport, userId !== undefined ? { userId } : {});
+        // A new session starts from an empty conversation: an engine that keeps its history on disk (`historyPath`) would
+        // otherwise load what earlier sessions, of any user, said. Within the session the conversation stays in memory.
+        engine.clearHistory();
         const now = new Date();
 
         const session: Session = {

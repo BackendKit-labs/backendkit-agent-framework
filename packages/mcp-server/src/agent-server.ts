@@ -340,9 +340,14 @@ export class AgentMCPServer {
      * final answer (`RunResult.text`): the last pass, as the output guardrails left it. Not the streamed tokens: in the default
      * output mode those still carry what an output guardrail redacted. An error of the turn fails the call, and so does a run
      * cut short (its budget, or an abort): what it left is not an answer, and the client gets `isError`.
+     *
+     * Every call starts from an empty conversation: an engine that keeps its history on disk (`historyPath`, the coding
+     * engine does) would otherwise hand each call what earlier callers said. Other state the engine persists (memory
+     * tools, notes) is the engine's: build it without persistence (`disablePersistence` in coding) for a served agent.
      */
     private async runWithEngine(prompt: string): Promise<string> {
         const engine = this.opts.engineFactory!(new CallbackTransport(() => undefined));
+        engine.clearHistory();
         const result = await engine.run(prompt);
         if (result.errors.length > 0) throw new Error(result.errors[0]);
         if (result.budgetExceeded && result.aborted) throw new Error('The run was stopped: it went over its cost budget.');

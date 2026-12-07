@@ -101,5 +101,6 @@ await server.start();
 - Bind to loopback unless you have a token. The HTTP servers refuse to listen elsewhere without authentication.
 - The HTTP servers read at most 1 MiB of request body (more is answered `413`), answer a malformed body `400` and never send an internal error message to the client: the detail goes to the server's log. The `Bearer` scheme is matched without regard to case, as the standard says; the token itself is compared exactly, in constant time.
 - Put a [budget](../../concepts/observability-and-cost/) on it: the examples read `AGENT_BUDGET_USD` to cap the spend of one call. With `abortOnBudget`, a call stopped by its budget comes back to the client as `isError`, like an aborted run or an error of the run, never as a partial answer.
+- Every call of a prompt tool, every fired trigger and every new browser session starts from an empty conversation, so one caller never sees what another said before (within a session the conversation goes on). Whatever else the engine keeps between runs (a coding engine's memory and notes) is shared by all callers: build a served engine without persistence (`disablePersistence: true` in coding).
 
 Reference: [`agent-web`](../../packages/web/), [`agent-web-ui`](../../packages/web-ui/), [`mcp-server`](../../packages/mcp-server/), [`agent-protocol`](../../packages/agent-protocol/).

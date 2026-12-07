@@ -24,6 +24,8 @@ const checks: Array<[string, () => Promise<void>]> = [
             'git -C "/home/me/app" log --oneline v1.0.0..HEAD',
             'git -C /home/me/app log --oneline -30',
             'git log --oneline --no-merges -5',
+            'git -C "C:/Users/AB~1.CUE/AppData/Local/Temp/repo" log --oneline -5',
+            'git -C C:\\repos\\app log --oneline -5',
         ]) assert.equal(await cmd(c), 'allow', c);
     }],
     ['any other command is denied', async () => {
@@ -48,6 +50,11 @@ const checks: Array<[string, () => Promise<void>]> = [
             'git log\tx\u0000',
             'git log --oneline -5 touch x',
             'git -C /r/* log --oneline -5',
+            'git -C {.,log,--output=pwned.txt,--} log',
+            'git -C a(b log',
+            'git -C ~ log',
+            'git -C "a\\" log',
+            'git -C a=b log',
         ]) assert.equal(await cmd(c), 'deny', JSON.stringify(c));
     }],
     ['git log options that write or execute are denied', async () => {

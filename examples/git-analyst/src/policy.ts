@@ -33,8 +33,12 @@ export function whyNotGitLog(command: string): string | undefined {
     if (/[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(command)) return 'the command has control or line-break characters';
     const m = /^git +(?:-C +(?:"([^"]*)"|([^ "]+)) +)?log( .*)?$/.exec(command.trim());
     if (!m) return 'only "git [-C <repository>] log ..." is allowed';
-    const repo = m[1] ?? m[2];
-    if (repo !== undefined && (repo === '' || /[;|&$`<>'"%^!*?[\]]/.test(repo))) return 'the repository path has shell or glob characters';
+    // The path is listed in, not filtered out: a shell has too many expansions to name them all (globs, braces {a,b}, ~, $).
+    // Letters, digits, _ . / : - and \ (Windows), and a space only inside quotes; never ending in \ (it would escape the quote).
+    // ~ only inside a name (C:/Users/AB~1.CUE): a shell expands it only at the start of a word.
+    if ((m[1] ?? m[2] ?? '').startsWith('~')) return 'the repository path starts with ~';
+    if (m[1] !== undefined && !/^[A-Za-z0-9_./:~\\ -]*[A-Za-z0-9_./:~-]$/.test(m[1])) return 'the repository path has characters other than letters, digits and _ . / : - \\ or space';
+    if (m[2] !== undefined && !/^[A-Za-z0-9_./:~\\-]*[A-Za-z0-9_./:~-]$/.test(m[2])) return 'the repository path has characters other than letters, digits and _ . / : - \\';
     for (const token of (m[3] ?? '').trim().split(/ +/).filter(Boolean)) {
         if (token.startsWith('-') ? !FLAG.test(token) : !REF.test(token)) return `"${token}" is not an allowed git log argument`;
     }

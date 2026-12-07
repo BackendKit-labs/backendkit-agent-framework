@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.53.2 (2026-12-07)
+
+**`disablePersistence: true` no escribe nada en disco.** Parche de `agent-coding`.
+
+- **Un engine de coding con `disablePersistence: true` ya no escribe en `~/.<appName>` ni en el proyecto** (#425). Es la opción que la doc recomienda para un engine servido. Antes, con ella activa:
+  - en cada construcción sembraba `~/.<appName>` (agentes, skills, carpetas del proyecto) y creaba las carpetas de agentes;
+  - con orquestación guardaba el learning y escribía informes de auditoría.
+
+  Ahora el learning y los gates de auditoría quedan en memoria y se pierden al terminar el proceso. Tus perfiles de `~/.<appName>/agents` siguen cargando; las skills instaladas ahí, no. Sin la opción nada cambia. El `reflection` obsoleto, si lo activas, sigue guardando su catálogo.
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-coding` | 0.32.23 | `disablePersistence` no escribe nada en disco |
+
+Ningún rango cambia: es un parche dentro de los rangos que ya tienen los demás paquetes, las plantillas y los ejemplos.
+
 ## v0.53.1 (2026-12-07)
 
 **Un agente servido no le pasa a un cliente la conversación de otro, una llamada cortada es un error, y las `extraTools` llegan a los agentes.** Parches de `mcp-server`, `agent-web` y `agent-coding`.

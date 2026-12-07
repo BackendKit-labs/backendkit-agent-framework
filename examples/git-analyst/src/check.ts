@@ -127,11 +127,34 @@ const checks: Array<[string, () => Promise<void>]> = [
         const viaLink = path.join(root, 'link');
         mkdirSync(viaLink);
         symlinkSync(path.join(outside, '.git'), path.join(viaLink, '.git'), 'junction');
+        // A repository that borrows the objects of another one, with a branch at a commit of it.
+        const viaAlternates = path.join(root, 'alternates');
+        mkdirSync(viaAlternates);
+        git(viaAlternates, 'init', '-q');
+        writeFileSync(path.join(viaAlternates, '.git', 'objects', 'info', 'alternates'), `${posix(path.join(outside, '.git', 'objects'))}\n`);
+        git(viaAlternates, 'update-ref', 'refs/heads/stolen', git(outside, 'rev-parse', 'HEAD'));
         const tool = gitLogTool({ roots: [root] });
         await assert.rejects(tool.execute({ cwd: viaGitfile }, {} as never), /no \.git folder/, 'gitfile');
         await assert.rejects(tool.execute({ cwd: viaLink }, {} as never), /not under/, 'link');
-        const out = await tool.execute({ cwd: viaCommondir }, {} as never).catch((e: Error) => e.message);
-        assert.doesNotMatch(out, /SECRET/, 'commondir');
+        await assert.rejects(tool.execute({ cwd: viaCommondir }, {} as never), /\.git\/commondir/, 'commondir');
+        await assert.rejects(tool.execute({ cwd: viaAlternates, from_ref: 'stolen' }, {} as never), /\.git\/objects\/info\/alternates/, 'alternates');
+    }],
+    ['a replace ref cannot swap a commit for another one', async () => {
+        const repo = path.join(work, 'replaced');
+        mkdirSync(repo);
+        const git = (...a: string[]) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' }).trim();
+        git('init', '-q');
+        git('config', 'user.email', 'check@example.invalid');
+        git('config', 'user.name', 'check');
+        git('commit', '-q', '--allow-empty', '-m', 'real subject');
+        const real = git('rev-parse', 'HEAD');
+        git('commit', '-q', '--allow-empty', '-m', 'SWAPPED subject');
+        const swapped = git('rev-parse', 'HEAD');
+        git('reset', '-q', '--hard', real);
+        git('replace', real, swapped);
+        const out = await gitLogTool({ roots: [work] }).execute({ cwd: repo, max_commits: 1 }, {} as never);
+        assert.match(out, /real subject/);
+        assert.doesNotMatch(out, /SWAPPED/);
     }],
     ['git does not walk up out of an allowed root into the repository around it', async () => {
         const { repo, marker } = hostileRepo('outer');

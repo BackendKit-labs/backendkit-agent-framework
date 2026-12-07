@@ -338,12 +338,15 @@ export class AgentMCPServer {
     /**
      * Creates a fresh engine via the factory (cheap — no network calls until run()), runs the prompt, and returns the engine's
      * final answer (`RunResult.text`): the last pass, as the output guardrails left it. Not the streamed tokens: in the default
-     * output mode those still carry what an output guardrail redacted. An error of the turn fails the call.
+     * output mode those still carry what an output guardrail redacted. An error of the turn fails the call, and so does a run
+     * cut short (its budget, or an abort): what it left is not an answer, and the client gets `isError`.
      */
     private async runWithEngine(prompt: string): Promise<string> {
         const engine = this.opts.engineFactory!(new CallbackTransport(() => undefined));
         const result = await engine.run(prompt);
         if (result.errors.length > 0) throw new Error(result.errors[0]);
+        if (result.budgetExceeded && result.aborted) throw new Error('The run was stopped: it went over its cost budget.');
+        if (result.aborted) throw new Error('The run was stopped before it finished.');
         return result.text || '(no output)';
     }
 }

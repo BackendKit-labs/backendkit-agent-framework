@@ -100,6 +100,6 @@ await server.start();
 - A direct tool skips the engine's gates: give the server an `authorize` function, and require it for destructive tools (the server refuses to start without one).
 - Bind to loopback unless you have a token. The HTTP servers refuse to listen elsewhere without authentication.
 - The HTTP servers read at most 1 MiB of request body (more is answered `413`), answer a malformed body `400` and never send an internal error message to the client: the detail goes to the server's log. The `Bearer` scheme is matched without regard to case, as the standard says; the token itself is compared exactly, in constant time.
-- Put a [budget](../../concepts/observability-and-cost/) on it: the examples read `AGENT_BUDGET_USD` to cap the spend of one call.
+- Put a [budget](../../concepts/observability-and-cost/) on it: the examples read `AGENT_BUDGET_USD` to cap the spend of one call. With `abortOnBudget`, a call stopped by its budget comes back to the client as `isError`, like an aborted run or an error of the run, never as a partial answer.
 
 Reference: [`agent-web`](../../packages/web/), [`agent-web-ui`](../../packages/web-ui/), [`mcp-server`](../../packages/mcp-server/), [`agent-protocol`](../../packages/agent-protocol/).

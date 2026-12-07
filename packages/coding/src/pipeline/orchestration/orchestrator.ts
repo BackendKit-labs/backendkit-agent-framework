@@ -198,6 +198,8 @@ export class Orchestrator {
     projectRoot?: string;
     /** App name para derivar ~/.{appName}/projects/ (default: 'bk-agent') */
     appName?: string;
+    /** false: the audit reports stay in memory; nothing is written to disk. Default true. */
+    persistAudits?: boolean;
   }) {
     this.client = options?.client;
     this.config = options?.config ?? defaultOrchestratorConfig();
@@ -212,6 +214,7 @@ export class Orchestrator {
       projectRoot: options?.projectRoot ?? process.cwd(),
       useGlobalDir: true,
       appName: this.appName,
+      persist: options?.persistAudits ?? true,
     });
   }
 

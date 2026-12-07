@@ -76,7 +76,11 @@ export class AuditReporter {
   private ciBlocker: AuditCiBlocker;
   private reflectionBridge: AuditReflectionBridge;
 
-  constructor(options?: { projectRoot?: string; useGlobalDir?: boolean; appName?: string }) {
+  /** false: no report, memo or pending-issues file is written; the gates stay in memory only. */
+  private readonly persist: boolean;
+
+  constructor(options?: { projectRoot?: string; useGlobalDir?: boolean; appName?: string; persist?: boolean }) {
+    this.persist = options?.persist ?? true;
     const root = options?.projectRoot ?? process.cwd();
     const useGlobal = options?.useGlobalDir ?? true;
     const appName = options?.appName ?? 'bk-agent';
@@ -94,7 +98,7 @@ export class AuditReporter {
     this.lessons = new AuditLessonsLearned(this.docsDir);
     this.silentBuffer = new AuditSilentGatesBuffer(this.docsDir);
     this.pendingIssues = new AuditPendingIssues(this.docsDir);
-    this.findingTracer = new AuditFindingTracer(this.docsDir);
+    this.findingTracer = new AuditFindingTracer(this.docsDir, this.persist);
     this.ciBlocker = new AuditCiBlocker(this.docsDir);
     this.reflectionBridge = new AuditReflectionBridge();
   }
@@ -126,6 +130,7 @@ export class AuditReporter {
       this.silentBuffer.add(gate, agente, fecha, veredicto, notas);
       return '';
     }
+    if (!this.persist) return '';
 
     // Cargar y versionar: gate individual → patch
     await this.versionManager.load();
@@ -152,6 +157,7 @@ export class AuditReporter {
    * veredicto general y plan de remediación. Incrementa minor.
    */
   async generateFinalReport(sprint: SprintInfo): Promise<string> {
+    if (!this.persist) return '';
     await this.versionManager.load();
     this.versionManager.incrementMinor();
 
@@ -198,6 +204,7 @@ export class AuditReporter {
   }
 
   async generateLessonsMemo(): Promise<string | null> {
+    if (!this.persist) return null;
     return this.lessons.generateMemo(this.gates);
   }
 
@@ -232,7 +239,7 @@ export class AuditReporter {
    * @see docs/auditorias/mejoras-audit-reporter.md
    */
   async generateDailySilentGatesReport(fecha?: string): Promise<string | null> {
-    return this.silentBuffer.generateDailyReport(fecha);
+    return this.persist ? this.silentBuffer.generateDailyReport(fecha) : null;
   }
 
   getSilentGates(): Array<{ gate: string; agente: string; fecha: string; veredicto: GateVeredict }> {
@@ -259,7 +266,7 @@ export class AuditReporter {
     pendingIssues: AuditFinding[];
     silentReportPath: string | null;
   }> {
-    const silentReportPath = await this.silentBuffer.generateDailyReport();
+    const silentReportPath = await this.generateDailySilentGatesReport();
     const reportPath = await this.generateFinalReport(sprint);
     const veredicto = finalVeredict ?? this.calculateFinalVeredict();
 
@@ -272,7 +279,7 @@ export class AuditReporter {
           }
         }
       }
-      if (issues.length > 0) {
+      if (issues.length > 0 && this.persist) {
         await this.pendingIssues.persist(issues, sprint, veredicto);
       }
     }

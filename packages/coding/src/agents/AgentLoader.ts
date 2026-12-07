@@ -135,6 +135,8 @@ export interface AgentLoaderOptions {
      * has already decided, so the answer is the same everywhere it matters.
      */
     trusted?: boolean;
+    /** Create the agent folders when missing, so a person finds where to put theirs. Default true; false writes nothing. */
+    createDirs?: boolean;
 }
 
 export class AgentLoader {
@@ -160,8 +162,10 @@ export class AgentLoader {
         const trusted = opts.trusted ?? isProjectTrusted(appName, cwd).trusted;
 
         // Ensure directories exist for discoverability. Never create anything inside a project that is not trusted.
-        mkdirSync(globalDir,  { recursive: true });
-        if (trusted) mkdirSync(projectDir, { recursive: true });
+        if (opts.createDirs !== false) {
+            mkdirSync(globalDir,  { recursive: true });
+            if (trusted) mkdirSync(projectDir, { recursive: true });
+        }
 
         const builtins = (opts.builtins ?? []).map(a => ({ ...a, source: 'builtin' as const }));
         const globals  = readAgentDir(globalDir,  'global');

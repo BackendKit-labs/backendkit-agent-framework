@@ -352,7 +352,12 @@ export interface CodingEngineOptions {
      * Defaults to 'bk-agent'. Set this to your own app name when building on top of the framework.
      */
     appName?: string;
-    /** Skip creating a ProjectStore (e.g. for testing) */
+    /**
+     * Write nothing of the engine's own to disk: no `~/.{appName}` (seeded agents and skills, memory, history, learning,
+     * audit reports) and no folders or `AGENT.md` in the project. The agents a person put in `~/.{appName}/agents` still
+     * load. Use it for a served engine and in tests. What the tools write is the agent's work, not persistence; the
+     * deprecated `reflection`, if you turn it on, still keeps its catalog on disk.
+     */
     disablePersistence?: boolean;
     /**
      * External MCP servers to connect to on first run.
@@ -482,7 +487,7 @@ export function createCodingEngine(opts: CodingEngineOptions): ReturnType<typeof
         const warning = untrustedLayerWarning(appName, cwd);
         if (warning) opts.transport?.emit({ type: 'system', level: 'warn', text: warning });
     }
-    const allAgents = AgentLoader.load({ appName, cwd, builtins: CODING_AGENTS, trusted: projectTrusted });
+    const allAgents = AgentLoader.load({ appName, cwd, builtins: CODING_AGENTS, trusted: projectTrusted, createDirs: !opts.disablePersistence });
 
     // ── Providers (instantiate from config) ───────────────────────────────────
     const providers: Record<string, LLMProvider> = {};
@@ -597,6 +602,7 @@ export function createCodingEngine(opts: CodingEngineOptions): ReturnType<typeof
             client: llmClient,
             capabilityMatrix: orchOpts.capabilityMatrix ?? CODING_CAPABILITY_MATRIX,
             customRules: orchOpts.customRules,
+            persistAudits: !opts.disablePersistence,
         });
 
         // The learning module is on by default: findings → experiences → patterns → a proposed rule that a person
@@ -605,7 +611,7 @@ export function createCodingEngine(opts: CodingEngineOptions): ReturnType<typeof
         if (learningOpt) {
             learning = typeof learningOpt === 'object'
                 ? learningOpt
-                : createCodingLearning({ appName, projectRoot: cwd });
+                : createCodingLearning({ appName, projectRoot: cwd, inMemory: opts.disablePersistence });
             orchestrator.connectLearning(learning);
         }
         const reflectionOpt = orchOpts.reflection ?? false;
@@ -642,10 +648,13 @@ export function createCodingEngine(opts: CodingEngineOptions): ReturnType<typeof
     // ── Seed global directory structure on first run (fire-and-forget) ───────
     // Creates ~/.{appName}/ with agents, skills, workspaces.json, agent-notes/,
     // and projects/{cwd}/memory+audits dirs. Idempotent — skips existing files.
-    runGlobalSeed(appName, cwd, {
-        agents: allAgents.filter(a => a.source === 'builtin'),
-        skills: builtinSkills,
-    }).catch(err => console.warn(`[${appName}] seed warning: ${err.message}`));
+    // With disablePersistence nothing is written: the engine reads what is there and seeds nothing.
+    if (!opts.disablePersistence) {
+        runGlobalSeed(appName, cwd, {
+            agents: allAgents.filter(a => a.source === 'builtin'),
+            skills: builtinSkills,
+        }).catch(err => console.warn(`[${appName}] seed warning: ${err.message}`));
+    }
 
     // Agents that can run commands also get the job tools when jobs are on.
     const jobTools = ['job_output', 'job_list', 'job_kill'];

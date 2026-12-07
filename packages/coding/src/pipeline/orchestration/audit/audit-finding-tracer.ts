@@ -24,7 +24,8 @@ function getFormattedDate(): string {
 export class AuditFindingTracer {
   private docsDir: string;
 
-  constructor(docsDir: string) {
+  /** false: the finding is marked in memory only; no report on disk is rewritten. */
+  constructor(docsDir: string, private readonly persist = true) {
     this.docsDir = docsDir;
   }
 
@@ -58,6 +59,7 @@ export class AuditFindingTracer {
     }
 
     // En disco
+    if (!this.persist) return found;
     try {
       const files = await fs.readdir(this.docsDir);
       for (const file of files) {

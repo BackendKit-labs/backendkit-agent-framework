@@ -209,7 +209,7 @@ new AgentEngine({
   // Memory
   sessionMemory: mySessionMemory,
   memorySystem:  myMemorySystem,
-  historyPath:   '/path/to/history.json',
+  historyPath:   '/path/to/history.json',   // one process per file: the last engine to save wins
 
   // MCP servers (connected lazily on first run)
   mcpServers: [
@@ -840,6 +840,23 @@ import { JsonFileStore, SemanticMemory } from '@backendkit-labs/agent-core';
 
 const semantic = new SemanticMemory(new JsonFileStore('/app/data/knowledge.json'));
 ```
+
+Several processes can write the same file: every write happens under the file's lock. Each process keeps its own copy for reads, so a record another process wrote shows up in a new instance.
+
+**Your own files.** A store of yours that reads a file, changes it and writes it back can take the same lock, so a write from another process in between is not lost:
+
+```typescript
+import { withFileLockSync, atomicWriteSync } from '@backendkit-labs/agent-core';
+import { readFileSync } from 'fs';
+
+withFileLockSync('/app/data/counters.json', () => {
+  const data = JSON.parse(readFileSync('/app/data/counters.json', 'utf-8'));
+  data.runs += 1;
+  atomicWriteSync('/app/data/counters.json', JSON.stringify(data));
+});
+```
+
+`withFileLock` is the async form. Use one form per file within a process: the sync form waits by blocking the thread, so an async holder of the same file in that process could never release it. The lock is advisory: it protects only writers that take it.
 
 ### MemoryStoreBackend interface
 

@@ -1,5 +1,6 @@
-import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'fs';
+import { writeFileSync, readFileSync, mkdirSync } from 'fs';
 import { join, dirname } from 'path';
+import { atomicWriteSync, withFileLockSync } from '@backendkit-labs/agent-core';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -41,9 +42,32 @@ function safeRead(path: string): string {
     try { return readFileSync(path, 'utf-8').trim(); } catch { return ''; }
 }
 
-function safeWrite(path: string, content: string): void {
+/**
+ * Appends under the file's lock (re-read, append, write), so another process's note in between is kept. The LLM
+ * calls (classify, dedup, compact) stay outside the lock. Returns the file as written.
+ */
+function appendLocked(path: string, sep: string, entry: string): string {
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, content, 'utf-8');
+    return withFileLockSync(path, () => {
+        const existing = safeRead(path);
+        const updated = existing ? `${existing}${sep}${entry}` : entry;
+        atomicWriteSync(path, updated);
+        return updated;
+    });
+}
+
+/**
+ * Over the cap: compacts with the LLM outside the lock, then writes the result only if the file still starts with what
+ * was compacted, keeping whatever was appended meanwhile. If someone rewrote it, compaction is skipped: the file stays
+ * over the cap until the next note, but nothing is lost.
+ */
+async function compactIfOver(path: string, written: string, maxBytes: number, label: string, ctx: RouterCtx): Promise<void> {
+    if (Buffer.byteLength(written, 'utf-8') <= maxBytes) return;
+    const compacted = await compact(written, maxBytes, label, ctx);
+    withFileLockSync(path, () => {
+        const now = safeRead(path);
+        if (now.startsWith(written)) atomicWriteSync(path, compacted + now.slice(written.length));
+    });
 }
 
 function parseJSON<T>(raw: string, fallback: T): T {
@@ -147,11 +171,8 @@ export async function routeLearning(content: string, ctx: RouterCtx): Promise<Ro
             return { type: 'tool_quirk', target: `agent-notes/${agent}.md`, skipped: true };
         }
 
-        let updated = existing ? `${existing}\n- ${content}` : `- ${content}`;
-        if (Buffer.byteLength(updated, 'utf-8') > MAX_NOTES_BYTES) {
-            updated = await compact(updated, MAX_NOTES_BYTES, `Compacting ${agent} notes`, ctx);
-        }
-        safeWrite(path, updated);
+        const written = appendLocked(path, '\n', `- ${content}`);
+        await compactIfOver(path, written, MAX_NOTES_BYTES, `Compacting ${agent} notes`, ctx);
         return { type: 'tool_quirk', target: `agent-notes/${agent}.md`, skipped: false };
     }
 
@@ -162,14 +183,20 @@ export async function routeLearning(content: string, ctx: RouterCtx): Promise<Ro
             : join(ctx.projectDir, 'skills');
         const filePath = join(dir, `${name}.md`);
 
-        if (existsSync(filePath)) {
+        if (safeRead(filePath)) {
             return { type: 'skill', target: `skills/${name}.md`, skipped: true };
         }
 
         ctx.emit?.('start', `Generating skill "${name}"`);
         const md = await generateSkillMd(content, agent, name, ctx.llm);
         ctx.emit?.('done', `Generating skill "${name}"`);
-        safeWrite(filePath, md);
+        // Created exclusively: a skill of the same name another process wrote meanwhile is kept.
+        mkdirSync(dir, { recursive: true });
+        try { writeFileSync(filePath, md, { encoding: 'utf-8', flag: 'wx' }); }
+        catch (err) {
+            if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+            return { type: 'skill', target: `skills/${name}.md`, skipped: true };
+        }
         return { type: 'skill', target: `skills/${name}.md`, skipped: false };
     }
 
@@ -181,11 +208,8 @@ export async function routeLearning(content: string, ctx: RouterCtx): Promise<Ro
             return { type: 'project', target: 'contexto-proyecto.md', skipped: true };
         }
 
-        let updated = existing ? `${existing}\n\n${content}` : content;
-        if (Buffer.byteLength(updated, 'utf-8') > MAX_CTX_BYTES) {
-            updated = await compact(updated, MAX_CTX_BYTES, 'Compacting project context', ctx);
-        }
-        safeWrite(path, updated);
+        const written = appendLocked(path, '\n\n', content);
+        await compactIfOver(path, written, MAX_CTX_BYTES, 'Compacting project context', ctx);
         return { type: 'project', target: 'contexto-proyecto.md', skipped: false };
     }
 
@@ -197,11 +221,8 @@ export async function routeLearning(content: string, ctx: RouterCtx): Promise<Ro
             return { type: 'user', target: 'USER.md', skipped: true };
         }
 
-        let updated = existing ? `${existing}\n- ${content}` : `- ${content}`;
-        if (Buffer.byteLength(updated, 'utf-8') > MAX_USER_BYTES) {
-            updated = await compact(updated, MAX_USER_BYTES, 'Compacting user profile', ctx);
-        }
-        safeWrite(path, updated);
+        const written = appendLocked(path, '\n', `- ${content}`);
+        await compactIfOver(path, written, MAX_USER_BYTES, 'Compacting user profile', ctx);
         return { type: 'user', target: 'USER.md', skipped: false };
     }
 

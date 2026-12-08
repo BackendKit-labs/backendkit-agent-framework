@@ -1,8 +1,8 @@
-import { readFileSync, mkdirSync, existsSync, readdirSync } from 'fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'fs';
 import { join, basename } from 'path';
 import { homedir } from 'os';
 import type { ProjectStoreData, SessionUpdates } from './types';
-import { resolveProjectDir, atomicWriteSync } from '@backendkit-labs/agent-core';
+import { resolveProjectDir, atomicWriteSync, withFileLockSync } from '@backendkit-labs/agent-core';
 import { compactSessionContent } from '../cli/checkpoint';
 
 const SESSION_COMPACT_THRESHOLD = 8192; // bytes — matches core's SESSION_MAX_BYTES
@@ -44,7 +44,9 @@ export class ProjectStore implements ProjectStoreData {
             '## Engine Learnings',
             '',
         ].join('\n');
-        atomicWriteSync(sessionPath, template);
+        // Created exclusively: a second process starting at the same moment must not reset a session the first one wrote.
+        try { writeFileSync(sessionPath, template, { encoding: 'utf-8', flag: 'wx' }); }
+        catch (err) { if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err; }
     }
 
     // ── memory/contexto-proyecto.md ───────────────────────────────────────────
@@ -113,8 +115,13 @@ export class ProjectStore implements ProjectStoreData {
     }
 
     // ── memory/session.md ─────────────────────────────────────────────────────
+    /** Re-reads session.md under its lock: another process's update in between is kept, not overwritten. */
     updateSession(updates: SessionUpdates): void {
         const sessionPath = join(this.projectDir, 'memory', 'session.md');
+        withFileLockSync(sessionPath, () => this.updateSessionLocked(sessionPath, updates));
+    }
+
+    private updateSessionLocked(sessionPath: string, updates: SessionUpdates): void {
         let content = '';
         try { content = readFileSync(sessionPath, 'utf-8'); } catch { return; }
 
@@ -162,9 +169,12 @@ export class ProjectStore implements ProjectStoreData {
     private append(filename: string, content: string): void {
         this.appendAbs(join(this.projectDir, filename), content);
     }
+    /** Read, append and write under the file's lock, so an append from another process is not lost. */
     private appendAbs(path: string, content: string): void {
-        const existing = this.readAbs(path);
-        atomicWriteSync(path, existing ? `${existing}\n\n${content}` : content);
+        withFileLockSync(path, () => {
+            const existing = this.readAbs(path);
+            atomicWriteSync(path, existing ? `${existing}\n\n${content}` : content);
+        });
     }
 
     /** Replace entire content of a markdown section. Creates section if absent. */

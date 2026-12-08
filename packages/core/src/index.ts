@@ -73,6 +73,8 @@ export type { SlashCommand, SlashCommandHandler, CommandContext, CommandAgentInf
 // ── Shared utils ───────────────────────────────────────────────────────────────
 export { cwdToProjectKey, legacyProjectKey, resolveProjectDir, getFrameworkDir, getProjectDir } from './shared/utils/project-key';
 export { atomicWrite, atomicWriteSync } from './shared/utils/atomic-write';
+export { withFileLock, withFileLockSync } from './shared/utils/file-lock';
+export type { FileLockOptions } from './shared/utils/file-lock';
 export { ResilientLLMClient } from './shared/llm/resilient-client';
 export type { ResilientLLMClientOptions } from './shared/llm/resilient-client';
 

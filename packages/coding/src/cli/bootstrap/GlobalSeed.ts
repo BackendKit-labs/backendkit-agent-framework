@@ -193,9 +193,11 @@ export async function runGlobalSeed(
 
     // ── 3. USER.md ────────────────────────────────────────────────────────────
     const userMdPath = path.join(globalDir, 'USER.md');
-    if (!(await fileExists(userMdPath))) {
-        await fs.writeFile(userMdPath, buildUserMdTemplate(appName), 'utf-8');
+    try {
+        await fs.writeFile(userMdPath, buildUserMdTemplate(appName), { encoding: 'utf-8', flag: 'wx' });   // never over an existing profile
         result.createdUserMd = true;
+    } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
     }
 
     // ── 4. workspaces.json ────────────────────────────────────────────────────

@@ -250,6 +250,8 @@ export interface BaseEngineOptions {
      * Path to a JSON file where conversation history is persisted between sessions.
      * Loaded on construction; saved after each run() capped at maxContextMessages.
      * Use engine.clearHistory() to wipe both in-memory and on-disk state.
+     * One process per file: two engines in different processes sharing a historyPath each save their own
+     * conversation, and the last to save wins (the history is not merged).
      */
     historyPath?: string;
 

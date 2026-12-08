@@ -23,6 +23,17 @@ const RETRY_MS = 15;
 const queues = new Map<string, Promise<unknown>>();
 
 const lockPathOf = (path: string): string => `${path}.lock`;
+/**
+ * Someone else holds the lock. On Windows, creating a lock file that its last holder is still deleting fails with EPERM
+ * (or EACCES) instead of EEXIST: that too means busy, not an error.
+ */
+const isBusy = (err: unknown): boolean => {
+    const code = (err as NodeJS.ErrnoException).code;
+    return code === 'EEXIST' || (process.platform === 'win32' && (code === 'EPERM' || code === 'EACCES'));
+};
+// The lock file went away between the failed create and the stat: try again at once. Anything else waits like busy.
+const gone = (err: unknown): boolean => (err as NodeJS.ErrnoException).code === 'ENOENT';
+
 const timeout = (path: string, ms: number) => new Error(`could not lock "${path}" within ${ms}ms (another writer holds ${lockPathOf(path)})`);
 
 /** Runs `fn` holding the lock of `path`: serialized in this process and exclusive across processes. */
@@ -55,11 +66,11 @@ async function acquire(path: string, { timeoutMs = 10_000, staleMs = 30_000 }: F
             await fh.close();
             return async () => { await unlink(lock).catch(() => undefined); };
         } catch (err) {
-            if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+            if (!isBusy(err)) throw err;
         }
         try {
             if (Date.now() - (await stat(lock)).mtimeMs > staleMs) { await unlink(lock).catch(() => undefined); continue; }
-        } catch { continue; } // it went away between the two calls: try again at once
+        } catch (err) { if (gone(err)) continue; }
         if (Date.now() > deadline) throw timeout(path, timeoutMs);
         await new Promise(r => setTimeout(r, RETRY_MS));
     }
@@ -77,11 +88,11 @@ function acquireSync(path: string, { timeoutMs = 10_000, staleMs = 30_000 }: Fil
             try { writeSync(fd, `${process.pid} ${new Date().toISOString()}\n`); } finally { closeSync(fd); }
             return () => { try { unlinkSync(lock); } catch { /* already gone */ } };
         } catch (err) {
-            if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+            if (!isBusy(err)) throw err;
         }
         try {
             if (Date.now() - statSync(lock).mtimeMs > staleMs) { try { unlinkSync(lock); } catch { /* raced */ } continue; }
-        } catch { continue; }
+        } catch (err) { if (gone(err)) continue; }
         if (Date.now() > deadline) throw timeout(path, timeoutMs);
         Atomics.wait(sleeper, 0, 0, RETRY_MS);
     }

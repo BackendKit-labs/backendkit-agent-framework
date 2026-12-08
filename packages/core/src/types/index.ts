@@ -445,6 +445,8 @@ export interface EngineOptions {
      * After each run() the conversation is saved, capped at maxContextMessages (default 100).
      * Use engine.clearHistory() to wipe both in-memory and on-disk state.
      * When absent, conversation history is lost when the engine is destroyed.
+     * One process per file: two engines in different processes sharing a historyPath each save their own
+     * conversation, and the last to save wins (the history is not merged).
      */
     historyPath?: string;
     /**

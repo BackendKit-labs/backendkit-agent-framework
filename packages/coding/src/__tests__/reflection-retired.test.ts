@@ -59,8 +59,9 @@ describe('what reflection left on disk is not read', () => {
 
     it('createCodingEngine has no reflection option', () => {
         type Orch = Exclude<Parameters<typeof createCodingEngine>[0]['orchestration'], boolean | undefined>;
-        const keys: Array<keyof Orch> = ['learning'];
-        expect(keys).not.toContain('reflection' as never);
+        // @ts-expect-error the option is gone: TypeScript must reject it (ts-jest fails the suite if it is accepted)
+        const options: Orch = { reflection: true };
+        expect(options).toBeDefined();
         expect('ReflectionEngine' in core).toBe(false);
     });
 });

@@ -11,7 +11,7 @@ export function fileAgentSource(config: AgentDiscoveryConfig): AgentSource {
 }
 
 export interface FileInstructionSourceOptions {
-    /** Names `~/.{appName}/` (USER.md, lessons, manifest). */
+    /** Names `~/.{appName}/` (USER.md, the project context and session notes). */
     appName: string;
     cwd?: string;
     cache?: StageCache;

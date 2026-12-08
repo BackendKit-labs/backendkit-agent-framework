@@ -16,10 +16,11 @@ The Reflection Engine is removed (deprecated since 0.41): in agent-core `Reflect
 
 - **`orchestration: { reflection: true }`:** remove it. Learning is on with `orchestration`; `orchestration: { learning: false }` turns it off.
 - **Rules reflection promoted to `~/.<appName>/manifest.yaml`** are no longer read: nobody approved them. A rule you want back: propose and approve it through the learning module, or pass it in `orchestration.customRules`.
-- **`audits/lecciones-aprendidas.md`** is no longer written nor put in the prompt; the CLI context pipeline drops its `manifest` and `lessons` stages. Lessons come from learning, per agent.
+- **`audits/lecciones-aprendidas.md`** is no longer written nor put in the prompt. Lessons come from learning, per agent.
+- **The CLI context pipeline** (`runContextPipeline`, from `@backendkit-labs/agent-coding/cli`) drops its `manifest` and `lessons` stages: `PipelineResult` has no `manifest` or `lessons`, and the types `ManifestResult` and `LessonsResult` are gone. `FrameworkFeatures` has no `reflection`.
 - **`PolicyRule`, `PolicyCondition`, `PolicyAction` and `AuditFinding`:** import them from `@backendkit-labs/agent-coding/pipeline`, not from agent-core (`RawAuditFinding` is the one without an id yet).
 - **`CustomDomainDefinition`:** agent-enterprise exports its own `EnterpriseDomain` and `FailureTypeDefinition`.
-- **`AuditReporter.connectReflectionEngine` / `disconnectReflectionEngine`** and `AuditReflectionBridge` are gone: `connectLearning`, `disconnectLearning` and `AuditLearningBridge`.
+- **`AuditReporter.connectReflectionEngine` / `disconnectReflectionEngine`** are gone: use `connectLearning` and `disconnectLearning`.
 
 ## The procedural memory is gone (agent-core 0.53)
 

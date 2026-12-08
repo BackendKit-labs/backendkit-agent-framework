@@ -81,6 +81,25 @@ describe('findings → proposal → approval → orchestrator', () => {
         expect(after.task.requiresQaApproval).toBe(true);
     });
 
+    it('findings of the audit the orchestrator itself records (gate, sprint closed) reach learning through its audit reporter', async () => {
+        const learning = createLearning({ ruleFor: policyRuleFor });
+        const orchestrator = new Orchestrator({ appName: APP, config: MINIMAL_CONFIG });
+        orchestrator.connectLearning(learning);
+        const reporter = orchestrator.getAuditReporter();
+        for (let i = 0; i < 3; i++) {
+            await reporter.recordGate('qa', 'qa-engineer', 'NO-GO', [{ ...finding({ hallazgo: 'Falta logging en el servicio', dimension: 'ops', severidad: 'low' }), id: `f${i}`, evidencia: '', recomendacion: '' }]);
+            await reporter.completeSprint({ name: `s${i}`, version: '1', purpose: 'p', newFiles: [], modifiedFiles: [], testCount: 0, testTime: '0s' });
+        }
+        expect(await learning.experiences()).toHaveLength(3);
+        const [proposal] = await learning.proposals();
+        expect(proposal).toBeDefined();
+
+        const input = 'anadir logging al servicio de pagos';
+        expect((await orchestrator.orchestrate(input)).task.requiresQaApproval).not.toBe(true);
+        await learning.approve(proposal.id, HUMAN);
+        expect((await orchestrator.orchestrate(input)).task.requiresQaApproval).toBe(true);
+    });
+
     it('records the finding with its gate, dimension and the agent responsible', async () => {
         const learning = createLearning();
         await recordAuditFindings(learning, [finding({ evidencia: 'src/auth.ts' })], 'security');

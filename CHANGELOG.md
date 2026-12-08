@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.55.1 (2026-12-08)
+
+**Dos procesos que escriben el mismo fichero de memoria ya no se pisan** (#433). Patch de `agent-core` y `agent-coding`.
+
+- **coding:** `PersistentMemory` (`memory.json`), `session.md`, `USER.md`, `contexto-proyecto.md`, las notas por agente y la fila de checkpoint en `project-log.md` releen el fichero bajo su lock antes de escribir. Con dos procesos y 200 escrituras cada uno se conservaban de 14 a 200 de 400; ahora 400/400.
+- **`LearningRouter`:**
+  - añade bajo lock;
+  - la compactación con el LLM va fuera del lock y no se aplica si alguien reescribió el fichero mientras tanto;
+  - `session.md`, `USER.md` y las skills generadas se crean solo si no existen.
+- **core:**
+  - exporta `withFileLock` y `withFileLockSync`;
+  - en Windows, crear el `.lock` mientras otro proceso lo borra daba `EPERM` y la escritura fallaba; ahora cuenta como ocupado y reintenta. Afecta también a `JsonFileStore` y a los stores de learning.
+- **Historial:** `historyPath` queda documentado como un proceso por fichero: el último que guarda gana.
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-core` | 0.53.1 | Lock exportado; `EPERM` en Windows cuenta como ocupado |
+| `agent-coding` | 0.33.1 | Escrituras de memoria bajo lock; requiere `agent-core >=0.53.1` |
+
 ## v0.55.0 (2026-12-08)
 
 **Sale lo obsoleto del aprendizaje: la memoria procedural y el Reflection Engine** (SPEC-0019 F7, lo que quedaba de SPEC-0017 F6). Minors con ruptura de `agent-core`, `agent-coding` y `agent-enterprise` ([guía de migración](https://backendkit-agent-framework.vercel.app/guides/migrate-between-versions/)). Lo sustituye el módulo `learning` (`createLearning`): nada aprendido se aplica sin que una persona lo apruebe.

@@ -100,7 +100,7 @@ const engine = createCodingEngine({
   orchestration:   true,
   // Enables:
   //   intent detection → domain detection → risk scoring
-  //   policy engine → agent routing → QA auto-review → reflection
+  //   policy engine → agent routing → QA auto-review → learning
 });
 ```
 
@@ -300,7 +300,7 @@ All agents have access to these tools via `CODING_TOOLS`:
 | `run_command` | Execute a shell command |
 | `search_files` | Recursive content search |
 | `save_context` | Write to `session.md` (persisted notes) |
-| `save_learning` | Append to `lecciones-aprendidas.md` |
+| `save_learning` | Route a learning to the agent notes, the project context, the user profile or a new skill |
 | `save_audit` | Write a structured audit entry |
 | `get_latest_audit` | Read the latest audit |
 | `list_audits` | List audit entries |
@@ -383,7 +383,7 @@ await learning.approve(id, { kind: 'human', id: 'ana' });      // or learning.re
 await learning.retire(id);                                     // withdraws an approved rule
 ```
 
-`learning: false` turns it off. The Reflection Engine (`reflection: true`), which promoted rules to `manifest.yaml` without asking, is deprecated and no longer on by default.
+`learning: false` turns it off. The Reflection Engine, which promoted rules to `manifest.yaml` without asking, was removed in 0.33: the rules it left there and its `lecciones-aprendidas.md` are no longer read.
 
 ---
 

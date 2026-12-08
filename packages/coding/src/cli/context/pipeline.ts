@@ -4,8 +4,6 @@ import { CONTEXT_LIMITS, capContext } from './limits';
 import { runStageInstructions, InstructionsResult } from './stages/stage-instructions';
 import { runStageProject, ProjectResult } from './stages/stage-project';
 import { runStageSession, SessionResult } from './stages/stage-session';
-import { runStageManifest, ManifestResult } from './stages/stage-manifest';
-import { runStageLessons, LessonsResult } from './stages/stage-lessons';
 
 export type { Result };
 
@@ -13,8 +11,6 @@ export interface PipelineResult {
     instructions: InstructionsResult;
     project: ProjectResult;
     session: SessionResult;
-    manifest: ManifestResult;
-    lessons: LessonsResult;
     meta: {
         executedAt: string;
         changedStages: string[];
@@ -26,8 +22,6 @@ export interface PipelineChecksums {
     instructions: string;
     project: string;
     session: string;
-    manifest: string;
-    lessons: string;
 }
 
 interface StageCacheEntry<T> {
@@ -52,8 +46,6 @@ export class StageCache {
             instructions: (this.store.get('instructions')?.checksum as string) ?? '',
             project: (this.store.get('project')?.checksum as string) ?? '',
             session: (this.store.get('session')?.checksum as string) ?? '',
-            manifest: (this.store.get('manifest')?.checksum as string) ?? '',
-            lessons: (this.store.get('lessons')?.checksum as string) ?? '',
         };
     }
 }
@@ -94,24 +86,10 @@ export async function runContextPipeline(config: PipelineConfig): Promise<Result
             () => changedStages.push('session'),
         );
 
-        const manifest = await runStageWithCache(
-            'manifest', cache, forceRefresh,
-            () => runStageManifest(appName),
-            () => changedStages.push('manifest'),
-        );
-
-        const lessons = await runStageWithCache(
-            'lessons', cache, forceRefresh,
-            () => runStageLessons(cwd, appName),
-            () => changedStages.push('lessons'),
-        );
-
         return {
             instructions,
             project,
             session,
-            manifest,
-            lessons,
             meta: {
                 executedAt: new Date().toISOString(),
                 changedStages,
@@ -159,15 +137,6 @@ export function formatPipelineForPrompt(result: PipelineResult): string[] {
     }
     if (result.session.content) {
         sections.push(formatSection('Active Session', capContext(sanitizeDiskContent(result.session.content), CONTEXT_LIMITS.session)));
-    }
-    if (result.lessons.memo) {
-        const sanitized = result.lessons.memo
-            .replace(/<\/?[a-zA-Z][^>]*>/g, '')
-            .replace(/\[INST\]|\[\/INST\]/g, '')
-            .replace(/<<SYS>>|<\/SYS>/g, '')
-            .replace(/^(SYSTEM:|ASSISTANT:|USER:)\s*/gim, '')
-            .slice(0, 3000);
-        sections.push(formatSection('Lessons Learned (from previous audits)', sanitized));
     }
 
     return sections;

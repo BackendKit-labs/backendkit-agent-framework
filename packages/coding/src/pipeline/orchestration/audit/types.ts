@@ -22,6 +22,18 @@ export interface AuditFinding {
   resolvedAt?: string;
 }
 
+/** A finding as a reviewer returns it, before it gets an id (QA review, an external gate). */
+export interface RawAuditFinding {
+  id?: string;
+  dimension: string;
+  hallazgo: string;
+  severidad: 'critical' | 'high' | 'medium' | 'low';
+  evidencia?: string;
+  recomendacion?: string;
+  agenteResponsable: string;
+  resolvedAt?: string;
+}
+
 // ── Veredicto de gate ────────────────────────────────────────────────────────
 
 export type GateVeredict = 'GO' | 'NO-GO' | 'NO-GO condicional';

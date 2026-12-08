@@ -1,5 +1,7 @@
 # EnterpriseReflection — Adapter del Reflection Engine para agentes empresariales
 
+> **Histórico.** `EnterpriseReflection` se retiró el 2026-11-28 (lo sustituye `EnterpriseLearning`) y el `ReflectionEngine` salió de agent-core en 0.53 (SPEC-0019 F7). Este documento describe el diseño anterior.
+
 > Diseño de integración del `ReflectionEngine` de `agent-core` en la librería
 > `@backendkit-labs/agent-enterprise`, sin modificar el core compartido con los
 > agentes de codificación.

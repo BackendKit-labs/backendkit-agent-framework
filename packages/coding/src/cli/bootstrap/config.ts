@@ -13,7 +13,6 @@ export interface ProviderConfig {
 export interface FrameworkFeatures {
     qa: boolean;
     orchestration: boolean;
-    reflection: boolean;
     delegation: boolean;
 }
 
@@ -43,7 +42,6 @@ export const DEFAULT_CONFIG: FrameworkConfig = {
     features: {
         qa:             true,
         orchestration:  true,
-        reflection:     true,
         delegation:     true,
     },
 };

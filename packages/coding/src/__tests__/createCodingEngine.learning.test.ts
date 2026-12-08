@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as core from '@backendkit-labs/agent-core';
 
-/** SPEC-0017 F6b: orchestration turns the learning module on, and the Reflection Engine (deprecated) stays off. */
+/** SPEC-0017 F6b: orchestration turns the learning module on. */
 jest.mock('@backendkit-labs/agent-core', () => ({
     ...jest.requireActual('@backendkit-labs/agent-core'),
     createBaseEngine: jest.fn(() => ({})),

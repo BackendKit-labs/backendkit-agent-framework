@@ -1,10 +1,24 @@
-import type { CustomDomainDefinition } from '@backendkit-labs/agent-core';
+/** A kind of failure of an enterprise domain: what detects it and what it recommends. */
+export interface FailureTypeDefinition {
+  name: string;
+  severity: 'critical' | 'high' | 'medium' | 'low';
+  dimension: string;
+  keywords: string[];
+  recommendation: string;
+}
 
-type DomainInput = Omit<CustomDomainDefinition, 'createdAt'>;
+/** An enterprise domain (legal, finance...) and its failure types: the `domain` and `kind` of a learning experience. */
+export interface EnterpriseDomain {
+  name: string;
+  description: string;
+  failureTypes: FailureTypeDefinition[];
+}
+
+type DomainInput = EnterpriseDomain;
 
 // ── Severity → promotion threshold ───────────────────────────────────────────
-// The core ReflectionEngine uses a fixed threshold of 3.
-// Enterprise overrides per-severity so a critical failure triggers immediately.
+// The learning module's default threshold is 3. Enterprise sets it per severity (`thresholdFor`), so a critical
+// failure triggers at once.
 
 export const SEVERITY_THRESHOLD: Record<string, number> = {
     critical: 1,
@@ -16,9 +30,6 @@ export const SEVERITY_THRESHOLD: Record<string, number> = {
 // ── Enterprise domains ────────────────────────────────────────────────────────
 // Each failureType mirrors a PolicySeeder policy, closing the loop:
 //   policy violated → incident → pattern → deterministic rule
-//
-// Domains must be registered once per project via DomainRegistry.registerDomain()
-// before any incident can be filed against them.
 
 export const ENTERPRISE_DOMAINS: DomainInput[] = [
     {

@@ -6,7 +6,6 @@ import {
     selfAssertedIdentities,
     type AgentIdentityProvider,
     type Identity,
-    ReflectionEngine,
     createMemorySystem,
     adaptProviderToLLMClient,
     type LLMProvider,
@@ -109,8 +108,6 @@ function buildProjectContext(cwd: string, appName: string, store?: ProjectStore)
     const session = tryRead(join(projectDir, 'memory', 'session.md'));
     if (session) pipelineParts.push(`## Current Session\n${session}`);
 
-    const lecciones = tryRead(join(projectDir, 'audits', 'lecciones-aprendidas.md'));
-    if (lecciones) pipelineParts.push(`## Lecciones Aprendidas\n${lecciones}`);
 
     const detectedStack = detectProjectStack(cwd);
     if (detectedStack.length > 0) {
@@ -279,20 +276,6 @@ export interface OrchestrationOptions {
     /** Extra policy rules merged with the default built-in rules. */
     customRules?: PolicyRule[];
     /**
-     * Activa el Reflection Engine para auto-aprendizaje cross-sprint.
-     *
-     * - `true` — crea un ReflectionEngine con defaults (persiste en ~/.{appName}/)
-     * - `ReflectionEngine` — usa la instancia provista (control total sobre config y paths)
-     *
-     * Cuando está activo, al finalizar cada sprint con hallazgos:
-     *   1. Los findings se acumulan en el FailureCatalog por proyecto
-     *   2. Patrones con ≥3 ocurrencias (high/critical) se promueven a PolicyRules
-     *   3. lecciones-aprendidas.md se actualiza con historial cross-sprint
-     *
-     * Requiere que `orchestration` esté habilitado.
-     */
-    reflection?: boolean | ReflectionEngine;
-    /**
      * Aprendizaje de core (SPEC-0017 F6). Los hallazgos de la auditoría y las llamadas a tools que fallan una y otra
      * vez pasan a ser lecciones en el prompt del agente, y un patrón de hallazgos propone una regla para el
      * orquestador que **espera la aprobación de una persona**: nunca se aplica sola.
@@ -301,7 +284,7 @@ export interface OrchestrationOptions {
      * - `Learning` — la instancia que tú creaste (`createCodingLearning`), para aprobar o rechazar propuestas
      * - `false` — sin aprendizaje
      *
-     * Sustituye a `reflection`, que queda obsoleto y ya no está activo por defecto.
+     * Sustituye a `reflection`, retirado en agent-coding 0.33 (SPEC-0019 F7).
      */
     learning?: boolean | Learning;
 }
@@ -355,8 +338,7 @@ export interface CodingEngineOptions {
     /**
      * Write nothing of the engine's own to disk: no `~/.{appName}` (seeded agents and skills, memory, history, learning,
      * audit reports) and no folders or `AGENT.md` in the project. The agents a person put in `~/.{appName}/agents` still
-     * load. Use it for a served engine and in tests. What the tools write is the agent's work, not persistence; the
-     * deprecated `reflection`, if you turn it on, still keeps its catalog on disk.
+     * load. Use it for a served engine and in tests. What the tools write is the agent's work, not persistence.
      */
     disablePersistence?: boolean;
     /**
@@ -605,7 +587,7 @@ export function createCodingEngine(opts: CodingEngineOptions): ReturnType<typeof
         });
 
         // The learning module is on by default: findings → experiences → patterns → a proposed rule that a person
-        // approves → the orchestrator policies. The Reflection Engine (deprecated) is opt-in: it promoted rules on its own.
+        // approves → the orchestrator policies. Nothing learned applies without approval.
         const learningOpt = orchOpts.learning ?? true;
         if (learningOpt) {
             learning = typeof learningOpt === 'object'
@@ -613,17 +595,6 @@ export function createCodingEngine(opts: CodingEngineOptions): ReturnType<typeof
                 : createCodingLearning({ appName, projectRoot: cwd, inMemory: opts.disablePersistence });
             orchestrator.connectLearning(learning);
         }
-        const reflectionOpt = orchOpts.reflection ?? false;
-        if (reflectionOpt) {
-            const re = reflectionOpt instanceof ReflectionEngine
-                ? reflectionOpt
-                : new ReflectionEngine({ projectRoot: cwd, appName });
-            // initialize() carga el catálogo desde disco; corre en background porque
-            // el primer completeSprint() no ocurre hasta después del primer run LLM.
-            re.initialize().catch(() => {});
-            orchestrator.getAuditReporter().connectReflectionEngine(re);
-        }
-
         noQA = orchOpts.noQA;
         onQAReview = orchOpts.onQAReview;
 

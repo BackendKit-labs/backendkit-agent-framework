@@ -10,6 +10,18 @@ Before 1.0, a minor bump is a breaking one: `^0.39.0` does not cover `0.40.0`. T
 2. Run `tsc`, then **run your tests**. The compiler catches renamed imports; it does not catch [a change of behavior](#validation-throws-since-agent-core-034).
 :::
 
+## Reflection is gone (agent-core 0.53, agent-coding 0.33)
+
+The Reflection Engine is removed (deprecated since 0.41): in agent-core `ReflectionEngine`, `FailureCatalog`, `PatternDetector`, `PolicyPromoter`, `DomainRegistry`, `DomainCommands` and their types; in agent-coding the `orchestration.reflection` option, the audit, test, commit, agent and bootstrap hooks, `HistoricalLoader` and `LessonsMemoGenerator`. The [learning module](../../concepts/memory-and-learning/) (`createLearning`) replaces it, and with orchestration agent-coding has it on by default.
+
+- **`orchestration: { reflection: true }`:** remove it. Learning is on with `orchestration`; `orchestration: { learning: false }` turns it off.
+- **Rules reflection promoted to `~/.<appName>/manifest.yaml`** are no longer read: nobody approved them. A rule you want back: propose and approve it through the learning module, or pass it in `orchestration.customRules`.
+- **`audits/lecciones-aprendidas.md`** is no longer written nor put in the prompt. Lessons come from learning, per agent.
+- **The CLI context pipeline** (`runContextPipeline`, from `@backendkit-labs/agent-coding/cli`) drops its `manifest` and `lessons` stages: `PipelineResult` has no `manifest` or `lessons`, and the types `ManifestResult` and `LessonsResult` are gone. `FrameworkFeatures` has no `reflection`.
+- **`PolicyRule`, `PolicyCondition`, `PolicyAction` and `AuditFinding`:** import them from `@backendkit-labs/agent-coding/pipeline`, not from agent-core (`RawAuditFinding` is the one without an id yet).
+- **`CustomDomainDefinition`:** agent-enterprise exports its own `EnterpriseDomain` and `FailureTypeDefinition`.
+- **`AuditReporter.connectReflectionEngine` / `disconnectReflectionEngine`** are gone: use `connectLearning` and `disconnectLearning`.
+
 ## The procedural memory is gone (agent-core 0.53)
 
 `ProceduralMemory`, the `procedural` tier of `createMemorySystem` and its tool `memory_learn_pattern` are removed (deprecated since 0.41). A pattern "in this situation, this action worked or failed" is now an experience of the [learning module](../../concepts/memory-and-learning/) (`createLearning`), which turns a repeated one into a lesson and a rule a person approves. Memory keeps two tiers: episodic and semantic.

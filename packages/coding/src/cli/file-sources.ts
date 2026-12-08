@@ -11,15 +11,15 @@ export function fileAgentSource(config: AgentDiscoveryConfig): AgentSource {
 }
 
 export interface FileInstructionSourceOptions {
-    /** Names `~/.{appName}/` (USER.md, lessons, manifest). */
+    /** Names `~/.{appName}/` (USER.md, the project context and session notes). */
     appName: string;
     cwd?: string;
     cache?: StageCache;
 }
 
 /**
- * Instruction layers from the files of a terminal app: `AGENT.md`, `USER.md`, the project context, the session
- * notes and the lessons memo. Add it to `instructionSources` of `createBaseEngine`.
+ * Instruction layers from the files of a terminal app: `AGENT.md`, `USER.md`, the project context, and the session
+ * notes. Add it to `instructionSources` of `createBaseEngine`.
  */
 export function fileInstructionSource(opts: FileInstructionSourceOptions): InstructionSource {
     const cache = opts.cache ?? new StageCache();
@@ -33,11 +33,6 @@ export function fileInstructionSource(opts: FileInstructionSourceOptions): Instr
             if (r.instructions.userMd) layers.push({ title: 'Developer Preferences (USER.md)', content: capContext(r.instructions.userMd, CONTEXT_LIMITS.userMd) });
             if (r.project.content) layers.push({ title: 'Project Context', content: capContext(r.project.content, CONTEXT_LIMITS.project) });
             if (r.session.content) layers.push({ title: 'Active Session', content: capContext(r.session.content, CONTEXT_LIMITS.session) });
-            if (r.lessons.memo) {
-                // The memo is generated text: strip every tag, not only the role ones.
-                const memo = r.lessons.memo.replace(/<\/?[a-zA-Z][^>]*>/g, '');
-                layers.push({ title: 'Lessons Learned (from previous audits)', content: capContext(memo, CONTEXT_LIMITS.lessons) });
-            }
             return layers;
         },
     };

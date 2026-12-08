@@ -12,7 +12,7 @@
  * - `AuditPendingIssues` → issues pendientes (críticos/altos)
  * - `AuditFindingTracer` → trazabilidad hallazgo → commit
  * - `AuditCiBlocker` → bloqueo de deploys en CI/CD
- * - `AuditReflectionBridge` → puente con Reflection Engine
+ * - `AuditLearningBridge` → los hallazgos como experiencias del módulo de aprendizaje
  *
  * Cada informe se almacena en ~/.{appName}/projects/{cwd-hashed}/audits/
  * y se aísla por proyecto usando el mismo esquema que la memoria persistente.
@@ -31,7 +31,7 @@ import * as fs from 'fs/promises';
 import { TaskContext } from './task-context';
 import { resolveProjectDir } from '@backendkit-labs/agent-core';
 import { sanitizeFilename } from '@backendkit-labs/agent-core';
-import { ReflectionEngine, type Learning } from '@backendkit-labs/agent-core';
+import type { Learning } from '@backendkit-labs/agent-core';
 import {
   AuditReportVersionManager,
   AuditReportRenderer,
@@ -40,7 +40,7 @@ import {
   AuditPendingIssues,
   AuditFindingTracer,
   AuditCiBlocker,
-  AuditReflectionBridge,
+  AuditLearningBridge,
 } from './audit';
 import type {
   AuditFinding,
@@ -74,7 +74,7 @@ export class AuditReporter {
   private pendingIssues: AuditPendingIssues;
   private findingTracer: AuditFindingTracer;
   private ciBlocker: AuditCiBlocker;
-  private reflectionBridge: AuditReflectionBridge;
+  private learningBridge: AuditLearningBridge;
 
   /** false: no report, memo or pending-issues file is written; the gates stay in memory only. */
   private readonly persist: boolean;
@@ -100,7 +100,7 @@ export class AuditReporter {
     this.pendingIssues = new AuditPendingIssues(this.docsDir);
     this.findingTracer = new AuditFindingTracer(this.docsDir, this.persist);
     this.ciBlocker = new AuditCiBlocker(this.docsDir);
-    this.reflectionBridge = new AuditReflectionBridge();
+    this.learningBridge = new AuditLearningBridge();
   }
 
   // ── recordGate ─────────────────────────────────────────────────────────────
@@ -284,9 +284,9 @@ export class AuditReporter {
       }
     }
 
-    // Reportar hallazgos al Reflection Engine (si está conectado)
-    await this.reflectionBridge.reportFindings(this.gates).catch((err: any) => {
-      console.warn("[AuditReporter] Error en reportToReflectionEngine:", err?.message);
+    // Los hallazgos pasan a ser experiencias del módulo de aprendizaje (si está conectado)
+    await this.learningBridge.reportFindings(this.gates).catch((err: any) => {
+      console.warn("[AuditReporter] Error recording findings for learning:", err?.message);
     });
 
     this.silentBuffer.clear();
@@ -339,29 +339,18 @@ export class AuditReporter {
     return this.ciBlocker.generateCiReport(this.gates);
   }
 
-  // ── Reflexión ──────────────────────────────────────────────────
+  // ── Aprendizaje ───────────────────────────────────────────────────────────
 
   /**
-   * @description Conecta el AuditReporter con el Reflection Engine.
-   *
-   * @see docs/auditorias/mejoras-audit-reporter.md
-   */
-  connectReflectionEngine(engine: ReflectionEngine): void {
-    this.reflectionBridge.connect(engine);
-  }
-
-  /**
-   * @description Conecta el módulo de aprendizaje de core (SPEC-0017 F6).
+   * @description Conecta el módulo de aprendizaje de core (SPEC-0017 F6): los hallazgos pasan a ser experiencias.
    */
   connectLearning(learning: Learning): void {
-    this.reflectionBridge.connectLearning(learning);
+    this.learningBridge.connectLearning(learning);
   }
 
-  /**
-   * @description Desconecta el Reflection Engine.
-   */
-  disconnectReflectionEngine(): void {
-    this.reflectionBridge.disconnect();
+  /** @description Desconecta el módulo de aprendizaje. */
+  disconnectLearning(): void {
+    this.learningBridge.disconnect();
   }
 
   // ── Privados ───────────────────────────────────────────────────────────────

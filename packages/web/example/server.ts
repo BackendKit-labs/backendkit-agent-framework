@@ -83,7 +83,6 @@ const engineFactory: EngineFactory = (sessionId, transport) => {
     const memory = createMemorySystem({
         episodic:   { provider: 'json', path: path.join(os.homedir(), '.bk-agent', 'sessions', sessionId, 'episodes.json') },
         semantic:   { provider: 'json', path: path.join(os.homedir(), '.bk-agent', 'sessions', sessionId, 'knowledge.json') },
-        procedural: { provider: 'json', path: path.join(os.homedir(), '.bk-agent', 'sessions', sessionId, 'patterns.json') },
         retention:  { maxEpisodes: 100 },
     });
 

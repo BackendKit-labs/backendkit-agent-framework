@@ -12,12 +12,12 @@ Before 1.0, a minor bump is a breaking one: `^0.39.0` does not cover `0.40.0`. T
 
 ## The procedural memory is gone (agent-core 0.53)
 
-`ProceduralMemory`, the `procedural` tier of `createMemorySystem` and its tool `memory_learn_pattern` are removed (deprecated since 0.42). A pattern "in this situation, this action worked or failed" is now an experience of the [learning module](../../concepts/memory-and-learning/) (`createLearning`), which turns a repeated one into a lesson and a rule a person approves. Memory keeps two tiers: episodic and semantic.
+`ProceduralMemory`, the `procedural` tier of `createMemorySystem` and its tool `memory_learn_pattern` are removed (deprecated since 0.41). A pattern "in this situation, this action worked or failed" is now an experience of the [learning module](../../concepts/memory-and-learning/) (`createLearning`), which turns a repeated one into a lesson and a rule a person approves. Memory keeps two tiers: episodic and semantic.
 
 - **`createMemorySystem({ procedural: ... })`:** remove the `procedural` entry (TypeScript rejects it; plain JavaScript ignores it).
 - **An agent with `memory_learn_pattern` in `allowedTools`, or a prompt that names it:** use `memory_remember` for a discovery the agent should recall, and give the engine `learning` to learn from repeated failures.
 - **`ProceduralMemory`, `ProceduralConfig`, `Pattern` or `retention.maxPatterns` in your code:** remove them.
-- **A `patterns.json` already on disk** is no longer read; delete it when you like.
+- **A `patterns.json` already on disk** (agent-coding's, the templates') or a `proc.json` in agent-enterprise's `sessions/<id>/` is no longer read; delete it when you like.
 - **agent-coding and agent-enterprise** no longer configure it, and the coding agents' prompts point to `memory_remember`.
 
 ## A trigger whose run failed reaches `onError` (agent-web 0.7)

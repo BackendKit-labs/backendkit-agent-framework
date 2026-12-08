@@ -12,7 +12,7 @@ description: A paper-trading desk of five agents as a flow - parallel analysts, 
 | Reasoning | an LLM (DeepSeek live, or an offline mock) | `createBaseEngine`, providers |
 | Action | `get_candles`, `get_indicators`, `get_portfolio`, `place_order`, `close_position`: deterministic | `defineTool`, `errorHints` |
 | Safety | a risk gate inside `place_order`, plus rules a person approved | `ToolError`, `learnedRules` |
-| Memory | episodic (each trade), semantic (the playbook), procedural (which entries worked) | `createMemorySystem` |
+| Memory | episodic (each trade), semantic (the playbook); which entries worked is learning, below | `createMemorySystem` |
 | Learning | losing trades become lessons in the prompt and proposed rules that wait for a person | `createLearning`, `trackOutcome` |
 | Reporting | what each session did, the prompt the model got, the budget | `RunResult`, `engine.budgetExceeded`, `agent-testkit` |
 

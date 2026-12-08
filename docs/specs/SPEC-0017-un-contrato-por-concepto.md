@@ -179,5 +179,5 @@ createBaseEngine({ ..., audit: learning.sink, hooks: [learning.hooks], policy: l
 
 ## Registro
 
-- **2026-12-08, `ProceduralMemory` retirada** (SPEC-0019 F7, primera parte). Salen `ProceduralMemory`, el nivel `procedural` de `createMemorySystem` y la tool `memory_learn_pattern`; coding, enterprise y las plantillas dejan de configurarla y los prompts de coding apuntan a `memory_remember`. La memoria queda en dos niveles (episódica y semántica); lo que funcionó o falló es del módulo `learning`. Queda la retirada de `reflection`.
+- **2026-12-08, `ProceduralMemory` retirada** (SPEC-0019 F7, primera parte). Salen `ProceduralMemory` (obsoleta desde 0.41), el nivel `procedural` de `createMemorySystem` y la tool `memory_learn_pattern`; coding, enterprise y las plantillas dejan de configurarla y los prompts de coding apuntan a `memory_remember`. La memoria queda en dos niveles (episódica y semántica); lo que funcionó o falló es del módulo `learning`. Queda la retirada de `reflection`.
 - **2026-11-28, `EnterpriseReflection` retirado.** Era la versión obsoleta del aprendizaje de enterprise; `EnterpriseLearning` (F6c) la sustituye con el mismo `recordGateOutcome(record)`. Se borran `EnterpriseReflection`, `GateReflectionBridge` y el `recordGateOutcome` suelto; `ENTERPRISE_DOMAINS` y `SEVERITY_THRESHOLD` pasan a `learning/domains`, con los mismos nombres exportados.

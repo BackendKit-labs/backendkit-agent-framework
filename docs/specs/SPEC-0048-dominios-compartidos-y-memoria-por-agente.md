@@ -1,7 +1,7 @@
 # SPEC-0048: qué memoria recibe cada agente (recuperación enchufable y dominios)
 
 **Fecha:** 2026-12-08
-**Estado:** **Borrador.** Reescrita tras la revisión del autor: una sola receta de recuperación no sirve para muchos tipos de agentes y tareas. Falta la aprobación de F0.
+**Estado:** **F0 aprobada** por el autor (2026-12-08). Reescrita tras su revisión: una sola receta de recuperación no sirve para muchos tipos de agentes y tareas. Siguiente: F1.
 **Origen:**
 - el análisis de memoria del 2026-12-08: cómo sabe un agente qué tomar de la memoria;
 - la pregunta de los criterios de gate con dominio, aparcada al retirar reflection (SPEC-0019 F7, #431).
@@ -93,13 +93,13 @@ const coding = combineRetrieval(
 - Memoria por usuario en agentes servidos (aparcado aparte).
 - Aplicar sola una regla aprendida de enterprise.
 
-## 4. Preguntas abiertas para el autor
+## 4. Preguntas del autor (todas respondidas)
 
 1. ~~Dominios relacionados~~: **respondida** (D7). Mapa del vertical por defecto, sobrescribible por agente.
 2. ~~¿Memoria por tarea por defecto?~~ **Resuelta por el enfoque:** el defecto es lo de hoy, y la tarea llega como dato. `relevanceRetrieval` y `domainRetrieval` miden contra la tarea, salvo que se configure otra cosa.
-3. **Presupuesto (D6):** ¿4 000 caracteres por defecto, configurable? (Recomendado: fijo y configurable. Lo que filtra de verdad es el umbral de relevancia.)
-4. **coding:** ¿qué estrategia por defecto? Propuesta: `combineRetrieval(lo reciente de la sesión, relevanceRetrieval)`. Y ¿`embedFn` por defecto cuando el proveedor tenga embeddings (DeepSeek no tiene)?
-5. **enterprise:** ¿`domainRetrieval` por defecto en sus plantillas?
+3. ~~Presupuesto (D6)~~: **respondida.** 4 000 caracteres por defecto, configurable con `memoryBudget`.
+4. ~~coding~~: **respondida.** Por defecto, `combineRetrieval(lo reciente de la sesión, relevanceRetrieval)`; `embedFn` por defecto cuando el proveedor tenga embeddings (si no, palabras).
+5. ~~enterprise~~: **respondida.** Sus plantillas usan `domainRetrieval` por defecto.
 
 ## 5. Fases
 

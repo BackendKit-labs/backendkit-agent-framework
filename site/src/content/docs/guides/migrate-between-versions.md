@@ -20,6 +20,8 @@ The Reflection Engine is removed (deprecated since 0.41): in agent-core `Reflect
 - **The CLI context pipeline** (`runContextPipeline`, from `@backendkit-labs/agent-coding/cli`) drops its `manifest` and `lessons` stages: `PipelineResult` has no `manifest` or `lessons`, and the types `ManifestResult` and `LessonsResult` are gone. `FrameworkFeatures` has no `reflection`.
 - **`PolicyRule`, `PolicyCondition`, `PolicyAction` and `AuditFinding`:** import them from `@backendkit-labs/agent-coding/pipeline`, not from agent-core (`RawAuditFinding` is the one without an id yet).
 - **`CustomDomainDefinition`:** agent-enterprise exports its own `EnterpriseDomain` and `FailureTypeDefinition`.
+- **agent-enterprise, `complianceGate({ reflection })`:** the option is now `learning` (same `EnterpriseLearning`, or any `recordGateOutcome`).
+- **agent-enterprise, rules in the vault's `manifest.yaml` with no `approvedBy`** (what reflection promoted on its own) are kept in the file but no longer applied. To keep one, approve it through `EnterpriseLearning` or add `approvedBy`/`approvedAt` by hand in a reviewed commit.
 - **`AuditReporter.connectReflectionEngine` / `disconnectReflectionEngine`** are gone: use `connectLearning` and `disconnectLearning`.
 
 ## The procedural memory is gone (agent-core 0.53)

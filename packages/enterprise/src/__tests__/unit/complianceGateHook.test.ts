@@ -116,12 +116,21 @@ steps:
             executor,
             gate: complianceGate({
                 audit,
-                reflection: { recordGateOutcome: async r => { records.push(r); } },
+                learning: { recordGateOutcome: async r => { records.push(r); } },
                 onGateRequired: async gate => { gate.reject('auditor', 'no'); },
             }),
         });
-        expect(records).toHaveLength(1);
-        expect(records[0].verdict).toBe('failed');
+        await runFlow(GATE_FLOW, {
+            executor,
+            gate: complianceGate({
+                learning: { recordGateOutcome: async r => { records.push(r); } },
+                onGateRequired: async gate => {
+                    gate.evaluateCriterion(0, 'auditor', true, 'ev');
+                    gate.evaluateCriterion(1, 'auditor', true, 'ev');
+                },
+            }),
+        });
+        expect(records.map(r => r.verdict)).toEqual(['failed', 'passed']);
         expect(audit.events.length).toBeGreaterThan(0);
     });
 
@@ -129,7 +138,7 @@ steps:
         const result = await runFlow(GATE_FLOW, {
             executor,
             gate: complianceGate({
-                reflection: { recordGateOutcome: async () => { throw new Error('down'); } },
+                learning: { recordGateOutcome: async () => { throw new Error('down'); } },
                 onGateRequired: async gate => {
                     gate.evaluateCriterion(0, 'auditor', true, 'ev');
                     gate.evaluateCriterion(1, 'auditor', true, 'ev');

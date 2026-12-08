@@ -3,7 +3,7 @@
  * built for it (the executor is the step's agent, the evaluator must be another), `onGateRequired` evaluates it, and the step fails
  * unless the verdict is `passed`.
  *
- *     await runFlow(def, { executor, gate: complianceGate({ onGateRequired, audit, reflection }) });
+ *     await runFlow(def, { executor, gate: complianceGate({ onGateRequired, audit, learning }) });
  */
 
 import type { AuditSink, FlowStep, GateContext } from '@backendkit-labs/agent-core';
@@ -23,8 +23,8 @@ export interface ComplianceGateHookOptions {
     onGateRequired: (gate: ComplianceGate, step: FlowStep, stepOutput: string) => Promise<void>;
     /** Receives every event of every gate: with a `HashChainAuditSink`, a record a third party can verify. */
     audit?: AuditSink;
-    /** Every outcome, pass and fail, so recurring failures can become rules (`EnterpriseLearning`). Best effort: a failure here never blocks the flow. */
-    reflection?: GateOutcomeRecorder;
+    /** Every outcome, pass and fail (`EnterpriseLearning`, or any `recordGateOutcome`). Best effort: a failure here never blocks the flow. */
+    learning?: GateOutcomeRecorder;
 }
 
 export function complianceGate(opts: ComplianceGateHookOptions): (step: FlowStep, output: string, ctx: GateContext) => Promise<void> {
@@ -51,8 +51,8 @@ export function complianceGate(opts: ComplianceGateHookOptions): (step: FlowStep
             ...(opts.audit ? { audit: opts.audit } : {}),
         });
         await opts.onGateRequired(compliance, step, output);
-        if (opts.reflection) {
-            try { opts.reflection.recordGateOutcome(compliance.getRecord()).catch(() => undefined); } catch { /* best effort */ }
+        if (opts.learning) {
+            try { opts.learning.recordGateOutcome(compliance.getRecord()).catch(() => undefined); } catch { /* best effort */ }
         }
         if (compliance.verdict !== 'passed') {
             ctx.record('gate_failed', `verdict: ${compliance.verdict}`);

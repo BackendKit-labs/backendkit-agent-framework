@@ -799,12 +799,13 @@ Before each agent works, a memory block goes into its system prompt. Which block
 | Your own function | Whatever it returns; an empty string puts nothing there |
 
 ```typescript
-import { createBaseEngine, noRetrieval, type MemoryRetrieval } from '@backendkit-labs/agent-core';
+import { createBaseEngine, noRetrieval, selfAssertedIdentities, type MemoryRetrieval } from '@backendkit-labs/agent-core';
 
 // A sub-agent that gets what matches its task, not the user's request
 const byTask: MemoryRetrieval = ({ memory, task }) => memory.buildContextBlock(task);
 
 createBaseEngine({
+  agentIdentity: selfAssertedIdentities(), identity: { userId: 'me' },
   memorySystem: memory,
   memoryBudget: 4_000,                                         // characters, passed to the retrieval as `budget`
   agents: [

@@ -23,7 +23,7 @@ export interface ComplianceGateHookOptions {
     onGateRequired: (gate: ComplianceGate, step: FlowStep, stepOutput: string) => Promise<void>;
     /** Receives every event of every gate: with a `HashChainAuditSink`, a record a third party can verify. */
     audit?: AuditSink;
-    /** Every outcome, pass and fail, so recurring failures can become rules (`EnterpriseLearning`). Best effort: a failure here never blocks the flow. */
+    /** Every outcome, pass and fail (`EnterpriseLearning`, or any `recordGateOutcome`). Best effort: a failure here never blocks the flow. */
     learning?: GateOutcomeRecorder;
 }
 

@@ -337,7 +337,7 @@ const result = await runFlow(flow, {
 - The evaluator must differ from the executor (the agent of the step).
 - Criteria with no `evaluator` fail the step, unless the step has `approval: human`: then the person who approves it weighs them.
 - `gate.persist(vaultPath)` writes a readable note of the gate under `auditoria/`.
-- `learning` records every outcome. A rule is proposed only for a failure of a known domain (`legal`, `finance`...): the criteria of a flow carry no domain, so a gate's failures are recorded as experiences but propose no rule.
+- `learning` records every outcome. A rule is proposed only for a failure of a known domain (`legal`, `finanzas`, `rrhh`, `ventas`, `operaciones`, `soporte`): the criteria of a flow carry no domain, so a gate's failures are recorded as experiences but propose no rule.
 
 ---
 

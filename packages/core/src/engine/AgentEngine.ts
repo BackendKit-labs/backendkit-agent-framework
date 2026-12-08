@@ -790,9 +790,11 @@ export class AgentEngine {
             }
         }
 
-        // Pre-compute memory context block for this input
+        // Memory blocks of this run (SPEC-0048). The default one is retrieved here, before the beforeRun hooks, as it
+        // always was: what a hook writes to memory reaches the next run, not this one.
         this.userRequest = input;
         this.memoryBlocks = new Map();
+        if (this.opts.memorySystem && !this.opts.memoryRetrieval) await this.memoryBlockFor(undefined, input);
 
         // Lazy-load user YAML skills (global + packs + project) on first call
         if (!this.yamlSkillsLoaded && this.opts.loadSkills) {
@@ -1250,19 +1252,24 @@ export class AgentEngine {
      * `defaultRetrieval`. Once per run for the same strategy, agent and task; `defaultRetrieval` depends only on the
      * request, so it is retrieved once per run for every agent, as before. A retrieval that fails leaves no block.
      */
-    private memoryBlockFor(profile: AgentProfile, task: string): Promise<string> {
+    private memoryBlockFor(profile: AgentProfile | undefined, task: string): Promise<string> {
         const memory = this.opts.memorySystem;
         if (!memory) return Promise.resolve('');
-        const retrieval = profile.memoryRetrieval ?? this.opts.memoryRetrieval ?? defaultRetrieval;
+        // `undefined`: the default block of the run, retrieved at its start.
+        const retrieval = profile ? (profile.memoryRetrieval ?? this.opts.memoryRetrieval ?? defaultRetrieval) : defaultRetrieval;
+        // Outside a run (consultAgent before any run) there is no user request: the default block is empty, as before.
+        if (this.userRequest === undefined && retrieval === defaultRetrieval) return Promise.resolve('');
         const userRequest = this.userRequest ?? task;
-        const key = retrieval === defaultRetrieval ? `default\u0000${userRequest}` : `${profile.id}\u0000${task}`;
+        const key = retrieval === defaultRetrieval ? `default\u0000${userRequest}` : `${profile!.id}\u0000${task}`;
         let block = this.memoryBlocks.get(key);
         if (!block) {
-            block = retrieval({
-                agent: profile, task, userRequest, memory,
+            const agent = profile ?? this.getCurrentProfile();
+            // Promise.resolve().then: a retrieval that throws before returning a promise is caught too.
+            block = Promise.resolve().then(() => retrieval({
+                agent: agent!, task, userRequest, memory,
                 budget: this.opts.memoryBudget ?? DEFAULT_MEMORY_BUDGET,
                 ...(this.runController ? { signal: this.runController.signal } : {}),
-            }).then((text: unknown) => (typeof text === 'string' ? text : ''), () => '');
+            })).then((text: unknown) => (typeof text === 'string' ? text : ''), () => '');
             this.memoryBlocks.set(key, block);
         }
         return block;

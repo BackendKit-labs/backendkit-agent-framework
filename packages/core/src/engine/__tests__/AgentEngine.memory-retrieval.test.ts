@@ -91,6 +91,38 @@ describe('memoryRetrieval (SPEC-0048 F1)', () => {
         expect(promptOf('helper')).not.toContain('Relevant Past Experiences');
     });
 
+    it('a retrieval that throws before returning a promise: the sub-agent still runs, without memory', async () => {
+        const broken = (() => { throw new Error('sync boom'); }) as unknown as MemoryRetrieval;
+        const { engine, promptOf } = build([lead, { ...helper, memoryRetrieval: broken }]);
+        const result = await engine.run(REQUEST);
+        expect(result.text).toBe('done');
+        expect(promptOf('helper')).not.toContain('Relevant Past Experiences');
+    });
+
+    it('a retrieval that throws before returning a promise on the lead agent: the run goes on', async () => {
+        const broken = (() => { throw new Error('sync boom'); }) as unknown as MemoryRetrieval;
+        const { engine } = build([lead, helper], { memoryRetrieval: broken });
+        await expect(engine.run(REQUEST)).resolves.toMatchObject({ text: 'done' });
+    });
+
+    it('consultAgent before any run: no memory block, as before (nothing recalled)', async () => {
+        const { engine, memorySystem, promptOf } = build([lead, helper]);
+        await engine.consultAgent('helper', 'the Acme renewal is due when?');
+        expect(promptOf('helper')).not.toContain('Relevant Past Experiences');
+        const all = (memorySystem.episodic as unknown as { backend: { getAll(): Array<{ recallCount: number }> } }).backend.getAll();
+        expect(all[0]!.recallCount).toBe(0);
+    });
+
+    it('the default block is retrieved before the beforeRun hooks, as before', async () => {
+        let memoryRef: ReturnType<typeof createMemorySystem> | undefined;
+        const hook = { name: 'writer', beforeRun: () => { memoryRef!.episodic.remember('Acme renewal hook note', []); } };
+        const { engine, memorySystem, promptOf } = build([lead, helper], { hooks: [hook] });
+        memoryRef = memorySystem;
+        await engine.run(REQUEST);
+        expect(promptOf('lead')).toContain('the Acme renewal is due in March');
+        expect(promptOf('lead')).not.toContain('hook note');
+    });
+
     it('the lead agent\'s task is the user request', async () => {
         const seen: MemoryRetrievalContext[] = [];
         const { engine } = build([lead, helper], { memoryRetrieval: async (ctx) => { seen.push(ctx); return ''; } });

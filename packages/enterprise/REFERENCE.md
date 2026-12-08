@@ -328,7 +328,7 @@ const result = await runFlow(flow, {
       gate.evaluateCriterion(1, 'auditor', true, 'doc-2');   // or gate.reject('auditor', 'why')
     },
     audit: new HashChainAuditSink('./gates.audit.ndjson'),  // every gate event, in a chain a third party can verify
-    reflection: new EnterpriseLearning({ vaultPath }),     // every outcome, so recurring failures can become rules
+    learning: new EnterpriseLearning({ vaultPath }),       // every outcome, so recurring failures can become rules
   }),
 });
 ```

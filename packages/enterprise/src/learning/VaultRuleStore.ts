@@ -28,12 +28,10 @@ interface Entry {
     [key: string]: unknown;
 }
 
-const LEGACY_APPROVER: ApprovedRule['approvedBy'] = { kind: 'service', id: 'legacy-manifest' };
-
 /**
  * The approved rules in a YAML file inside the vault, so they are auditable and versionable with git. It reads and
- * writes the `policyRules` list of the `manifest.yaml` that the previous reflection wrote: the rules already there
- * keep working, and the other keys of the file are left alone.
+ * writes the `policyRules` list of the vault's `manifest.yaml`, leaving the other keys of the file alone. A rule there with no
+ * `approvedBy` (what the retired reflection promoted on its own) is kept in the file but never applied: nobody approved it.
  */
 export class VaultRuleStore implements RuleStore {
     constructor(private readonly filePath: string) {}
@@ -61,11 +59,11 @@ export class VaultRuleStore implements RuleStore {
 
     async list(): Promise<ApprovedRule[]> {
         const { entries } = await this.read();
-        return entries.filter(e => e.id).map(e => ({
+        return entries.filter(e => e.id && e.approvedBy).map(e => ({
             id: e.id,
             rule: { ...(e.name ? { name: e.name } : {}), if: e.if, then: e.then, ...(e.trigger ? { trigger: e.trigger } : {}) },
             ...(e.tenantId ? { tenantId: e.tenantId } : {}),
-            approvedBy: e.approvedBy ?? LEGACY_APPROVER,
+            approvedBy: e.approvedBy!,
             approvedAt: e.approvedAt ?? e.createdAt ?? '',
             source: e.source ?? 'manifest.yaml',
             ...(e.reason ? { reason: e.reason } : {}),

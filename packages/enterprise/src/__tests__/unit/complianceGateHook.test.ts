@@ -116,7 +116,7 @@ steps:
             executor,
             gate: complianceGate({
                 audit,
-                reflection: { recordGateOutcome: async r => { records.push(r); } },
+                learning: { recordGateOutcome: async r => { records.push(r); } },
                 onGateRequired: async gate => { gate.reject('auditor', 'no'); },
             }),
         });
@@ -129,7 +129,7 @@ steps:
         const result = await runFlow(GATE_FLOW, {
             executor,
             gate: complianceGate({
-                reflection: { recordGateOutcome: async () => { throw new Error('down'); } },
+                learning: { recordGateOutcome: async () => { throw new Error('down'); } },
                 onGateRequired: async gate => {
                     gate.evaluateCriterion(0, 'auditor', true, 'ev');
                     gate.evaluateCriterion(1, 'auditor', true, 'ev');

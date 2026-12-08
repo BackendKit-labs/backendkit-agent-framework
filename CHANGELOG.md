@@ -28,7 +28,16 @@
 | `agent-web` | 0.7.1 | Rango de core hasta 0.53 |
 | `mcp-server` | 0.19.22 | Rango de core hasta 0.53 y `agent-coding ^0.33.0` |
 | `mcp-connectors` | 0.2.12 | `agent-enterprise` hasta 0.13 |
-| `agent-providers`, `agent-sandbox`, `agent-testkit`, `agent-otel`, `agent-usage`, `agent-mandates`, `agent-flow-queue`, `agent-flow-sql`, `document-extract`, `aval-tools` | parche | Rango de core hasta 0.53 |
+| `agent-providers` | 0.3.23 | Rango de core hasta 0.53 |
+| `agent-sandbox` | 0.2.1 | Rango de core hasta 0.53 |
+| `agent-testkit` | 0.1.25 | Rango de core hasta 0.53 |
+| `agent-otel` | 0.1.27 | Rango de core hasta 0.53 |
+| `agent-usage` | 0.1.4 | Rango de core hasta 0.53 |
+| `agent-mandates` | 0.1.15 | Rango de core hasta 0.53 |
+| `agent-flow-queue` | 0.1.14 | Rango de core hasta 0.53 |
+| `agent-flow-sql` | 0.1.9 | Rango de core hasta 0.53 |
+| `document-extract` | 0.1.20 | Rango de core hasta 0.53 |
+| `aval-tools` | 0.1.34 | Rango de core hasta 0.53 |
 | `create-bk-agent` | 0.24.14 | Plantillas con `agent-core ^0.53.0`, `agent-coding ^0.33.0` y `agent-enterprise ^0.13.0` |
 
 ## v0.54.0 (2026-12-07)

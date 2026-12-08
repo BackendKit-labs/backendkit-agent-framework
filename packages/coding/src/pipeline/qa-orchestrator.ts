@@ -2,10 +2,9 @@ import type { Orchestrator } from './orchestration/orchestrator';
 import type { OrchestrationResult } from './orchestration/types';
 import type { TaskStatus } from './orchestration/task-context';
 import type { QAService } from './qa/qa-service';
-import type { AuditFinding } from './orchestration/audit';
-import type { AuditFinding as ReflectionFinding } from '@backendkit-labs/agent-core';
+import type { AuditFinding, RawAuditFinding } from './orchestration/audit';
 
-function normalizeFindings(raw: ReflectionFinding[]): AuditFinding[] {
+function normalizeFindings(raw: RawAuditFinding[]): AuditFinding[] {
     return raw.map((f, i) => ({
         ...f,
         id: f.id ?? `finding-${i}`,

@@ -5,7 +5,7 @@
  */
 export * from './agent-discovery';
 export { runContextPipeline, formatPipelineForPrompt, StageCache } from './context';
-export type { PipelineResult, PipelineConfig, PipelineChecksums, InstructionsResult, ProjectResult, SessionResult, ManifestResult, LessonsResult } from './context';
+export type { PipelineResult, PipelineConfig, PipelineChecksums, InstructionsResult, ProjectResult, SessionResult } from './context';
 export { fileAgentSource, fileInstructionSource } from './file-sources';
 export type { FileInstructionSourceOptions } from './file-sources';
 

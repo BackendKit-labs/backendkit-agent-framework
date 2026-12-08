@@ -5,7 +5,32 @@
  */
 
 import { ActionType, RiskLevel, RiskFactors, TaskContext } from './task-context';
-export { PolicyRule, PolicyCondition, PolicyAction } from '@backendkit-labs/agent-core';
+// ── Policy rules of the orchestrator (moved from agent-core when reflection left it, SPEC-0019 F7) ──
+
+export interface PolicyCondition {
+    actionType?: string | string[];
+    riskLevel?: string | string[];
+    domain?: string | string[];
+    keywords?: string[];
+    [key: string]: unknown;
+}
+
+export interface PolicyAction {
+    mustInclude?: string[];
+    mustPass?: string[];
+    mustExecute?: string[];
+    requireArchitectureReview?: boolean;
+    requireSecurityReview?: boolean;
+    requireQaApproval?: boolean;
+    /** Named gates beyond the 3 built-ins — open set, e.g. ['compliance'] for a finance vertical. */
+    requireCustomGates?: string[];
+    [key: string]: unknown;
+}
+
+export interface PolicyRule {
+    if: PolicyCondition;
+    then: PolicyAction;
+}
 
 // ── Capability Matrix ────────────────────────────────────────────────────────
 

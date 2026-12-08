@@ -20,10 +20,11 @@ export { AuditFindingTracer } from './audit-finding-tracer';
 
 export { AuditCiBlocker } from './audit-ci-blocker';
 
-export { AuditReflectionBridge } from './audit-reflection-bridge';
+export { AuditLearningBridge } from './audit-learning-bridge';
 
 export type {
   AuditFinding,
+  RawAuditFinding,
   GateVeredict,
   GateRecord,
   SprintInfo,

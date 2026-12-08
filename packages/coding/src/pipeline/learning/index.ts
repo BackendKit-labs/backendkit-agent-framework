@@ -6,10 +6,11 @@
 import { join } from 'node:path';
 import {
     createLearning, getProjectDir,
-    type ApprovedRule, type AuditFinding, type LearnedPattern, type Learning, type RuleStore,
+    type ApprovedRule, type LearnedPattern, type Learning, type RuleStore,
 } from '@backendkit-labs/agent-core';
 import type { PolicyRule } from '../orchestration/types';
-import { detectAuditFailureType, getAuditFailureTypeMeta } from '../reflection/domains/audit-domain';
+import type { RawAuditFinding as AuditFinding } from '../orchestration/audit/types';
+import { detectAuditFailureType, getAuditFailureTypeMeta } from './audit-domain';
 
 /** Keywords of a task that the rule of each failure type matches. */
 const KEYWORDS: Record<string, string[]> = {

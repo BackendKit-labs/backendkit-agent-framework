@@ -7,22 +7,16 @@ import * as path from 'node:path';
  */
 const FORBIDDEN = /qa-engineer|write_file|run_command|commit_|design_review|manifest\.yaml/;
 
-/**
- * Still in core, waiting for the SPEC that redesigns it. Shrink this list, never grow it.
- * - SPEC-0017 F6: the failure catalog, pattern detector and policy promoter of `reflection/`.
- */
-const PENDING = [
-    `reflection${path.sep}`,
-];
+/** Still in core, waiting for the SPEC that redesigns it. Shrink this list, never grow it. Empty since `reflection/` left (SPEC-0019 F7). */
+const PENDING: string[] = [];
 
 /**
  * SPEC-0016 §4: core does not read the user's home or build `~/.appName` paths. The helper that resolves
- * `~/.appName` stays only because `reflection/` still uses it (SPEC-0017 F6); then it moves with it.
+ * `~/.appName` stays: agent-coding, agent-enterprise and external apps import it (SPEC-0017 F6, decision 1).
  */
 const HOME_PATTERN = /homedir()|`.${(?:this.)?appName}/;
 const HOME_PENDING = [
     path.join('shared', 'utils', 'project-key.ts'),
-    `reflection${path.sep}`,
 ];
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
@@ -54,5 +48,14 @@ describe('core stays free of the coding vertical', () => {
             .filter(rel => !pending(rel, HOME_PENDING))
             .filter(rel => HOME_PATTERN.test(fs.readFileSync(path.join(root, rel), 'utf8')));
         expect(offenders).toEqual([]);
+    });
+});
+
+describe('reflection is retired (SPEC-0019 F7)', () => {
+    it('core exports none of it: the learning module (createLearning) replaces it', async () => {
+        const core = await import('../index');
+        for (const name of ['ReflectionEngine', 'FailureCatalog', 'PatternDetector', 'PolicyPromoter', 'DomainRegistry', 'DomainCommands', 'FAILURE_TYPES_BY_DOMAIN']) {
+            expect(name in core).toBe(false);
+        }
     });
 });

@@ -15,12 +15,3 @@ export type { CodingLearningOptions, CodingPolicyProposal } from './learning';
 // QA
 export { QAService } from './qa/qa-service';
 export type { QAServiceOptions, QAReviewResult } from './qa/qa-service';
-
-// Learning hooks tied to the pipeline's audit trail
-export { AuditHook } from './reflection/hooks/audit-hook';
-export { AgentHook } from './reflection/hooks/agent-hook';
-export { TestHook } from './reflection/hooks/test-hook';
-export { CommitHook } from './reflection/hooks/commit-hook';
-export { BootstrapHook } from './reflection/hooks/bootstrap-hook';
-export { HistoricalLoader } from './reflection/historical-loader';
-export { LessonsMemoGenerator } from './reflection/lessons-memo-generator';

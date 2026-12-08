@@ -5,7 +5,8 @@
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { createLearning, type AuditFinding } from '@backendkit-labs/agent-core';
+import { createLearning } from '@backendkit-labs/agent-core';
+import type { RawAuditFinding as AuditFinding } from '../../orchestration/audit/types';
 import { Orchestrator } from '../../orchestration/orchestrator';
 import type { OrchestratorConfig } from '../../orchestration/types';
 import { approvedPolicyRules, createCodingLearning, policyRuleFor, recordAuditFindings } from '..';

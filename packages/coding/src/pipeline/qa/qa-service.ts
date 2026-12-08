@@ -2,7 +2,7 @@ import { retry } from '@backendkit-labs/retry';
 import { LLMChatClient } from '../orchestration/intent-detector';
 import { AgentProfile } from '@backendkit-labs/agent-core';
 import { getGitDiff } from '@backendkit-labs/agent-core';
-import { AuditFinding } from '@backendkit-labs/agent-core';
+import type { RawAuditFinding as AuditFinding } from '../orchestration/audit/types';
 
 const LLM_RETRY = {
     maxAttempts: 3,

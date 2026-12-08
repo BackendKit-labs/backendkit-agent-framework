@@ -2,7 +2,7 @@
  * @description AuditDomain — failureTypes específicos del dominio de auditoría QA.
  *
  * Define los tipos de fallos que el AuditReporter puede capturar y mapear
- * a FailureRecord para el Reflection Engine.
+ * al `kind` de una experiencia del módulo de aprendizaje.
  *
  * Cada failureType tiene:
  * - Una expresión regular de detección (keywords en el hallazgo)
@@ -17,7 +17,8 @@
  * ```
  */
 
-import { FailureType } from '@backendkit-labs/agent-core';
+/** A kind of audit failure (`connection_leak`, `hardcoded_secret`...): the `kind` of a learning experience. */
+export type FailureType = string;
 
 // ── Interfaz de metadata ─────────────────────────────────────────────────────
 

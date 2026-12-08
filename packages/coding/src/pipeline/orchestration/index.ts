@@ -17,6 +17,8 @@ export { AuditReporter } from './audit-reporter';
 export type {
     OrchestratorConfig,
     PolicyRule,
+    PolicyCondition,
+    PolicyAction,
     OrchestrationResult,
     AgentCapability,
     CapabilityMatrix,
@@ -44,4 +46,4 @@ export {
 } from './task-context';
 
 export type { FSMTransitionResult } from './fsm';
-export type { GateVeredict } from './audit';
+export type { GateVeredict, AuditFinding, RawAuditFinding } from './audit';

@@ -189,8 +189,6 @@ export type { Episode, Knowledge, MemorySystemConfig, MemoryStoreBackend } from 
 export { sanitizeDiskContent, composeInstructionLayers, instructionSourceHooks, listAgentSources, listSkillSources } from './sources';
 export type { AgentSource, SkillSource, InstructionSource, InstructionLayer } from './sources';
 
-// ── Reflection — failure catalog, pattern detection, policy promotion (verticals add their own domains) ──
-export * from './reflection';
 
 
 // ── Core types ─────────────────────────────────────────────────────────────────

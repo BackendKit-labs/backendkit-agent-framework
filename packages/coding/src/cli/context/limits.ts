@@ -9,7 +9,6 @@ export const CONTEXT_LIMITS = {
     userMd: 8_000,
     project: 16_000,
     session: 12_000,
-    lessons: 3_000,
 } as const;
 
 /** `text` up to `max` characters, with a line saying how much was left out. */

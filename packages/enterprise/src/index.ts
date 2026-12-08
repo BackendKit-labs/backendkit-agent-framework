@@ -69,6 +69,7 @@ export type { N8nTriggerOptions } from './integrations';
 // ── Learning (what each gate teaches) ────────────────────────────────────────
 
 export { ENTERPRISE_DOMAINS, SEVERITY_THRESHOLD } from './learning/domains';
+export type { EnterpriseDomain, FailureTypeDefinition } from './learning/domains';
 export { EnterpriseLearning, VaultRuleStore } from './learning';
 export type { EnterpriseLearningOptions, RuleOutcomes } from './learning';
 

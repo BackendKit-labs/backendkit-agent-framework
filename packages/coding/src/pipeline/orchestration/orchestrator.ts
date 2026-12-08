@@ -18,11 +18,7 @@
  * ```
  */
 
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
 import { randomUUID } from 'crypto';
-import * as yaml from 'yaml';
 import type { Learning, RuleStore } from '@backendkit-labs/agent-core';
 import { approvedPolicyRules } from '../learning';
 import { pipeline, Ok, Err } from '@backendkit-labs/pipeline';
@@ -467,28 +463,11 @@ export class Orchestrator {
   }
 
   /**
-   * @description Carga las policyRules auto-promovidas desde manifest.yaml.
-   * Estas son generadas por el PolicyPromoter del Reflection Engine y se
-   * fusionan con las customRules en cada orchestrate().
+   * @description Las reglas aprendidas que una persona aprobó (módulo de aprendizaje, SPEC-0017 F6); se fusionan con
+   * las customRules en cada orchestrate(). Las que el Reflection Engine promovía solo a manifest.yaml ya no se leen
+   * (SPEC-0019 F7): nadie las aprobó.
    */
   private async loadManifestPolicyRules(): Promise<PolicyRule[]> {
-    const approved = this.approvedRules ? await approvedPolicyRules(this.approvedRules).catch(() => []) : [];
-    return [...await this.loadLegacyManifestRules(), ...approved];
-  }
-
-  /** Reglas que el Reflection Engine (obsoleto) promovió a manifest.yaml. */
-  private async loadLegacyManifestRules(): Promise<PolicyRule[]> {
-    try {
-      const home = process.env.USERPROFILE ?? process.env.HOME ?? os.homedir();
-      const manifestPath = path.join(home, `.${this.appName}`, 'manifest.yaml');
-      const content = await fs.promises.readFile(manifestPath, 'utf-8');
-      const manifest = yaml.parse(content);
-      const rules: Array<{ if?: unknown; then?: unknown }> = manifest?.policyRules ?? [];
-      return rules
-        .filter(r => r.if && r.then)
-        .map(r => ({ if: r.if, then: r.then })) as PolicyRule[];
-    } catch {
-      return [];
-    }
+    return this.approvedRules ? await approvedPolicyRules(this.approvedRules).catch(() => []) : [];
   }
 }

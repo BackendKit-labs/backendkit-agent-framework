@@ -1174,7 +1174,7 @@ await learning.retire(id);                                  // withdraw an appro
 - **Domain and kind are free text.** A vertical records its own experiences with `record`, and decides the rule a pattern proposes with `ruleFor`. By default a tool that keeps failing proposes `{ tool, effect: 'ask' }`.
 - **`thresholdFor`** sets how many repetitions make a pattern per experience, e.g. a critical failure needs one.
 - **`FileRuleStore`**, `MemoryApprovalStore` and `FileApprovalStore` keep the rules and proposals; `agent-coding` and `agent-enterprise` build on this module.
-- `ReflectionEngine` and `DomainRegistry` are deprecated. `ProceduralMemory` was removed in 0.53: its patterns are this module's experiences.
+- `ReflectionEngine`, `DomainRegistry` and `ProceduralMemory` were removed in 0.53: this module replaces them.
 
 ---
 

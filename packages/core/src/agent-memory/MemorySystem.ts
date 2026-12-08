@@ -1,16 +1,17 @@
 import type { ToolDefinition } from '../types';
 import { EpisodicMemory } from './EpisodicMemory';
 import { SemanticMemory } from './SemanticMemory';
-import { ProceduralMemory } from './ProceduralMemory';
 import { buildMemoryTools } from './tools';
 import type { MemorySystemConfig } from './types';
 
 /**
- * Unified facade for the three-tier agent memory system.
+ * Unified facade for the agent memory system.
  *
  * - episodic:   time-ordered log of experiences (recall by keyword or tag)
  * - semantic:   knowledge base (recall by keyword or vector similarity)
- * - procedural: learned patterns from successes and failures
+ *
+ * What worked or failed, learned from repetition, is the learning module (`createLearning`): it turns a repeated pattern
+ * into a lesson and a rule that a person approves. The procedural tier that did this here was retired (SPEC-0019 F7).
  *
  * Use buildContextBlock() to inject relevant memories into system prompts,
  * and getTools() to register the memory tools with the agent engine.
@@ -19,23 +20,20 @@ import type { MemorySystemConfig } from './types';
  * const memory = createMemorySystem({
  *   episodic:   { provider: 'json', path: '~/.bk/memory/episodes.json' },
  *   semantic:   { provider: 'json', path: '~/.bk/memory/knowledge.json', embedFn: myEmbedder },
- *   procedural: { provider: 'json', path: '~/.bk/memory/patterns.json' },
  *   retention:  { maxEpisodes: 1000, summarizeAfter: 100, summarizeFn: myLLMSummarizer },
  * });
  */
 export class MemorySystem {
     readonly episodic: EpisodicMemory;
     readonly semantic: SemanticMemory;
-    readonly procedural: ProceduralMemory;
 
     constructor(private readonly config: MemorySystemConfig = {}) {
         this.episodic   = new EpisodicMemory(config.episodic, config.retention);
         this.semantic   = new SemanticMemory(config.semantic, config.retention);
-        this.procedural = new ProceduralMemory(config.procedural, config.retention);
     }
 
     /**
-     * Build a markdown context block combining relevant memories from all three tiers.
+     * Build a markdown context block combining relevant memories from both tiers.
      * Inject the result into agent system prompts for in-context retrieval.
      */
     async buildContextBlock(query: string): Promise<string> {
@@ -59,15 +57,12 @@ export class MemorySystem {
             }
         }
 
-        const procedural = this.procedural.buildContextBlock(query);
-        if (procedural) parts.push(procedural);
-
         return parts.join('\n\n');
     }
 
     /** Returns pre-built ToolDefinitions to register with the agent engine. */
     getTools(): ToolDefinition[] {
-        return buildMemoryTools(this.episodic, this.semantic, this.procedural);
+        return buildMemoryTools(this.episodic, this.semantic);
     }
 }
 

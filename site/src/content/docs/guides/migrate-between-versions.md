@@ -10,6 +10,16 @@ Before 1.0, a minor bump is a breaking one: `^0.39.0` does not cover `0.40.0`. T
 2. Run `tsc`, then **run your tests**. The compiler catches renamed imports; it does not catch [a change of behavior](#validation-throws-since-agent-core-034).
 :::
 
+## The procedural memory is gone (agent-core 0.53)
+
+`ProceduralMemory`, the `procedural` tier of `createMemorySystem` and its tool `memory_learn_pattern` are removed (deprecated since 0.42). A pattern "in this situation, this action worked or failed" is now an experience of the [learning module](../../concepts/memory-and-learning/) (`createLearning`), which turns a repeated one into a lesson and a rule a person approves. Memory keeps two tiers: episodic and semantic.
+
+- **`createMemorySystem({ procedural: ... })`:** remove the `procedural` entry (TypeScript rejects it; plain JavaScript ignores it).
+- **An agent with `memory_learn_pattern` in `allowedTools`, or a prompt that names it:** use `memory_remember` for a discovery the agent should recall, and give the engine `learning` to learn from repeated failures.
+- **`ProceduralMemory`, `ProceduralConfig`, `Pattern` or `retention.maxPatterns` in your code:** remove them.
+- **A `patterns.json` already on disk** is no longer read; delete it when you like.
+- **agent-coding and agent-enterprise** no longer configure it, and the coding agents' prompts point to `memory_remember`.
+
 ## A trigger whose run failed reaches `onError` (agent-web 0.7)
 
 A `TriggerBus` trigger (cron, webhook, queue) used to call `onComplete` with the run's text, `''` or partial, when the run had failed: it ended with an error (the provider refused the key, for example), was aborted, or was stopped by its budget (`abortOnBudget`). `onError` was called only when something threw. Now each of those reaches `onError` with the reason, and a queue job is marked failed. `TriggerResult` also has `budgetExceeded`, `aborted` and `errors`: a run that cost more than its budget but was not stopped still reaches `onComplete`, with `budgetExceeded: true`.

@@ -155,7 +155,6 @@ const engineFactory: EngineFactory = (sessionId, transport) => {
   const memory = createMemorySystem({
     episodic:  { provider: 'json', path: path.join(sessDir, 'episodes.json') },
     semantic:  { provider: 'json', path: path.join(sessDir, 'knowledge.json') },
-    procedural:{ provider: 'json', path: path.join(sessDir, 'patterns.json') },
   });
 
   return new AgentEngine({

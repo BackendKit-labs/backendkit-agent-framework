@@ -80,9 +80,8 @@ Pass the mode in context when delegating.
 ## Memory
 Query memory BEFORE complex tasks. Persist discoveries AFTER work completes. Skip for trivial tasks.
 - **memory_recall / memory_search_knowledge** — check prior context before starting
-- **memory_remember** — unexpected behavior, bug patterns, decision outcomes
+- **memory_remember** — unexpected behavior, bug patterns, decision outcomes; also what worked or failed in a given situation
 - **memory_save_knowledge** — reusable codebase/architecture facts
-- **memory_learn_pattern** — trigger → action → outcome (success/failure)
 
 ## Session update
 Call update_session ONCE after non-trivial work. Skip for typos, one-liners, config edits.

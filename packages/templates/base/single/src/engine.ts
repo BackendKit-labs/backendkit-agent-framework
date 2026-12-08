@@ -25,7 +25,6 @@ const MEM_DIR = path.join(APP_DIR, 'memory');
 const memory = createMemorySystem({
     episodic:   { provider: 'json', path: path.join(MEM_DIR, 'episodes.json') },
     semantic:   { provider: 'json', path: path.join(MEM_DIR, 'knowledge.json') },
-    procedural: { provider: 'json', path: path.join(MEM_DIR, 'patterns.json') },
     retention:  { maxEpisodes: 500 },
 });
 

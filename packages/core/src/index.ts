@@ -180,11 +180,10 @@ export { MODEL_PRICING } from './observability/types';
 export { MemorySystem, createMemorySystem } from './agent-memory/MemorySystem';
 export { EpisodicMemory } from './agent-memory/EpisodicMemory';
 export { SemanticMemory } from './agent-memory/SemanticMemory';
-export { ProceduralMemory } from './agent-memory/ProceduralMemory';
 export { buildMemoryTools } from './agent-memory/tools';
 export { InMemoryStore } from './agent-memory/stores/InMemoryStore';
 export { JsonFileStore } from './agent-memory/stores/JsonFileStore';
-export type { Episode, Knowledge, Pattern, MemorySystemConfig, MemoryStoreBackend } from './agent-memory/types';
+export type { Episode, Knowledge, MemorySystemConfig, MemoryStoreBackend } from './agent-memory/types';
 
 // ── Sources — where an engine gets agents, skills and instructions from (SPEC-0016) ──
 export { sanitizeDiskContent, composeInstructionLayers, instructionSourceHooks, listAgentSources, listSkillSources } from './sources';

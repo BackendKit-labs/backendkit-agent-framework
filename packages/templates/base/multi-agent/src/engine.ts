@@ -24,13 +24,12 @@ const HISTORY    = path.join(APP_DIR, 'history.json');
 const MEM_DIR    = path.join(APP_DIR, 'memory');
 
 // ── Memory system ─────────────────────────────────────────────────────────────
-// Three-tier: episodic (past experiences) + semantic (knowledge) + procedural (patterns).
+// Two tiers: episodic (past experiences) + semantic (knowledge).
 // buildContextBlock() auto-injects relevant memories into each agent turn.
 
 const memory = createMemorySystem({
     episodic:   { provider: 'json', path: path.join(MEM_DIR, 'episodes.json') },
     semantic:   { provider: 'json', path: path.join(MEM_DIR, 'knowledge.json') },
-    procedural: { provider: 'json', path: path.join(MEM_DIR, 'patterns.json') },
     retention:  { maxEpisodes: 500 },
 });
 

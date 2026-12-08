@@ -189,7 +189,6 @@ import { scriptedProvider, mockTransport } from '@backendkit-labs/agent-testkit'
 const memory = createMemorySystem({
   episodic: { provider: 'in-memory' },     // 'json' with a path keeps it on disk
   semantic: { provider: 'in-memory' },
-  procedural: { provider: 'in-memory' },
 });
 await memory.semantic.index('The refund window is 30 days from delivery.');
 
@@ -213,7 +212,7 @@ const seen = JSON.stringify(provider.calls[0]);
 console.log('the model was given the stored fact:', seen.includes('30 days from delivery'));   // true
 ```
 
-**What to notice:** nothing in the prompt mentions the refund window. The engine found the fact in memory and added it. **Go deeper:** [Memory and learning](../../concepts/memory-and-learning/) covers the three layers, and how repeated failures become lessons that a person approves.
+**What to notice:** nothing in the prompt mentions the refund window. The engine found the fact in memory and added it. **Go deeper:** [Memory and learning](../../concepts/memory-and-learning/) covers the two layers, and how repeated failures become lessons that a person approves.
 
 ## 6. See what it did
 

@@ -2,12 +2,10 @@ import { defineTool, z } from '../tools/defineTool';
 import type { ToolDefinition } from '../types';
 import type { EpisodicMemory } from './EpisodicMemory';
 import type { SemanticMemory } from './SemanticMemory';
-import type { ProceduralMemory } from './ProceduralMemory';
 
 export function buildMemoryTools(
     episodic: EpisodicMemory,
     semantic: SemanticMemory,
-    procedural: ProceduralMemory,
 ): ToolDefinition[] {
     return [
         defineTool({
@@ -67,20 +65,6 @@ export function buildMemoryTools(
                 const results = await semantic.search(query, limit);
                 if (results.length === 0) return 'No relevant knowledge found.';
                 return results.map(k => `[score=${(k.score ?? 0).toFixed(2)}] ${k.content}`).join('\n');
-            },
-        }),
-
-        defineTool({
-            name: 'memory_learn_pattern',
-            description: 'Record what worked or failed so future runs can use this knowledge.',
-            input: z.object({
-                trigger: z.string().describe('When this situation/context occurs'),
-                action:  z.string().describe('The action taken'),
-                outcome: z.enum(['success', 'failure']).describe('Whether the action worked'),
-            }),
-            execute: async ({ trigger, action, outcome }) => {
-                procedural.learnPattern(trigger, action, outcome);
-                return `Pattern recorded: when "${trigger}" → "${action}" [${outcome}].`;
             },
         }),
     ];

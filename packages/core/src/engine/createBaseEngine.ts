@@ -254,7 +254,7 @@ export interface BaseEngineOptions {
     historyPath?: string;
 
     /**
-     * Advanced three-tier memory system (episodic / semantic / procedural).
+     * Advanced memory system (episodic and semantic).
      * When provided, memory tools are auto-registered and the context block
      * is injected into every agent system prompt.
      *

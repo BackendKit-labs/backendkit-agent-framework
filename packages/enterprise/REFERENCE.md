@@ -61,7 +61,7 @@ Each call to `engineFactory` assembles a fresh, isolated `AgentEngine` with:
 - One global `ObsidianRAGProvider` for the General agent (all vault folders)
 - A shared `VaultWriter` for persisting knowledge back to the vault
 - All six enterprise `AgentProfile`s plus any `extraProfiles`
-- Per-session episodic, semantic, and procedural `MemorySystem` stored in `sessionsDir/<sessionId>/`
+- Per-session episodic and semantic `MemorySystem` stored in `sessionsDir/<sessionId>/`
 
 ---
 

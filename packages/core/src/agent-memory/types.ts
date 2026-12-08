@@ -17,15 +17,6 @@ export interface Knowledge {
     score?: number;
 }
 
-export interface Pattern {
-    id: string;
-    trigger: string;
-    action: string;
-    outcome: 'success' | 'failure';
-    occurrences: number;
-    lastSeen: Date;
-}
-
 // ── Storage backend ───────────────────────────────────────────────────────────
 
 /** Serializable record stored by any backend. */
@@ -72,18 +63,11 @@ export interface SemanticConfig {
     embedFn?: EmbedFn;
 }
 
-export interface ProceduralConfig {
-    provider?: 'in-memory' | 'json';
-    path?: string;
-}
-
 export interface RetentionConfig {
     /** Maximum number of episodes to keep. Oldest are pruned when exceeded. */
     maxEpisodes?: number;
     /** Maximum number of semantic-memory entries (oldest are pruned). Default 5000; `Infinity` removes the cap. */
     maxKnowledge?: number;
-    /** Maximum number of learned patterns (least confirmed, then least recently seen, are pruned). Default 1000; `Infinity` removes the cap. */
-    maxPatterns?: number;
     /**
      * After this many new episodes, trigger summarization (requires summarizeFn).
      * The resulting summary is stored as a new episode tagged 'summary'.
@@ -95,6 +79,5 @@ export interface RetentionConfig {
 export interface MemorySystemConfig {
     episodic?: EpisodicConfig;
     semantic?: SemanticConfig;
-    procedural?: ProceduralConfig;
     retention?: RetentionConfig;
 }

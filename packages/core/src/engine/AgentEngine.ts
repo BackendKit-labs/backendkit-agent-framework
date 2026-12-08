@@ -122,7 +122,7 @@ export interface AgentEngineOptions extends EngineOptions {
     onStep?: (stats: IterationStats) => Promise<boolean>;
     /** Observability manager — pre-created and transport-wrapped by createBaseEngine */
     observabilityManager?: ObservabilityManager;
-    /** Advanced memory system — episodic/semantic/procedural */
+    /** Advanced memory system — episodic and semantic */
     memorySystem?: MemorySystem;
     /**
      * Extra directories (absolute paths) that file tools are allowed to access

@@ -120,8 +120,17 @@ steps:
                 onGateRequired: async gate => { gate.reject('auditor', 'no'); },
             }),
         });
-        expect(records).toHaveLength(1);
-        expect(records[0].verdict).toBe('failed');
+        await runFlow(GATE_FLOW, {
+            executor,
+            gate: complianceGate({
+                learning: { recordGateOutcome: async r => { records.push(r); } },
+                onGateRequired: async gate => {
+                    gate.evaluateCriterion(0, 'auditor', true, 'ev');
+                    gate.evaluateCriterion(1, 'auditor', true, 'ev');
+                },
+            }),
+        });
+        expect(records.map(r => r.verdict)).toEqual(['failed', 'passed']);
         expect(audit.events.length).toBeGreaterThan(0);
     });
 

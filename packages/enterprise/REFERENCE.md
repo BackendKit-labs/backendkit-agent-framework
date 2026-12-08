@@ -328,7 +328,7 @@ const result = await runFlow(flow, {
       gate.evaluateCriterion(1, 'auditor', true, 'doc-2');   // or gate.reject('auditor', 'why')
     },
     audit: new HashChainAuditSink('./gates.audit.ndjson'),  // every gate event, in a chain a third party can verify
-    learning: new EnterpriseLearning({ vaultPath }),       // every outcome, so recurring failures can become rules
+    learning: new EnterpriseLearning({ vaultPath }),       // records every outcome, pass and fail
   }),
 });
 ```
@@ -337,6 +337,7 @@ const result = await runFlow(flow, {
 - The evaluator must differ from the executor (the agent of the step).
 - Criteria with no `evaluator` fail the step, unless the step has `approval: human`: then the person who approves it weighs them.
 - `gate.persist(vaultPath)` writes a readable note of the gate under `auditoria/`.
+- `learning` records every outcome. A rule is proposed only for a failure of a known domain (`legal`, `finance`...): the criteria of a flow carry no domain, so a gate's failures are recorded as experiences but propose no rule.
 
 ---
 

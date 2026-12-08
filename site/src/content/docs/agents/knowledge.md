@@ -85,7 +85,7 @@ const result = await runFlow(flowDefinition, {
   gate: complianceGate({
     onGateRequired,                                         // the evaluator weighs each criterion
     audit: new HashChainAuditSink('./gates.audit.ndjson'),  // one audit event per gate event, chained
-    learning,                                               // EnterpriseLearning: recurring failures become rules
+    learning,                                               // EnterpriseLearning: records every outcome
   }),
 });
 ```

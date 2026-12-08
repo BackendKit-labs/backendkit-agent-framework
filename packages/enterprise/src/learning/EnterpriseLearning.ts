@@ -225,7 +225,7 @@ export class EnterpriseLearning {
         if (removed) {
             await this.learning.record({
                 agentId: asApprover(approver).id, ...(this.tenantId ? { tenantId: this.tenantId } : {}), domain: 'agent', kind: 'rule_demoted', outcome: 'success', severity: 'low',
-                situation: `Rule ${ruleId} demoted`, action: 'reflection-demotion', detail: reason,
+                situation: `Rule ${ruleId} demoted`, action: 'demotion', detail: reason,
                 meta: { ruleId },
             });
         }

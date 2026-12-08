@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.55.0 (2026-12-08)
+
+**Sale lo obsoleto del aprendizaje: la memoria procedural y el Reflection Engine** (SPEC-0019 F7, lo que quedaba de SPEC-0017 F6). Minors con ruptura de `agent-core`, `agent-coding` y `agent-enterprise` ([guía de migración](https://backendkit-agent-framework.vercel.app/guides/migrate-between-versions/)). Lo sustituye el módulo `learning` (`createLearning`): nada aprendido se aplica sin que una persona lo apruebe.
+
+- **La memoria procedural se retira** (#429):
+  - salen `ProceduralMemory`, el nivel `procedural` de `createMemorySystem` y la tool `memory_learn_pattern`;
+  - la memoria queda en dos niveles, episódica y semántica;
+  - los agentes de coding guardan lo que funcionó o falló con `memory_remember`;
+  - coding, enterprise y las plantillas dejan de configurarla.
+- **El Reflection Engine se retira** (#430):
+  - core pierde `reflection/` entero;
+  - coding pierde la opción `orchestration.reflection`, sus hooks, `HistoricalLoader` y `LessonsMemoGenerator`;
+  - los hallazgos de la auditoría llegan al learning por `AuditLearningBridge`.
+- **Lo que reflection dejó en disco ya no se aplica** (#430, #431):
+  - las reglas que promovió sola a `~/.<app>/manifest.yaml` (coding) o al `manifest.yaml` del vault sin `approvedBy` (enterprise);
+  - `lecciones-aprendidas.md`, que tampoco entra ya en el prompt; el pipeline de contexto de la CLI pierde las etapas `manifest` y `lessons`.
+- **Tipos que cambian de paquete:** `PolicyRule`, `PolicyCondition`, `PolicyAction` y `AuditFinding` pasan de core a `@backendkit-labs/agent-coding/pipeline`; enterprise tiene sus propios `EnterpriseDomain` y `FailureTypeDefinition`.
+- **`complianceGate`:** la opción `reflection` pasa a llamarse `learning` (#431).
+- **Docs:** la referencia de core documentaba una API de memoria inexistente (`episodic.add`, `semantic.get`); ahora usa la real.
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-core` | 0.53.0 | Sin `ProceduralMemory` ni `reflection/` |
+| `agent-coding` | 0.33.0 | Sin reflection; no lee `manifest.yaml` ni `lecciones-aprendidas.md` |
+| `agent-enterprise` | 0.13.0 | Reglas del vault sin aprobar no se aplican; `complianceGate({ learning })` |
+| `agent-web` | 0.7.1 | Rango de core hasta 0.53 |
+| `mcp-server` | 0.19.22 | Rango de core hasta 0.53 y `agent-coding ^0.33.0` |
+| `mcp-connectors` | 0.2.12 | `agent-enterprise` hasta 0.13 |
+| `agent-providers`, `agent-sandbox`, `agent-testkit`, `agent-otel`, `agent-usage`, `agent-mandates`, `agent-flow-queue`, `agent-flow-sql`, `document-extract`, `aval-tools` | parche | Rango de core hasta 0.53 |
+| `create-bk-agent` | 0.24.14 | Plantillas con `agent-core ^0.53.0`, `agent-coding ^0.33.0` y `agent-enterprise ^0.13.0` |
+
 ## v0.54.0 (2026-12-07)
 
 **Un disparo cuyo run falló llega a `onError`, no a `onComplete`.** Minor de `agent-web`, porque cambia el comportamiento ([guía de migración](https://backendkit-agent-framework.vercel.app/guides/migrate-between-versions/)).

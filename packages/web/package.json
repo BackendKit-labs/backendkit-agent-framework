@@ -1,6 +1,6 @@
 {
   "name": "@backendkit-labs/agent-web",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "HTTP/WebSocket server layer for agent-core — browser-ready streaming agent sessions",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -19,7 +19,7 @@
     "prepublishOnly": "npm run build"
   },
   "peerDependencies": {
-    "@backendkit-labs/agent-core": ">=0.42.0 <0.53.0"
+    "@backendkit-labs/agent-core": ">=0.42.0 <0.54.0"
   },
   "dependencies": {
     "@fastify/websocket": "^11.0.0",
@@ -35,7 +35,7 @@
     "node-cron": "^4.2.1"
   },
   "devDependencies": {
-    "@backendkit-labs/agent-core": "^0.52.0",
+    "@backendkit-labs/agent-core": "^0.53.0",
     "@types/jest": "^29.5.14",
     "@types/node": "^20.0.0",
     "bullmq": "^5.0.0",

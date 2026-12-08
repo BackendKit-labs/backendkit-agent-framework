@@ -62,6 +62,7 @@ import { SkillActivator } from '../skills/activator';
 import { MCPClientManager } from '../mcp/MCPClientManager';
 import type { ObservabilityManager } from '../observability/ObservabilityManager';
 import type { MemorySystem } from '../agent-memory/MemorySystem';
+import { defaultRetrieval, DEFAULT_MEMORY_BUDGET, type MemoryRetrieval } from '../agent-memory/retrieval';
 import type { CommandContext } from '../commands/SlashCommandRegistry';
 import { IterationManager, type IterationMode, type IterationStats } from './IterationManager';
 import { errorCodeOf } from './error-code';
@@ -124,6 +125,15 @@ export interface AgentEngineOptions extends EngineOptions {
     observabilityManager?: ObservabilityManager;
     /** Advanced memory system — episodic and semantic */
     memorySystem?: MemorySystem;
+    /**
+     * Which memory goes into each agent's prompt (SPEC-0048): a function that receives the agent and its own task
+     * (the delegated question for a sub-agent). A profile's `memoryRetrieval` wins for that agent. Default
+     * `defaultRetrieval`: the memory system's block for the user's request, the same for every agent. `noRetrieval`
+     * puts nothing in the prompt. Only used with `memorySystem`.
+     */
+    memoryRetrieval?: MemoryRetrieval;
+    /** Characters the memory block should fit in, passed to the retrieval as `budget`. Default 4 000. */
+    memoryBudget?: number;
     /**
      * Extra directories (absolute paths) that file tools are allowed to access
      * beyond workingDir. Useful for exposing ~/.{agentName}/ or shared library
@@ -362,7 +372,10 @@ export class AgentEngine {
     private pendingContextLoad: Promise<void> | null = null;
     private agentsLoaded = false;
     private agentsLoadedPromise: Promise<void> | null = null;
-    private memoryContextBlock = '';
+    /** What the user asked in the current run: the `userRequest` of memory retrieval. */
+    private userRequest: string | undefined;
+    /** Memory blocks of this run, by strategy, agent and task (SPEC-0048): each is retrieved once per run. */
+    private memoryBlocks = new Map<string, Promise<string>>();
     /** Serializes concurrent run() calls — shared mutable state is not reentrant-safe. */
     private runMutex: Promise<void> = Promise.resolve();
 
@@ -778,9 +791,8 @@ export class AgentEngine {
         }
 
         // Pre-compute memory context block for this input
-        if (this.opts.memorySystem) {
-            this.memoryContextBlock = await this.opts.memorySystem.buildContextBlock(input).catch(() => '');
-        }
+        this.userRequest = input;
+        this.memoryBlocks = new Map();
 
         // Lazy-load user YAML skills (global + packs + project) on first call
         if (!this.yamlSkillsLoaded && this.opts.loadSkills) {
@@ -1233,7 +1245,30 @@ export class AgentEngine {
         if (this.opts.emitSystemPrompt) this.transport.emit({ type: 'system_prompt', agent_id: agentId, text });
     }
 
-    private buildSystemPrompt(profile: AgentProfile, hookSections: string[] = []): string {
+    /**
+     * The memory block for an agent and its task (SPEC-0048): the profile's retrieval, else the engine's, else
+     * `defaultRetrieval`. Once per run for the same strategy, agent and task; `defaultRetrieval` depends only on the
+     * request, so it is retrieved once per run for every agent, as before. A retrieval that fails leaves no block.
+     */
+    private memoryBlockFor(profile: AgentProfile, task: string): Promise<string> {
+        const memory = this.opts.memorySystem;
+        if (!memory) return Promise.resolve('');
+        const retrieval = profile.memoryRetrieval ?? this.opts.memoryRetrieval ?? defaultRetrieval;
+        const userRequest = this.userRequest ?? task;
+        const key = retrieval === defaultRetrieval ? `default\u0000${userRequest}` : `${profile.id}\u0000${task}`;
+        let block = this.memoryBlocks.get(key);
+        if (!block) {
+            block = retrieval({
+                agent: profile, task, userRequest, memory,
+                budget: this.opts.memoryBudget ?? DEFAULT_MEMORY_BUDGET,
+                ...(this.runController ? { signal: this.runController.signal } : {}),
+            }).then((text: unknown) => (typeof text === 'string' ? text : ''), () => '');
+            this.memoryBlocks.set(key, block);
+        }
+        return block;
+    }
+
+    private buildSystemPrompt(profile: AgentProfile, hookSections: string[] = [], memoryBlock = ''): string {
         const isOrchestrator = profile.id === this.opts.defaultAgentId;
         const parts: string[] = [profile.systemPrompt];
         if (isOrchestrator) parts.push(this.buildAgentRoster(profile));
@@ -1244,7 +1279,7 @@ export class AgentEngine {
             );
         }
         if (this.opts.projectContext) parts.push(this.opts.projectContext);
-        if (this.memoryContextBlock) parts.push(this.memoryContextBlock);
+        if (memoryBlock) parts.push(memoryBlock);
         if (this.activeSkillAddition) parts.push(this.activeSkillAddition);
         parts.push(...hookSections);
         return parts.join('\n\n');
@@ -1414,7 +1449,7 @@ export class AgentEngine {
 
             const systemMsg: LLMMessage = {
                 role: 'system',
-                content: this.buildSystemPrompt(currentProfile, await this.hookPromptSections(currentProfile)),
+                content: this.buildSystemPrompt(currentProfile, await this.hookPromptSections(currentProfile), await this.memoryBlockFor(currentProfile, this.userRequest ?? '')),
             };
             this.emitSystemPrompt(currentProfile.id, systemMsg.content ?? '');
             const tools = this.getToolsForAgent(currentProfile);
@@ -1679,7 +1714,7 @@ export class AgentEngine {
             historySlice = sanitizeMessages(historySlice);
         }
 
-        const systemText = this.buildSystemPrompt(profile, await this.hookPromptSections(profile));
+        const systemText = this.buildSystemPrompt(profile, await this.hookPromptSections(profile), await this.memoryBlockFor(profile, question));
         this.emitSystemPrompt(profile.id, systemText);
         const messages: LLMMessage[] = [
             { role: 'system', content: systemText },

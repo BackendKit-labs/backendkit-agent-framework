@@ -22,6 +22,7 @@ import type { MCPServerConfig } from '../mcp/types';
 import { ObservabilityManager } from '../observability/ObservabilityManager';
 import type { ObservabilityConfig } from '../observability/types';
 import type { MemorySystem } from '../agent-memory/MemorySystem';
+import type { MemoryRetrieval } from '../agent-memory/retrieval';
 import { instructionSourceHooks, listAgentSources, listSkillSources } from '../sources';
 import type { AgentSource, SkillSource, InstructionSource } from '../sources';
 import type { IterationMode, IterationStats } from './IterationManager';
@@ -268,6 +269,14 @@ export interface BaseEngineOptions {
      * })
      */
     memorySystem?: MemorySystem;
+    /**
+     * Which memory goes into each agent's prompt (SPEC-0048): a function that receives the agent and its own task (the
+     * delegated question for a sub-agent). A profile's `memoryRetrieval` wins for that agent. Default `defaultRetrieval`
+     * (the block for the user's request, the same for every agent); `noRetrieval` puts nothing in the prompt.
+     */
+    memoryRetrieval?: MemoryRetrieval;
+    /** Characters the memory block should fit in, passed to the retrieval as `budget`. Default 4 000. */
+    memoryBudget?: number;
 
     /**
      * External MCP servers to connect to.
@@ -533,6 +542,8 @@ export function createBaseEngine(opts: BaseEngineOptions): AgentEngine {
             : {}),
         ...(obsManager ? { observabilityManager: obsManager } : {}),
         ...(opts.memorySystem ? { memorySystem: opts.memorySystem } : {}),
+        ...(opts.memoryRetrieval ? { memoryRetrieval: opts.memoryRetrieval } : {}),
+        ...(opts.memoryBudget !== undefined ? { memoryBudget: opts.memoryBudget } : {}),
         ...(opts.auditLog ? { auditLog: opts.auditLog } : {}),
         ...(opts.audit || opts.learning
             ? {

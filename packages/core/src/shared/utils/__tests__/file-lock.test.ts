@@ -43,6 +43,46 @@ describe('withFileLock', () => {
     });
 });
 
+describe('on Windows, a lock file still being deleted is busy, not an error', () => {
+    // Creating `<path>.lock` while its last holder is deleting it fails with EPERM on Windows (seen with two processes
+    // writing memory.json). The writer must wait and retry, not throw.
+    const platform = process.platform;
+    const eperm = () => Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
+    beforeEach(() => Object.defineProperty(process, 'platform', { value: 'win32' }));
+    afterEach(() => { Object.defineProperty(process, 'platform', { value: platform }); jest.restoreAllMocks(); });
+
+    it('withFileLockSync retries and runs', () => {
+        const fs = jest.requireActual<typeof import('fs')>('fs');
+        const real = fs.openSync;
+        let failures = 3;
+        jest.spyOn(fs, 'openSync').mockImplementation(((p: string, ...rest: unknown[]) => {
+            if (String(p).endsWith('.lock') && failures-- > 0) throw eperm();
+            return (real as (...a: unknown[]) => number)(p, ...rest);
+        }) as typeof fs.openSync);
+        expect(withFileLockSync(join(dir, 'f.json'), () => 'ran')).toBe('ran');
+        expect(failures).toBeLessThan(0);
+    });
+
+    it('withFileLock retries and runs', async () => {
+        const fsp = jest.requireActual<typeof import('fs/promises')>('fs/promises');
+        const real = fsp.open;
+        let failures = 3;
+        jest.spyOn(fsp, 'open').mockImplementation(((p: string, ...rest: unknown[]) => {
+            if (String(p).endsWith('.lock') && failures-- > 0) return Promise.reject(eperm());
+            return (real as (...a: unknown[]) => Promise<unknown>)(p, ...rest);
+        }) as typeof fsp.open);
+        await expect(withFileLock(join(dir, 'f.json'), async () => 'ran')).resolves.toBe('ran');
+        expect(failures).toBeLessThan(0);
+    });
+
+    it('elsewhere EPERM is still an error', () => {
+        Object.defineProperty(process, 'platform', { value: 'linux' });
+        const fs = jest.requireActual<typeof import('fs')>('fs');
+        jest.spyOn(fs, 'openSync').mockImplementation((() => { throw eperm(); }) as typeof fs.openSync);
+        expect(() => withFileLockSync(join(dir, 'f.json'), () => 'ran')).toThrow(/EPERM/);
+    });
+});
+
 describe('JsonFileStore keeps what another writer appended (D-01)', () => {
     it('a compaction replays the file from disk, not this instance\'s copy', () => {
         const path = join(dir, 'mem.jsonl');

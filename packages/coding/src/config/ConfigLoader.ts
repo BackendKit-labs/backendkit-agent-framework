@@ -171,9 +171,8 @@ export class ConfigLoader {
         }
 
         const userMdPath = join(this.configDir, 'USER.md');
-        if (!existsSync(userMdPath)) {
-            writeFileSync(userMdPath, USER_MD_TEMPLATE, 'utf-8');
-        }
+        try { writeFileSync(userMdPath, USER_MD_TEMPLATE, { encoding: 'utf-8', flag: 'wx' }); }
+        catch (err) { if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err; }
 
         const agentsReadme = join(this.agentsDir, 'README.md');
         if (!existsSync(agentsReadme)) {

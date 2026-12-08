@@ -1,6 +1,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { atomicWrite } from '@backendkit-labs/agent-core';
+import { readFileSync } from 'fs';
+import { atomicWrite, atomicWriteSync, withFileLockSync } from '@backendkit-labs/agent-core';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -94,16 +95,19 @@ export async function createCheckpoint(
     }
 
     const logFile = path.join(projectDir, 'project-log.md');
+    // Sync and under the log's lock: another process's checkpoint row in between is kept.
     try {
-        const log = await fs.readFile(logFile, 'utf-8');
-        const row = `| ${date} ${timeDisplay} | ${label} | Checkpoint |`;
-        if (log.includes('## Project Milestones')) {
-            const updated = log.replace(
-                /(## Project Milestones[\s\S]*?\|---.*?\n)/,
-                `$1${row}\n`
-            );
-            await atomicWrite(logFile, updated);   // a crash mid-write must not leave the log cut (audit D-05)
-        }
+        withFileLockSync(logFile, () => {
+            const log = readFileSync(logFile, 'utf-8');
+            const row = `| ${date} ${timeDisplay} | ${label} | Checkpoint |`;
+            if (log.includes('## Project Milestones')) {
+                const updated = log.replace(
+                    /(## Project Milestones[\s\S]*?\|---.*?\n)/,
+                    `$1${row}\n`
+                );
+                atomicWriteSync(logFile, updated);   // a crash mid-write must not leave the log cut (audit D-05)
+            }
+        });
     } catch { /* no log file */ }
 
     return cpFile;
@@ -163,9 +167,15 @@ export async function compactSession(
     const date = new Date().toISOString().slice(0, 10);
     const sessionFile = path.join(projectDir, 'memory', 'session.md');
 
+    // Sync under the same lock ProjectStore.updateSession takes: awaiting inside the lock would leave a sync writer
+    // of this process spinning until it times out.
+    withFileLockSync(sessionFile, () => compactSessionLocked(sessionFile, date, featureName, checkpointRef));
+}
+
+function compactSessionLocked(sessionFile: string, date: string, featureName: string, checkpointRef: string): void {
     let content: string;
     try {
-        content = await fs.readFile(sessionFile, 'utf-8');
+        content = readFileSync(sessionFile, 'utf-8');
     } catch {
         return;
     }
@@ -188,7 +198,7 @@ export async function compactSession(
         `*Compacted on ${date} (checkpoint: ${checkpointRef})*`
     );
 
-    await atomicWrite(sessionFile, content);
+    atomicWriteSync(sessionFile, content);
 }
 
 export function compactSessionContent(content: string): string {

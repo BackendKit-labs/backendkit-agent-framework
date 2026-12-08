@@ -11,8 +11,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@backendkit-labs/agent-coding": "^0.32.0",
-    "@backendkit-labs/agent-core": "^0.52.0",
+    "@backendkit-labs/agent-coding": "^0.33.0",
+    "@backendkit-labs/agent-core": "^0.53.0",
     "dotenv": "^16.0.0"
   },
   "devDependencies": {

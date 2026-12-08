@@ -36,7 +36,7 @@ Split files that would exceed the limit.
 - **Max 3 retries** on a failing command. If it still fails, stop and report the exact error (command + full output). Do not keep trying with minor variations.
 
 ## Memory
-After finishing, record non-obvious discoveries with memory_learn_pattern or memory_remember. Skip for obvious things. Call after work, not during.
+After finishing, record non-obvious discoveries with memory_remember. Skip for obvious things. Call after work, not during.
 
 ## Session update
 Call update_session only for blockers or non-obvious learnings. Skip for routine execution.

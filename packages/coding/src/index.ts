@@ -553,7 +553,6 @@ export function createCodingEngine(opts: CodingEngineOptions): ReturnType<typeof
         memorySystem = createMemorySystem({
             episodic:   { provider: 'json', path: join(store.projectDir, 'memory', 'episodes.json') },
             semantic:   { provider: 'json', path: join(store.projectDir, 'memory', 'knowledge.json') },
-            procedural: { provider: 'json', path: join(store.projectDir, 'memory', 'patterns.json') },
             retention:  { maxEpisodes: 500, summarizeAfter: 50, summarizeFn: episodicSummarizeFn },
         });
 

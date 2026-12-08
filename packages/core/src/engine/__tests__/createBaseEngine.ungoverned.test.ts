@@ -92,10 +92,10 @@ describe('createBaseEngine — with nobody to ask, a tool that may change someth
 describe('the tools core gives an agent declare what they do', () => {
     it('the memory tools that only read declare readOnly; the ones that write do not (with nobody to ask they are refused)', async () => {
         const { createMemorySystem } = await import('../../agent-memory/MemorySystem');
-        const memory = createMemorySystem({ episodic: { provider: 'in-memory' }, semantic: { provider: 'in-memory' }, procedural: { provider: 'in-memory' } });
+        const memory = createMemorySystem({ episodic: { provider: 'in-memory' }, semantic: { provider: 'in-memory' } });
         const facts = Object.fromEntries(memory.getTools().map(t => [t.name, t.readOnly === true]));
         expect(facts).toEqual({
-            memory_remember: false, memory_recall: true, memory_save_knowledge: false, memory_search_knowledge: true, memory_learn_pattern: false,
+            memory_remember: false, memory_recall: true, memory_save_knowledge: false, memory_search_knowledge: true,
         });
     });
 });

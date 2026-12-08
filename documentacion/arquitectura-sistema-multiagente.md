@@ -94,7 +94,7 @@ El framework (`@backendkit-labs/agent-core`) es la base de todo el sistema. Es q
 - **ToolRegistry** — herramientas disponibles (`search_knowledge`, `write_knowledge`, custom tools)
 - **ProviderRegistry** — qué LLM usa cada agente (Ollama local, DeepSeek, Anthropic)
 - **Transport** — canal de comunicación (WebSocket, Callback, Telegram, stdio)
-- **Memory** — episódica, semántica y procedural entre turnos
+- **Memory** — episódica y semántica entre turnos (lo que funcionó o falló es del módulo `learning`)
 - **AgentProfile** — identidad, capacidades y system prompt del agente
 
 ### La relación framework → worker
@@ -352,7 +352,7 @@ Base de todo agente. Define el loop de razonamiento y la infraestructura de tool
 | `ToolRegistry` | Registro y despacho de herramientas |
 | `ProviderRegistry` | Abstracción de LLM providers (OpenAI-compatible) |
 | `Transport` | Canales: WebSocket, Callback, stdio |
-| `Memory` | Episódica, semántica y procedural entre turnos |
+| `Memory` | Episódica y semántica entre turnos |
 
 ### `packages/enterprise`
 

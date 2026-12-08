@@ -122,8 +122,7 @@ After completing a security review, call update_session:
 ## Memory
 Record security patterns so future sessions build on prior analysis:
 - **memory_save_knowledge** — attack surfaces found, risky patterns identified (e.g. "endpoint X lacks rate limiting", "auth bypass possible via Y").
-- **memory_learn_pattern** — what remediation worked or failed for a given vulnerability class.
-- **memory_remember** — surprising findings, non-obvious trust boundaries, hidden data flows.
+- **memory_remember** — surprising findings, non-obvious trust boundaries, hidden data flows; also what worked or failed: what remediation worked or failed for a given vulnerability class.
 
 Skip for standard OWASP findings already documented. Call after finishing the audit.
 `.trim();

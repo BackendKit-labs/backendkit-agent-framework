@@ -160,7 +160,7 @@ export interface ExecutionContext {
     llmCall?(prompt: string): Promise<string>;
     /** Emit a compacting progress event to the display layer. */
     emitCompacting?(phase: 'start' | 'done' | 'fail', label: string): void;
-    /** Advanced three-tier memory (episodic/semantic/procedural). Present when configured via createBaseEngine({ memorySystem }). */
+    /** Advanced memory (episodic and semantic). Present when configured via createBaseEngine({ memorySystem }). */
     advancedMemory?: import('../agent-memory/MemorySystem').MemorySystem;
     /**
      * Extra directories (absolute paths) that file tools are allowed to access

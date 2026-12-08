@@ -223,7 +223,6 @@ export function createEnterpriseSetup(opts: EnterpriseSetupOptions): EnterpriseS
         const memory = createMemorySystem({
             episodic:   { provider: 'json', path: path.join(sessionsDir, sessionId, 'ep.json') },
             semantic:   { provider: 'json', path: path.join(sessionsDir, sessionId, 'sem.json') },
-            procedural: { provider: 'json', path: path.join(sessionsDir, sessionId, 'proc.json') },
             retention:  { maxEpisodes: 100 },
         });
 

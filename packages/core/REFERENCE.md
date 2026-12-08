@@ -752,13 +752,12 @@ result.costUsd; // sum of the costUsd the steps reported (absent if none did)
 
 ## Advanced memory system
 
-Beyond session history, agents can use a three-layer persistent memory. Each layer is independently configurable and backed by a pluggable store.
+Beyond session history, agents can use a two-layer persistent memory. Each layer is independently configurable and backed by a pluggable store.
 
 | Layer | Purpose | Use case |
 |-------|---------|---------|
 | `EpisodicMemory` | What happened — events and interactions | "Last week we refactored auth" |
 | `SemanticMemory` | What is known — facts and domain knowledge | "Alice owns the auth module" |
-| `ProceduralMemory` | How to do it — step-by-step patterns | "Deploy: build → push → apply" |
 
 ### Creating a full memory system
 
@@ -773,10 +772,6 @@ const memory = createMemorySystem({
   semantic: {
     provider: 'json',
     path:     '~/.bk-agent/projects/my-project/memory/knowledge.json',
-  },
-  procedural: {
-    provider: 'json',
-    path:     '~/.bk-agent/projects/my-project/memory/patterns.json',
   },
   retention: {
     maxEpisodes:   500,   // prunes by relevance score when exceeded
@@ -796,39 +791,19 @@ const engine = new AgentEngine({ agentIdentity: selfAssertedIdentities(), identi
 ### Using each layer directly
 
 ```typescript
-const { episodic, semantic, procedural } = memory;
+const { episodic, semantic } = memory;
 
-// --- Episodic ---
-await episodic.add({
-  content:   'User asked to refactor the auth module',
-  tags:      ['refactor', 'auth'],
-  timestamp: Date.now(),
-});
+// --- Episodic: what happened ---
+const id = episodic.remember('User asked to refactor the auth module', ['refactor', 'auth']);
+const recentAuth = episodic.recall('auth refactor', 5);   // by keyword overlap, best first
+const tagged     = episodic.recallByTag('auth', 10);
 
-const recentAuth = await episodic.search('auth', { limit: 5 });
-// [{ id, content, tags, timestamp }, ...]
-
-// --- Semantic ---
-await semantic.add({
-  key:   'auth-module-owner',
-  value: 'Alice (Backend Team)',
-  tags:  ['ownership', 'auth'],
-});
-
-const owner = await semantic.get('auth-module-owner');
-// 'Alice (Backend Team)'
-
-const authKnowledge = await semantic.search('auth', { limit: 10 });
-
-// --- Procedural ---
-await procedural.add({
-  name:  'deploy-to-staging',
-  steps: ['npm run build', 'docker build .', 'kubectl apply -f k8s/staging/'],
-  tags:  ['deployment'],
-});
-
-const deploySteps = await procedural.get('deploy-to-staging');
+// --- Semantic: what is known ---
+await semantic.index('Alice (Backend Team) owns the auth module', { topic: 'ownership' });
+const authKnowledge = await semantic.search('who owns auth', 3);   // by embeddings with an embedFn, else by keyword
 ```
+
+What worked and what failed, learned from repetition, is not a memory layer: it is the learning module (`createLearning`), which turns a repeated pattern into a lesson and a rule a person approves. `ProceduralMemory` did part of that without anyone approving it, and was removed in agent-core 0.53.
 
 ### Forgetting curve
 
@@ -1199,7 +1174,7 @@ await learning.retire(id);                                  // withdraw an appro
 - **Domain and kind are free text.** A vertical records its own experiences with `record`, and decides the rule a pattern proposes with `ruleFor`. By default a tool that keeps failing proposes `{ tool, effect: 'ask' }`.
 - **`thresholdFor`** sets how many repetitions make a pattern per experience, e.g. a critical failure needs one.
 - **`FileRuleStore`**, `MemoryApprovalStore` and `FileApprovalStore` keep the rules and proposals; `agent-coding` and `agent-enterprise` build on this module.
-- `ReflectionEngine`, `DomainRegistry` and `ProceduralMemory` are deprecated.
+- `ReflectionEngine` and `DomainRegistry` are deprecated. `ProceduralMemory` was removed in 0.53: its patterns are this module's experiences.
 
 ---
 
@@ -1552,7 +1527,6 @@ MemorySystemConfig        // createMemorySystem options
 MemoryStoreBackend        // 'json' | 'memory'
 Episode                   // Episodic memory entry
 Knowledge                 // Semantic memory entry
-Pattern                   // Procedural memory entry
 
 // MCP
 MCPServerConfig           // { name, command, args, env?, baseUrl?, url? }

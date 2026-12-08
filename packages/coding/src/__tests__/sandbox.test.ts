@@ -51,7 +51,6 @@ describe('buildCodingSandbox', () => {
             const memory = createMemorySystem({
                 episodic: { provider: 'json', path: join(dir, 'e.json') },
                 semantic: { provider: 'json', path: join(dir, 's.json') },
-                procedural: { provider: 'json', path: join(dir, 'p.json') },
             });
             const tools = [...CODING_TOOLS, ...memory.getTools(), ...JOB_TOOLS];   // JOB_TOOLS: with `jobs: true`
             const facts = (t: (typeof tools)[number]) => ({ ...(t.readOnly !== undefined ? { readOnly: t.readOnly } : {}), ...(t.destructive !== undefined ? { destructive: t.destructive } : {}) });

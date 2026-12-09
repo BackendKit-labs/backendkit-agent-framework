@@ -2,6 +2,13 @@
 
 **Fecha:** 2026-12-09
 **Estado:** **F0 aprobada** por el autor (2026-12-09). Pregunta 1: opción A (core patch; mejorar la vista previa queda como paso propio). Pregunta 2: se acepta el endurecimiento de (h). F1 implementada.
+- **Ronda 2 del verificador.** Con solo `onToolApproval` se recuperó lo que el camino nuevo cambiaba sin decisión:
+  - argumentos JSON que no son un objeto: se preguntan y la tool los rechaza;
+  - un callback que lanza error hace fallar el run;
+  - `approverTimeoutMs` y `forbidSelfApproval` solo van con un aprobador;
+  - el texto de auditoría «rejected by the approver».
+
+  Además, un sandbox sin respuesta para una tool ya no la deja pasar: decide la regla de los hechos.
 - **Hallazgo al portar los tests de `ApprovalGate`:** el camino de políticas no seguía ADR-0010. Un `alwaysAsk` que lanzaba error denegaba la llamada en lugar de preguntar, y unos argumentos que no son JSON pasaban sin preguntar. Corregido en el camino único: ahora se pregunta a una persona.
 **Origen:** SPEC-0049. Para que `ownState` valiera en todas partes hubo que tocar dos caminos que deciden lo mismo, y en uno apareció un hueco que el otro no tenía (`alwaysAsk` sin nadie a quien preguntar, #439). No es la primera vez que divergen: ADR-0009 lo registra el 2026-11-28.
 **Depende de:**

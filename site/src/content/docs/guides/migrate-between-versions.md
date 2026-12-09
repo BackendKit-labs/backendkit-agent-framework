@@ -12,12 +12,13 @@ Before 1.0, a minor bump is a breaking one: `^0.39.0` does not cover `0.40.0`. T
 
 ## One approval path (agent-core 0.55.1)
 
-`onToolApproval` with no `policy` used to go through a separate gate. Now every engine decides through the policies, and the callback is the approver (SPEC-0050). What it asks, what it shows and what it answers stay the same. Two cases tighten:
+`onToolApproval` with no `policy` used to go through a separate gate. Now every engine decides through the policies, and the callback is the approver (SPEC-0050). What it asks, what it shows and what it answers stay the same: the preview, the texts, a callback that throws failing the run, and `approverTimeoutMs` / `forbidSelfApproval` applying only with an `approver`. These cases tighten:
 
-- **A sandbox that asks for nothing (`full`) and nobody to approve:** a `destructive` tool, or a call flagged by `alwaysAsk`, is now refused. It used to run. Give the engine `onToolApproval`, or an `approver`, so a person decides.
-- **With a `policy`:**
-  - a tool's `alwaysAsk` that throws now asks a person (it used to deny the call);
-  - arguments that are not JSON, on a tool with `alwaysAsk`, now ask a person (they used to pass).
+- **A sandbox policy and nobody to approve:** a call that needs a person is now refused where it used to run. That is a `destructive` tool when the sandbox asks for nothing (`full`), and with any preset a call flagged by `alwaysAsk`, a `readOnly` tool's included. Give the engine `onToolApproval`, or an `approver`, so a person decides (`allowUngovernedTools: true` still lets them run unasked, for tests and scripts).
+- **With a `policy`, `approver` or `approvals`:** a check that cannot be made now asks a person (ADR-0010):
+  - a tool's `alwaysAsk` that throws (it used to deny the call);
+  - an `alwaysAsk` that returns something other than `true` or `false` (it used to pass);
+  - arguments that are not JSON, on a tool with `alwaysAsk` (they used to pass).
 
 ## Writing memory no longer asks (agent-core 0.55)
 

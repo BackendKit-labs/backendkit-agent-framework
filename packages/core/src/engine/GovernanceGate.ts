@@ -8,7 +8,7 @@
  * check of the CI stays green). The ORDER of the checks inside `decide` and `resolveAsk` is part of the contract: do not reorder.
  */
 import { randomUUID } from 'node:crypto';
-import { agentCouldPerform, combineDecisions, evaluatePolicies } from '../governance/policy';
+import { agentCouldPerform, combineDecisions, declaredAskPolicy, evaluatePolicies, flaggedByAlwaysAsk } from '../governance/policy';
 import { checkApproval, legacyPreview, previewArgs, type CallbackApprover } from '../governance/approval';
 import type {
     ApprovalRequest,
@@ -65,6 +65,12 @@ export interface GovernanceGateDeps {
      * call that "approve all" already covers is not announced.
      */
     legacyCallback?: boolean;
+    /** No policy, approver or approvals of the engine's own (SPEC-0050): what the legacy gate decided is kept where it differed. */
+    legacy?: boolean;
+    /** `allowUngovernedTools` of the engine: with `legacy`, a call that needs someone and has nobody runs, as it did. */
+    allowUngovernedTools?: boolean;
+    /** The refusal of "nobody can be asked", worded as always; with `legacy`, for a tool the sandbox has no answer for. */
+    ungovernedRefusal?: (tool: string) => GovernedVerdict;
     /** The verdict (and the sandbox audit note) for a sandbox that wants approval when nobody can be asked. */
     noApproverForSandbox(tool: string, agentId: string, decisions: AuditSandboxDecision[]): GovernedVerdict;
 }
@@ -111,8 +117,10 @@ export class GovernanceGate {
         /** The idempotency key the tool will get, so that a policy that reserves usage keys it the same way (SPEC-0047 D8). */
         idempotencyKey?: string,
     ): Promise<GovernedVerdict> {
-        // Arguments that are valid JSON but not an object would reach the policies as `{}`: refuse them instead.
-        try {
+        // Arguments that are valid JSON but not an object would reach the policies as `{}`: refuse them instead. Without a policy,
+        // approver or approvals of the engine's own (SPEC-0050), they are decided as the legacy gate did: asked like any call, and the
+        // tool's validation refuses them when it runs.
+        if (!this.deps.legacy) try {
             const parsed = JSON.parse(rawArgs) as unknown;
             if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
                 const reason = 'the arguments are not a JSON object';
@@ -121,23 +129,34 @@ export class GovernanceGate {
         } catch { /* not JSON at all: the tool reports it when it runs */ }
         // `approved` is never taken from what the model sent: only `runApproved`, which holds a stored approval, sets it.
         const call: ToolCall = { tool, args: this.parseArgs(rawArgs), ...(approved ? { approved } : {}), ...(idempotencyKey !== undefined ? { idempotencyKey } : {}), ...(this.deps.legacyCallback ? { argsText: rawArgs } : {}) };
-        const sandboxAsk = this.deps.sandboxApprovalFor?.({ agentId: principal.agentId, sessionId: principal.sessionId }, tool) === 'ask';
+        const sandboxAnswer = this.deps.sandboxApprovalFor?.({ agentId: principal.agentId, sessionId: principal.sessionId }, tool);
+        const sandboxAsk = sandboxAnswer === 'ask';
+        const sandboxUndecided = !!this.deps.sandboxApprovalFor && sandboxAnswer === undefined;
 
-        let d = await evaluatePolicies(this.deps.policies, principal, call);
-        // Arguments that cannot be read reach the policies as `{}`, so a tool's alwaysAsk could not judge them: that check cannot be made,
-        // and a check that cannot be made asks a person (ADR-0010). The legacy gate did; the policy path let them through.
-        if (tool.alwaysAsk && !isJsonObject(rawArgs)) {
-            d = combineDecisions([d, { effect: 'ask', reason: `"${tool.name}" checks its arguments with alwaysAsk and they cannot be read`, accepts: ['human'] }]);
+        let d: PolicyDecision;
+        if (this.deps.legacy && tool.alwaysAsk && !isJsonObject(rawArgs)) {
+            // As the legacy gate did: alwaysAsk judges the arguments as sent (`[1]`, `null`, broken JSON), not the `{}` the policies get.
+            d = await evaluatePolicies(this.deps.policies.filter(p => p !== declaredAskPolicy), principal, call);
+            if (flaggedByAlwaysAsk(tool, rawArgs)) {
+                d = combineDecisions([d, { effect: 'ask', reason: `"${tool.name}" is flagged by the tool as needing a person`, accepts: ['human'] }]);
+            }
+        } else {
+            d = await evaluatePolicies(this.deps.policies, principal, call);
+            // Arguments that cannot be read reach the policies as `{}`, so a tool's alwaysAsk could not judge them: that check cannot be made,
+            // and a check that cannot be made asks a person (ADR-0010). The legacy gate did; the policy path let them through.
+            if (tool.alwaysAsk && !isJsonObject(rawArgs)) {
+                d = combineDecisions([d, { effect: 'ask', reason: `"${tool.name}" checks its arguments with alwaysAsk and they cannot be read`, accepts: ['human'] }]);
+            }
         }
         if (sandboxAsk) d = combineDecisions([d, { effect: 'ask', reason: 'the sandbox policy requires approval' }]);
         // What the policies set aside goes with the verdict, whatever it is: whoever runs the call settles it (SPEC-0047 D7).
-        const verdict = await this.verdictOf(d, tool, principal, call, sandboxAsk, sandboxDecisions, approved);
+        const verdict = await this.verdictOf(d, tool, principal, call, sandboxAsk, sandboxDecisions, approved, sandboxUndecided);
         return d.settle ? { ...verdict, settle: d.settle } : verdict;
     }
 
     private async verdictOf(
         d: PolicyDecision, tool: ToolDefinition, principal: Principal, call: ToolCall, sandboxAsk: boolean,
-        sandboxDecisions: AuditSandboxDecision[], approved?: ToolCall['approved'],
+        sandboxDecisions: AuditSandboxDecision[], approved?: ToolCall['approved'], sandboxUndecided = false,
     ): Promise<GovernedVerdict> {
         if (d.effect === 'deny') {
             return { run: false, decision: 'deny', reason: d.reason, message: `Tool call "${tool.name}" denied by policy: ${d.reason}` };
@@ -177,7 +196,7 @@ export class GovernanceGate {
                 asked: { reason: ask.reason, ...(ask.exceeds ? { exceeds: ask.exceeds } : {}) },
             };
         }
-        return this.serialize(() => this.resolveAsk(principal, call, ask, sandboxAsk, sandboxDecisions));
+        return this.serialize(() => this.resolveAsk(principal, call, ask, sandboxAsk, sandboxDecisions, sandboxUndecided));
     }
 
     /**
@@ -239,7 +258,7 @@ export class GovernanceGate {
 
     private async resolveAsk(
         principal: Principal, call: ToolCall, d: Extract<PolicyDecision, { effect: 'ask' }>,
-        sandboxAsk: boolean, sandboxDecisions: AuditSandboxDecision[],
+        sandboxAsk: boolean, sandboxDecisions: AuditSandboxDecision[], sandboxUndecided = false,
     ): Promise<GovernedVerdict> {
         const name = call.tool.name;
         const request: ApprovalRequest = {
@@ -272,6 +291,8 @@ export class GovernanceGate {
                         new Promise<never>((_, reject) => { waitTimer = setTimeout(() => reject(new Error(`it did not answer in ${waitMs}ms`)), waitMs); }),
                     ]);
             } catch (err) {
+                // The adapted onToolApproval throwing fails the run, as it always did: the caller's callback broke, not the approver's answer.
+                if (legacy) throw err;
                 const reason = `the approver failed: ${err instanceof Error ? err.message : String(err)}`;
                 return { run: false, decision: 'deny', reason, message: `Tool call "${name}" not run: ${reason}` };
             } finally {
@@ -279,7 +300,7 @@ export class GovernanceGate {
             }
             if (answer.decision !== 'approve') {
                 return {
-                    run: false, decision: 'deny', reason: answer.reason ?? 'rejected by the approver',
+                    run: false, decision: 'deny', reason: legacy ? 'rejected by the approver' : answer.reason ?? 'rejected by the approver',
                     message: `Tool call "${name}" was rejected by ${this.deps.legacyCallback ? 'the user' : 'the approver'}.`,
                 };
             }
@@ -304,6 +325,12 @@ export class GovernanceGate {
         }
 
         if (sandboxAsk) return this.deps.noApproverForSandbox(name, principal.agentId, sandboxDecisions);
+        if (this.deps.legacy) {
+            // As the legacy gate did with a sandbox and nobody to ask: allowUngovernedTools lets the call run, and a tool the sandbox has no
+            // answer for gets the refusal of "nobody can be asked".
+            if (this.deps.allowUngovernedTools) return { run: true };
+            if (sandboxUndecided && this.deps.ungovernedRefusal) return this.deps.ungovernedRefusal(name);
+        }
         const reason = `needs approval (${d.reason}) and no approver is configured`;
         return { run: false, decision: 'deny', reason, message: `Tool call "${name}" refused: ${reason}.` };
     }

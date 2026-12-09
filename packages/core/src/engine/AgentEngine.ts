@@ -12,7 +12,7 @@ import { AuditDispatcher } from '../governance/audit';
 import { IdentityResolver, type AgentIdentity, type AgentIdentityProvider } from '../governance/agent-identity';
 import { eventSigningMessage } from '../governance/agent-signature';
 import { TOOL_SEARCH_NAME, TOOL_SEARCH_DEFAULT_RESULTS, isDeferred, rankTools, describeFound, toolSearchDefinition, type ToolSearchOptions } from './toolSearch';
-import { declaredAskPolicy, defaultToolPolicy, evaluatePolicies, sandboxDeferringPolicy } from '../governance/policy';
+import { declaredAskPolicy, defaultToolPolicy, evaluatePolicies, flaggedByAlwaysAsk, sandboxDeferringPolicy } from '../governance/policy';
 import { approverFromCallback, type CallbackApprover } from '../governance/approval';
 import { DEFAULT_MAX_HOOK_CONTINUES, runHooks, type ContinueTurn, type EngineHooks, type RunContext } from '../governance/hooks';
 import type {
@@ -267,15 +267,10 @@ const ASK_AGENT_TOOL: ToolDefinition = {
     execute: async () => '',
 };
 
-/** Whether the tool's `alwaysAsk` flags this call. A check that cannot be made counts as flagged (ADR-0010): unreadable arguments, or a throw. */
-function flaggedByAlwaysAsk(tool: Pick<ToolDefinition, 'alwaysAsk'>, rawArgs: string): boolean {
-    if (!tool.alwaysAsk) return false;
-    try {
-        const args = JSON.parse(rawArgs) as unknown;
-        return typeof args !== 'object' || args === null || tool.alwaysAsk(args as Record<string, unknown>) !== false;
-    } catch {
-        return true;
-    }
+/** The refusal of a call that needs someone when nobody can be asked, in the words it always had. */
+function ungovernedRefusal(tool: string): GovernedVerdict {
+    const reason = `tool "${tool}" needs approval and nobody can be asked (it is neither readOnly nor ownState, or it flags this call with alwaysAsk): give the engine a policy or an approver, or set allowUngovernedTools: true`;
+    return { run: false, decision: 'deny', reason, message: `Tool call "${tool}" refused: ${reason}.` };
 }
 
 /** What a tool declares about its effects, for the sandbox. A tool it does not know has no facts: it counts as one with an effect. */
@@ -454,7 +449,7 @@ export class AgentEngine {
             const someoneToAsk = !!(opts.approver || opts.approvals || opts.onToolApproval);
             const configured = opts.policy ? (Array.isArray(opts.policy) ? opts.policy : [opts.policy]) : [];
             const base = configured.length > 0 ? configured
-                : !ownGovernance && sandboxDecides ? [sandboxDeferringPolicy]
+                : !ownGovernance && sandboxDecides ? [sandboxDeferringPolicy((who, tool) => opts.sandbox!.approvalFor!(who, tool.name, toolFacts(tool)))]
                 : someoneToAsk ? [defaultToolPolicy] : [];
             // What a tool declares with `alwaysAsk` always asks a person, whatever the configured policy says.
             this.policies = [...base, declaredAskPolicy];
@@ -478,9 +473,10 @@ export class AgentEngine {
             approvals: opts.approvals,
             approverDirectory: opts.approverDirectory,
             credentialBroker: opts.credentialBroker,
-            forbidSelfApproval: opts.forbidSelfApproval,
+            // The adapted onToolApproval alone was never timed out nor checked for self-approval (SPEC-0050 §2 j): those options go with an approver.
+            forbidSelfApproval: legacyCallback ? undefined : opts.forbidSelfApproval,
             approvalTtlSeconds: opts.approvalTtlSeconds,
-            approverTimeoutMs: opts.approverTimeoutMs,
+            approverTimeoutMs: legacyCallback ? undefined : opts.approverTimeoutMs,
             hasSandbox: !!opts.sandbox,
             sandboxApprovalFor: opts.sandbox?.approvalFor
                 ? (who, tool) => opts.sandbox!.approvalFor!(who, tool.name, toolFacts(tool))
@@ -490,6 +486,7 @@ export class AgentEngine {
             principalFor: (agentId, chain) => this.principalFor(agentId, chain),
             noApproverForSandbox: (tool, agentId, decisions) => this.noApproverForSandbox(tool, agentId, decisions),
             ...(legacyCallback ? { legacyCallback: true } : {}),
+            ...(!ownGovernance ? { legacy: true, ungovernedRefusal, ...(opts.allowUngovernedTools ? { allowUngovernedTools: true } : {}) } : {}),
         });
         this.iterationManager = new IterationManager({
             mode: opts.iterationMode ?? 'interactive',
@@ -2180,8 +2177,7 @@ export class AgentEngine {
     ): GovernedVerdict {
         const harmless = (toolDef.readOnly === true || toolDef.ownState === true) && toolDef.destructive !== true && !flaggedByAlwaysAsk(toolDef, call.args);
         if (harmless || this.opts.allowUngovernedTools === true) return { run: true };
-        const reason = `tool "${call.name}" needs approval and nobody can be asked (it is neither readOnly nor ownState, or it flags this call with alwaysAsk): give the engine a policy or an approver, or set allowUngovernedTools: true`;
-        return { run: false, decision: 'deny', reason, message: `Tool call "${call.name}" refused: ${reason}.` };
+        return ungovernedRefusal(call.name);
     }
 
     private noApproverForSandbox(tool: string, agentId: string, sandboxDecisions: AuditSandboxDecision[]): GovernedVerdict {

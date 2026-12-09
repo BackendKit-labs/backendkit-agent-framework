@@ -50,8 +50,9 @@ Cada control del framework necesita saber si una tool cambia algo: el aprobador 
   - **Con un sandbox que decide la aprobación y sin `policy` propia:** el sandbox dice qué pregunta (`sandboxDeferringPolicy`).
   - **Sin nadie a quien preguntar:** el mismo rechazo de siempre.
   - **Cambios:**
-    - con un sandbox que no pide aprobación y sin aprobador, una llamada `destructive` o marcada con `alwaysAsk` se rechaza (antes corría);
-    - en el camino de políticas, un `alwaysAsk` que lanza error, o unos argumentos que no se pueden leer, preguntan a una persona (ADR-0010). Antes, el primero denegaba y los segundos pasaban.
+    - con un sandbox y sin aprobador, lo que necesita una persona se rechaza (antes corría). Es `destructive` si el sandbox no pide aprobación, y con cualquier preset una llamada marcada con `alwaysAsk`, también en una tool `readOnly`;
+    - en el camino de políticas, una comprobación que no se puede hacer pregunta a una persona (ADR-0010): un `alwaysAsk` que lanza error (antes denegaba), uno que no devuelve un booleano o unos argumentos que no se pueden leer (antes pasaban);
+    - un sandbox sin respuesta para una tool (`approvalFor` devuelve `undefined`) deja decidir a los hechos de la tool.
 
 - **2026-12-09, un cuarto nivel: estado propio ([SPEC-0049](../specs/SPEC-0049-tools-de-estado-propio.md)).** Una tool que solo escribe el estado del propio agente, en el proceso (su memoria, su sesión), declara `ownState: true`.
   - Nunca pregunta, y corre aunque no haya nadie a quien preguntar.

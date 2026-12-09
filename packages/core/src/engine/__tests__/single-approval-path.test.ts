@@ -31,11 +31,17 @@ const TOOLS = [
     tool('boom', { readOnly: true, alwaysAsk: () => { throw new Error('bug in the check'); } }),
     tool('picky', { readOnly: true, alwaysAsk: () => false }),
     tool('write_file'), tool('run_command'),
+    // flags any object but not an array: tells apart judging the arguments as sent ([]) from judging the {} the policies get
+    tool('arr', { readOnly: true, alwaysAsk: args => !Array.isArray(args) }),
 ];
 
 interface Setup {
     answers?: unknown[];
-    sandbox?: Record<string, 'none' | 'ask'>;
+    sandbox?: Record<string, 'none' | 'ask' | undefined>;
+    /** Options that only go with an approver: the adapted onToolApproval alone never had them. */
+    extra?: Record<string, unknown>;
+    throwing?: boolean;
+    slowMs?: number;
     allowUngovernedTools?: boolean;
 }
 async function run(calls: Array<[string, string]>, s: Setup = {}) {
@@ -49,8 +55,9 @@ async function run(calls: Array<[string, string]>, s: Setup = {}) {
         agents: [{ id: 'main', name: 'main', icon: '-', description: '', systemPrompt: '', allowedTools: TOOLS.map(t => t.name), delegatesTo: [] }],
         defaultAgent: 'main', tools: TOOLS, transport, workingDir: process.cwd(), iterationMode: 'auto', maxIterations: 20, audit,
         ...(s.allowUngovernedTools ? { allowUngovernedTools: true } : {}),
-        ...(s.sandbox ? { sandbox: { authorizeTool: () => ({ ok: true }), approvalFor: (_w: unknown, t: string) => s.sandbox![t] ?? 'none' } as never } : {}),
-        ...(answers ? { onToolApproval: async (name: string, _a: string, preview: string) => { asked.push({ tool: name, preview }); return (answers.length > 0 ? answers.shift() : 'approve') as ToolApprovalDecision; } } : {}),
+        ...(s.sandbox ? { sandbox: { authorizeTool: () => ({ ok: true }), approvalFor: (_w: unknown, t: string) => (t in s.sandbox! ? s.sandbox![t] : 'none') } as never } : {}),
+        ...(s.extra ?? {}),
+        ...(answers ? { onToolApproval: async (name: string, _a: string, preview: string) => { asked.push({ tool: name, preview }); if (s.throwing) throw new Error('callback exploded'); if (s.slowMs) await new Promise(res => setTimeout(res, s.slowMs)); return (answers.length > 0 ? answers.shift() : 'approve') as ToolApprovalDecision; } } : {}),
     });
     await engine.run('go');
     const results = events.filter((e): e is Extract<AgentEvent, { type: 'tool_result' }> => e.type === 'tool_result');
@@ -58,6 +65,7 @@ async function run(calls: Array<[string, string]>, s: Setup = {}) {
         asked: asked.map(a => a.tool), previews: asked.map(a => a.preview),
         ran: results.map(r => `${r.name}:${r.success}`), texts: results.map(r => String(r.preview)),
         announced: events.filter(e => e.type === 'tool_approval_request').map(e => (e as { tool_name: string }).tool_name),
+        announcedPreviews: events.filter(e => e.type === 'tool_approval_request').map(e => (e as { args_preview: string }).args_preview),
         audit: audit.events,
     };
 }
@@ -102,7 +110,61 @@ describe('only onToolApproval: decided by the facts a tool declares (ADR-0009)',
     });
 });
 
+describe('only onToolApproval: what the legacy gate did where the policy path differs (verifier, round 1)', () => {
+    it('the announced request shows the same 200 characters as sent', async () => {
+        const long = `{"x":"${'p'.repeat(300)}"}`;
+        const r = await run([['write', long]], { answers: ['approve'] });
+        expect(r.announcedPreviews).toEqual([long.slice(0, 200)]);
+    });
+
+    it('arguments that are JSON but not an object are asked like any call, and the tool refuses them when it runs', async () => {
+        const r = await run([['write', 'null'], ['read', '[1]']], { answers: ['approve'] });
+        expect(r.asked).toEqual(['write']);
+        expect(r.ran).toEqual(['write:true', 'read:true']);
+    });
+
+    it('a callback that throws fails the run, as it always did', async () => {
+        await expect(run([['write', '{}']], { answers: [], throwing: true })).rejects.toThrow('callback exploded');
+    });
+
+    it('approverTimeoutMs and forbidSelfApproval go with an approver, not with the callback alone', async () => {
+        const slow = await run([['write', '{}']], { answers: ['approve'], slowMs: 50, extra: { approverTimeoutMs: 5 } });
+        expect(slow.ran).toEqual(['write:true']);
+        const self = await run([['write', '{}']], { answers: ['approve'], extra: { forbidSelfApproval: true, identity: { userId: 'operator' } } });
+        expect(self.ran).toEqual(['write:true']);
+    });
+
+    it('an answer that is no decision is audited as "rejected by the approver"', async () => {
+        const r = await run([['write', '{}']], { answers: [undefined] });
+        expect(r.audit[0]).toMatchObject({ decision: 'deny', reason: 'rejected by the approver' });
+    });
+});
+
+describe('legacy decisions kept where the policy path differs (verifier, round 2)', () => {
+    it('alwaysAsk judges the arguments as sent: an array its schema rejects is not flagged, as before', async () => {
+        const r = await run([['arr', '[]'], ['arr', '{}']], { answers: ['approve'] });
+        expect(r.asked).toEqual(['arr']);   // only the object: the array is not flagged by the tool's own check
+    });
+
+    it('with a sandbox and nobody to ask, allowUngovernedTools lets a call that needs someone run, as before', async () => {
+        const r = await run([['pay', '{}'], ['sh', '{"command":"install x"}']], { sandbox: {}, allowUngovernedTools: true });
+        expect(r.ran).toEqual(['pay:true', 'sh:true']);
+    });
+
+    it('a tool the sandbox has no answer for, with nobody to ask, gets the refusal of "nobody can be asked"', async () => {
+        const r = await run([['other', '{}']], { sandbox: { other: undefined } });
+        expect(r.audit[0]).toMatchObject({ decision: 'deny', reason: expect.stringContaining('needs approval and nobody can be asked') });
+    });
+});
+
 describe('a sandbox policy decides approval', () => {
+    it('a tool the sandbox has no answer for is judged by its facts: it asks, never runs unasked', async () => {
+        const asked = await run([['other', '{}']], { answers: ['approve'], sandbox: { other: undefined } });
+        expect(asked.asked).toEqual(['other']);
+        const nobody = await run([['other', '{}']], { sandbox: { other: undefined } });
+        expect(nobody.ran).toEqual(['other:false']);
+    });
+
     it('what it lets through runs unasked (a file edit under auto-edit); what it asks for asks', async () => {
         const r = await run([['write_file', '{}'], ['run_command', '{}'], ['other', '{}']], { answers: [], sandbox: { run_command: 'ask' } });
         expect(r.asked).toEqual(['run_command']);

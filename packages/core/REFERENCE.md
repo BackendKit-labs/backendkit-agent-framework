@@ -788,6 +788,36 @@ const memory = createMemorySystem({
 const engine = new AgentEngine({ agentIdentity: selfAssertedIdentities(), identity: { userId: 'me' }, ...opts, memorySystem: memory });
 ```
 
+### Which memory each agent gets
+
+Before each agent works, a memory block goes into its system prompt. Which block is decided by a function, `memoryRetrieval`, set on the engine (every agent) or on a profile (that agent, wins). It receives the agent and **its own task**: the user's request for the agent that runs the turn, the delegated question for a sub-agent.
+
+| Strategy | What goes into the prompt |
+|---|---|
+| `defaultRetrieval` (default) | The memory system's block for the user's request (`buildContextBlock`), the same for every agent of the run |
+| `noRetrieval` | Nothing. The agent can still look things up with the memory tools |
+| Your own function | Whatever it returns; an empty string puts nothing there |
+
+```typescript
+import { createBaseEngine, noRetrieval, selfAssertedIdentities, type MemoryRetrieval } from '@backendkit-labs/agent-core';
+
+// A sub-agent that gets what matches its task, not the user's request
+const byTask: MemoryRetrieval = ({ memory, task }) => memory.buildContextBlock(task);
+
+createBaseEngine({
+  agentIdentity: selfAssertedIdentities(), identity: { userId: 'me' },
+  memorySystem: memory,
+  memoryBudget: 4_000,                                         // characters, passed to the retrieval as `budget`
+  agents: [
+    { ...reviewer, memoryRetrieval: byTask },
+    { ...reconciler, memoryRetrieval: noRetrieval },           // deterministic: no memory in its prompt
+  ],
+  // ...
+});
+```
+
+The retrieval runs once per agent and task in a run, not on every iteration. When the engine has no `memoryRetrieval` of its own, `defaultRetrieval` runs at the start of the run, before the `beforeRun` hooks, as it always did. Any other retrieval (yours, or `defaultRetrieval` named on a profile of an engine that has one) runs when that agent's prompt is first built, after the hooks, so it sees what they wrote. Outside a run (`consultAgent` before any run), `defaultRetrieval` gives no block and your own gets the question as both `task` and `userRequest`. One that throws or rejects leaves that agent without a memory block; the run goes on. The engine does not cut what it returns: `budget` is for the retrieval to respect. Lessons that `learning` approved are not part of it: they reach the prompt through their own hook.
+
 ### Using each layer directly
 
 ```typescript

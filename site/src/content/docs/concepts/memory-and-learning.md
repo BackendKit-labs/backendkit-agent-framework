@@ -40,6 +40,8 @@ const engine = createBaseEngine({ agentIdentity: selfAssertedIdentities(), ident
 
 Stores are pluggable (an in-memory one for tests, a JSON file for production, your own through `MemoryStoreBackend`), and memory *tools* let the agent write its own notes. Old, unused entries fade by a forgetting curve.
 
+**Which memory each agent sees.** By default every agent of a run gets the memories that match what the user asked. You can change that per agent with `memoryRetrieval`, a function that receives the agent and its own task: a sub-agent asked to "check clause 7" can get what matches clause 7, a deterministic agent can get nothing (`noRetrieval`). See the core reference, "Which memory each agent gets".
+
 ## Learning
 
 ```ts

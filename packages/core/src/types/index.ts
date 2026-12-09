@@ -53,6 +53,10 @@ export interface AgentProfile {
      * file, which is not encrypted — treat it as sensitive like an .env file.
      */
     secrets?: Record<string, string | SecretRef>;
+    /**
+     * Which memory goes into this agent's prompt (SPEC-0048); wins over the engine's `memoryRetrieval`. `noRetrieval` for none.
+     */
+    memoryRetrieval?: MemoryRetrieval;
 }
 
 /** A credential read from the environment at call time instead of stored in the profile. */
@@ -362,6 +366,7 @@ import type { Skill } from '../skills/types';
 import type { BudgetUsage } from '../observability/types';
 import type { ContextOptions } from '../engine/ContextManager';
 import type { Guardrail } from '../guardrails/types';
+import type { MemoryRetrieval } from '../agent-memory/retrieval';
 export type { Skill };
 
 export interface EngineOptions {

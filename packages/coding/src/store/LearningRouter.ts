@@ -70,6 +70,9 @@ async function compactIfOver(path: string, written: string, maxBytes: number, la
     });
 }
 
+/** Calls the LLM so that one that throws before returning a promise rejects like any other failure. */
+const callLLM = (llm: LLMFn, prompt: string): Promise<string> => Promise.resolve().then(() => llm(prompt));
+
 function parseJSON<T>(raw: string, fallback: T): T {
     try {
         const json = raw.match(/\{[\s\S]*\}/)?.[0] ?? raw;
@@ -99,7 +102,7 @@ Learning: "${content.slice(0, 500)}"
 
 JSON only:`;
 
-    const raw = await llm(prompt).catch(() => '{}');
+    const raw = await callLLM(llm, prompt).catch(() => '{}');
     return parseJSON<Classification>(raw, {
         type: 'tool_quirk', target_agent: 'general', skill_name: '', scope: 'global',
     });
@@ -112,14 +115,14 @@ Existing (excerpt): "${existing.slice(0, 600)}"
 New: "${content.slice(0, 300)}"
 JSON only: {"is_duplicate": true or false}`;
 
-    const raw = await llm(prompt).catch(() => '{"is_duplicate":false}');
+    const raw = await callLLM(llm, prompt).catch(() => '{"is_duplicate":false}');
     return parseJSON<{ is_duplicate: boolean }>(raw, { is_duplicate: false }).is_duplicate;
 }
 
 async function compact(content: string, maxBytes: number, label: string, ctx: RouterCtx): Promise<string> {
     ctx.emit?.('start', label);
     const prompt = `Compact these notes to under ${Math.floor(maxBytes / 2)} bytes. Keep all distinct facts. Remove redundancy. Output only the compacted text, no preamble:\n\n${content}`;
-    const result = await ctx.llm(prompt).catch(() => content);
+    const result = await callLLM(ctx.llm, prompt).catch(() => content);
     ctx.emit?.('done', label);
     return result.trim();
 }
@@ -143,7 +146,7 @@ agents:
 
 Learning: "${content.slice(0, 500)}"`;
 
-    const raw = await llm(prompt).catch(() => '');
+    const raw = await callLLM(llm, prompt).catch(() => '');
     const cleaned = raw.replace(/^```(?:md|markdown)?\n?/im, '').replace(/```\s*$/m, '').trim();
     return cleaned ||
         `---\nname: ${name}\nversion: 1.0.0\ndescription: ${content.slice(0, 80)}\ntriggers: []\nagents:\n  - ${agent}\n---\n\n${content}\n`;

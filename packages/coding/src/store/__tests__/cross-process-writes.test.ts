@@ -120,6 +120,14 @@ describe('routeLearning in one process', () => {
     beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'bk-router-')); });
     afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
+    it('an llm that throws before returning a promise falls back like one that rejects', async () => {
+        const llm = ((): Promise<string> => { throw new Error('sync boom'); }) as RouterCtx['llm'];
+        const rejecting: RouterCtx['llm'] = async () => { throw new Error('async boom'); };
+        const ctx = { projectDir: join(dir, 'p'), homeDir: dir };
+        const expected = await routeLearning('a note', { ...ctx, llm: rejecting });
+        await expect(routeLearning('a note', { ...ctx, llm })).resolves.toEqual(expected);
+    });
+
     it('two notes routed at once are both kept', async () => {
         const base = quirkLLM();
         const llm = async (p: string) => { await new Promise((r) => setTimeout(r, 20)); return base(p); };

@@ -2,6 +2,9 @@
 import { createMemorySystem, type MemorySystem } from '../MemorySystem';
 import { combineRetrieval, relevanceRetrieval, type MemoryRetrieval, type MemoryRetrievalContext } from '../retrieval';
 import type { AgentProfile } from '../../types';
+import { mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 
 const agent = { id: 'legal', name: 'Legal', icon: '-', description: '', systemPrompt: '', allowedTools: [] } as AgentProfile;
 const ctxOf = (memory: MemorySystem, over: Partial<MemoryRetrievalContext> = {}): MemoryRetrievalContext =>
@@ -128,6 +131,29 @@ describe('relevanceRetrieval', () => {
         const backend = (m.semantic as unknown as { backend: { insert(r: object): void } }).backend;
         backend.insert({ id: 'k1', content: 'notice is mentioned here', metadata: {}, createdAt: new Date().toISOString() });   // 0.25
         expect(await relevanceRetrieval()(ctxOf(m))).toContain('notice is mentioned here');
+    });
+
+    it('knowledge stored with embeddings, opened without an embedFn: scored by keywords, keyword threshold', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'bk-retr-'));
+        try {
+            const path = join(dir, 'kb.json');
+            const before = createMemorySystem({ semantic: { provider: 'json', path, embedFn: async () => [1, 0] } });
+            await before.semantic.index('notice is mentioned here');   // stored with an embedding; 0.25 by keywords
+            const after = createMemorySystem({ semantic: { provider: 'json', path } });
+            expect(await relevanceRetrieval()(ctxOf(after))).toContain('notice is mentioned here');
+        } finally { rmSync(dir, { recursive: true, force: true }); }
+    });
+
+    it('two sections: the blank line between them counts in the budget', async () => {
+        const m = createMemorySystem();
+        m.episodic.remember('notice period clause seven episode', []);
+        await m.semantic.index('notice period clause seven knowledge');
+        const full = await relevanceRetrieval()(ctxOf(m));
+        expect(full).toContain('## Relevant Knowledge');
+        expect(await relevanceRetrieval()(ctxOf(m, { budget: full.length }))).toBe(full);
+        const short = await relevanceRetrieval()(ctxOf(m, { budget: full.length - 1 }));
+        expect(short.length).toBeLessThanOrEqual(full.length - 1);
+        expect(short).not.toContain('## Relevant Knowledge');
     });
 
     it('sources limits where it looks', async () => {

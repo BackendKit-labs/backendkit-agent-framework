@@ -96,8 +96,8 @@ export function relevanceRetrieval(options: RelevanceRetrievalOptions = {}): Mem
             }
             if (sources.has('semantic')) {
                 for (const k of await memory.semantic.search(q, SEMANTIC_CANDIDATES)) {
-                    // A search falls back to keywords when no entry has an embedding (none stored, or the embedFn failed)
-                    add({ id: `k:${k.id}`, source: 'semantic', line: `- ${k.content}`, embedded: k.embedding !== undefined }, k.score ?? 0, weight);
+                    // A search falls back to keywords without an embedFn or when no entry has an embedding: each says how
+                    add({ id: `k:${k.id}`, source: 'semantic', line: `- ${k.content}`, embedded: k.scoredBy === 'cosine' }, k.score ?? 0, weight);
                 }
             }
         }

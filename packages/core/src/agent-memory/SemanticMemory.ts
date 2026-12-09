@@ -75,13 +75,13 @@ export class SemanticMemory {
         if (this.embedFn && withEmbeddings.length > 0) {
             const qVec = await this.embedFn(query);
             return withEmbeddings
-                .map(r => ({ ...toKnowledge(r), score: cosine(qVec, r.embedding!) }))
+                .map(r => ({ ...toKnowledge(r), score: cosine(qVec, r.embedding!), scoredBy: 'cosine' as const }))
                 .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
                 .slice(0, limit);
         }
 
         return records
-            .map(r => ({ ...toKnowledge(r), score: keywordScore(query, r.content) }))
+            .map(r => ({ ...toKnowledge(r), score: keywordScore(query, r.content), scoredBy: 'keywords' as const }))
             .filter(k => (k.score ?? 0) > 0)
             .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
             .slice(0, limit);

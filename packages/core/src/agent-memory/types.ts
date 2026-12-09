@@ -15,6 +15,8 @@ export interface Knowledge {
     embedding?: number[];
     createdAt: Date;
     score?: number;
+    /** How `search` scored it: cosine similarity of embeddings, or keyword overlap. */
+    scoredBy?: 'cosine' | 'keywords';
 }
 
 // ── Storage backend ───────────────────────────────────────────────────────────

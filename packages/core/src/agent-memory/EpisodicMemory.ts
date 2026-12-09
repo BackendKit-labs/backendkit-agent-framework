@@ -87,6 +87,30 @@ export class EpisodicMemory {
         return scored.map(x => ({ ...toEpisode(x.r), score: x.score }));
     }
 
+    /**
+     * Every episode that matches `query` (keyword overlap > 0) with its score, best first; ties go to the newest. Unlike
+     * `recall`, it changes nothing: call `markRecalled` with the ones actually used (SPEC-0048).
+     */
+    rank(query: string): Episode[] {
+        return (this.backend.getAll() as EpisodeRecord[])
+            .map((r, i) => ({ r, i, score: keywordScore(query, `${r.content} ${r.tags.join(' ')}`) }))
+            .filter(x => x.score > 0)
+            .sort((a, b) => b.score - a.score || b.i - a.i)
+            .map(x => ({ ...toEpisode(x.r), score: x.score }));
+    }
+
+    /** Counts a recall of these episodes (`recallCount`, `lastRecalledAt`), so the ones used survive pruning. */
+    markRecalled(ids: string[]): void {
+        if (ids.length === 0) return;
+        const now = new Date().toISOString();
+        const wanted = new Set(ids);
+        const touched = (this.backend.getAll() as EpisodeRecord[])
+            .filter(r => wanted.has(r.id))
+            .map(r => ({ ...r, recallCount: (r.recallCount ?? 0) + 1, lastRecalledAt: now }));
+        if (this.backend.upsertMany) this.backend.upsertMany(touched);
+        else for (const t of touched) this.backend.upsert(t.id, t);
+    }
+
     /** Retrieve episodes that carry a specific tag, newest first. */
     recallByTag(tag: string, limit = 10): Episode[] {
         return (this.backend.getAll() as EpisodeRecord[])

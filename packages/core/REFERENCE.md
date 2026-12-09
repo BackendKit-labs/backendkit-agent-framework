@@ -796,13 +796,24 @@ Before each agent works, a memory block goes into its system prompt. Which block
 |---|---|
 | `defaultRetrieval` (default) | The memory system's block for the user's request (`buildContextBlock`), the same for every agent of the run |
 | `noRetrieval` | Nothing. The agent can still look things up with the memory tools |
+| `relevanceRetrieval(options)` | What matches the agent's task, best first, down to a threshold and up to the budget. Episodes are scored by keyword overlap, knowledge by embeddings when the semantic memory has an `embedFn`. Options: `query` (`'task'` default, `'userRequest'`, `'both'` with `taskWeight`, default 0.7), `minRelevance` (default 0.2 for keywords, 0.3 for embeddings), `budget`, `sources`. Only the episodes that go in count as recalled |
+| `combineRetrieval(a, b, ...)` | Several in order; each gets the budget the previous ones left, and one that fails is left out. It joins them as they come: an entry two of them return appears twice |
 | Your own function | Whatever it returns; an empty string puts nothing there |
 
 ```typescript
-import { createBaseEngine, noRetrieval, selfAssertedIdentities, type MemoryRetrieval } from '@backendkit-labs/agent-core';
+import { createBaseEngine, combineRetrieval, noRetrieval, relevanceRetrieval, selfAssertedIdentities, type MemoryRetrieval } from '@backendkit-labs/agent-core';
 
-// A sub-agent that gets what matches its task, not the user's request
+// Your own: a sub-agent that gets the memory system's block for its task
 const byTask: MemoryRetrieval = ({ memory, task }) => memory.buildContextBlock(task);
+
+// Or one of the included: what matches the task, above the threshold, within the budget
+const relevant = relevanceRetrieval({ minRelevance: 0.3 });
+
+// A coding agent: the latest of the session, then what matches the task
+const coding = combineRetrieval(
+  async ({ memory }) => memory.episodic.recallRecent(5).map((e) => `- ${e.content}`).join('\n'),
+  relevanceRetrieval(),
+);
 
 createBaseEngine({
   agentIdentity: selfAssertedIdentities(), identity: { userId: 'me' },
@@ -811,6 +822,8 @@ createBaseEngine({
   agents: [
     { ...reviewer, memoryRetrieval: byTask },
     { ...reconciler, memoryRetrieval: noRetrieval },           // deterministic: no memory in its prompt
+    { ...researcher, memoryRetrieval: relevant },
+    { ...coder, memoryRetrieval: coding },
   ],
   // ...
 });

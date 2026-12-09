@@ -59,6 +59,11 @@ export interface ToolCall {
     preview?: boolean;
     /** The idempotency key the tool will get, as far as it is known when the policies decide: what a reservation of usage is keyed by (SPEC-0047 D8). */
     idempotencyKey?: string;
+    /**
+     * The arguments as the model sent them, when the approver is the adapted `onToolApproval` with no `policy`, `approver` or `approvals`
+     * of the engine's own: its preview is the first characters of this text, as it always was (SPEC-0050). Absent otherwise.
+     */
+    argsText?: string;
 }
 
 /** How a call ended, for `PolicyDecision.settle`: the audit outcomes, and `not_started` when the tool never began. */

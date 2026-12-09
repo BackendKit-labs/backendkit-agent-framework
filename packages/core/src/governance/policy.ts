@@ -21,6 +21,18 @@ export const defaultToolPolicy: ToolPolicy = {
 };
 
 /**
+ * The default rule when a sandbox policy decides approval and the engine has no `policy`, `approver` or `approvals` of its own
+ * (SPEC-0050 §3 a): the sandbox alone says which tools ask (the engine adds its `ask`), so a file edit under `auto-edit` runs
+ * unasked. What is irreversible still asks a person, whatever the sandbox says; `alwaysAsk` is enforced by `declaredAskPolicy`.
+ */
+export const sandboxDeferringPolicy: ToolPolicy = {
+    decide(_principal: Principal, call: ToolCall): PolicyDecision {
+        if (call.tool.destructive) return { effect: 'ask', reason: `"${call.tool.name}" is destructive`, accepts: ['human'] };
+        return { effect: 'allow', reason: 'the sandbox policy decides approval' };
+    },
+};
+
+/**
  * Enforces what a tool declares with `alwaysAsk`: a call it flags asks a person, whatever "approve all" says.
  * The engine composes it into the policy path, so opting into `policy`/`approver` never loses a tool's own check.
  */
@@ -28,7 +40,10 @@ export const declaredAskPolicy: ToolPolicy = {
     decide(_principal: Principal, call: ToolCall): PolicyDecision {
         const ask = call.tool.alwaysAsk;
         if (!ask || typeof call.args !== 'object' || call.args === null) return { effect: 'allow' };
-        return ask(call.args as Record<string, unknown>)
+        let flagged: boolean;
+        // A check that cannot be made asks (ADR-0010): an alwaysAsk that throws asks a person, it does not deny the call nor skip the question.
+        try { flagged = ask(call.args as Record<string, unknown>) !== false; } catch { flagged = true; }
+        return flagged
             ? { effect: 'ask', reason: `"${call.tool.name}" is flagged by the tool as needing a person`, accepts: ['human'] }
             : { effect: 'allow' };
     },

@@ -125,6 +125,14 @@ export interface CallbackApprover extends Approver {
     /** Stop asking for the rest of the session (what 'approve_all' does). Destructive calls still ask. */
     disable(): void;
     enable(): void;
+    /** Whether "approve all" already answers this request, so nobody is asked (and no request is announced). */
+    covers(req: ApprovalRequest): boolean;
+}
+
+/** What the legacy gate showed the approver: the first 200 characters of the arguments as the model sent them (SPEC-0050, option A). */
+export const LEGACY_PREVIEW_CHARS = 200;
+export function legacyPreview(call: { args: Record<string, unknown>; argsText?: string }): string {
+    return (call.argsText ?? JSON.stringify(call.args)).slice(0, LEGACY_PREVIEW_CHARS);
 }
 
 /**
@@ -136,23 +144,31 @@ export interface CallbackApprover extends Approver {
  */
 export function approverFromCallback(
     onToolApproval: (toolName: string, agentId: string, argsPreview: string) => Promise<ToolApprovalDecision>,
-    opts: { id?: string; onAsk?: (req: ApprovalRequest, preview: string) => void } = {},
+    opts: {
+        id?: string;
+        onAsk?: (req: ApprovalRequest, preview: string) => void;
+        /** Show the callback the legacy preview (see {@link legacyPreview}) instead of `previewArgs`. The engine sets it with no policy of its own. */
+        legacyPreview?: boolean;
+    } = {},
 ): CallbackApprover {
     const ref: ApproverRef = { kind: 'human', id: opts.id ?? 'operator' };
     let approveAll = false;
+    const callOf = (req: ApprovalRequest) => req.subject.kind === 'tool_call' && 'call' in req.subject ? req.subject.call : undefined;
+    // "Approve all" never covers what only a person may approve (destructive tools, package installs...).
+    const humanOnly = (req: ApprovalRequest) => !!callOf(req)?.tool.destructive || (req.accepts?.length === 1 && req.accepts[0] === 'human');
+    const covers = (req: ApprovalRequest) => approveAll && !humanOnly(req);
     return {
         ref,
+        covers,
         disable: () => { approveAll = true; },
         enable: () => { approveAll = false; },
         async request(req: ApprovalRequest): Promise<ApprovalOutcome> {
             const at = () => new Date().toISOString();
             const subject = req.subject;
-            const call = subject.kind === 'tool_call' && 'call' in subject ? subject.call : undefined;
-            // "Approve all" never covers what only a person may approve (destructive tools, package installs...).
-            const humanOnly = !!call?.tool.destructive || (req.accepts?.length === 1 && req.accepts[0] === 'human');
-            if (approveAll && !humanOnly) return { decision: 'approve', by: ref, reason: 'approve all (session)', at: at() };
+            const call = callOf(req);
+            if (covers(req)) return { decision: 'approve', by: ref, reason: 'approve all (session)', at: at() };
             const name = call ? call.tool.name : subject.kind;
-            const preview = previewArgs(call ? JSON.stringify(call.args) : JSON.stringify(subject)).text;
+            const preview = call && opts.legacyPreview ? legacyPreview(call) : previewArgs(call ? JSON.stringify(call.args) : JSON.stringify(subject)).text;
             opts.onAsk?.(req, preview);
             const decision: unknown = await onToolApproval(name, req.principal.agentId, preview);
             // Only an explicit approval approves (ADR-0010): `undefined`, an unknown value or a typo is a rejection.

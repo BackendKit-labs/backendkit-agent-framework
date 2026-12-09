@@ -45,6 +45,14 @@ Cada control del framework necesita saber si una tool cambia algo: el aprobador 
 
 ## Registro
 
+- **2026-12-09, un solo camino de aprobación ([SPEC-0050](../specs/SPEC-0050-un-solo-camino-de-aprobacion.md)).** `ApprovalGate` desaparece: cada llamada pasa por las políticas y el aprobador.
+  - **Solo `onToolApproval`:** el callback es el aprobador, con la vista previa y los textos de siempre.
+  - **Con un sandbox que decide la aprobación y sin `policy` propia:** el sandbox dice qué pregunta (`sandboxDeferringPolicy`).
+  - **Sin nadie a quien preguntar:** el mismo rechazo de siempre.
+  - **Cambios:**
+    - con un sandbox que no pide aprobación y sin aprobador, una llamada `destructive` o marcada con `alwaysAsk` se rechaza (antes corría);
+    - en el camino de políticas, un `alwaysAsk` que lanza error, o unos argumentos que no se pueden leer, preguntan a una persona (ADR-0010). Antes, el primero denegaba y los segundos pasaban.
+
 - **2026-12-09, un cuarto nivel: estado propio ([SPEC-0049](../specs/SPEC-0049-tools-de-estado-propio.md)).** Una tool que solo escribe el estado del propio agente, en el proceso (su memoria, su sesión), declara `ownState: true`.
   - Nunca pregunta, y corre aunque no haya nadie a quien preguntar.
   - En el sandbox `read-only` corre, igual que lo listado en `ownStateTools`. `writeTools` sigue ganando.

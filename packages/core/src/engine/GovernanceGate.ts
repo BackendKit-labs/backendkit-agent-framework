@@ -9,7 +9,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { agentCouldPerform, combineDecisions, evaluatePolicies } from '../governance/policy';
-import { checkApproval, previewArgs } from '../governance/approval';
+import { checkApproval, legacyPreview, previewArgs, type CallbackApprover } from '../governance/approval';
 import type {
     ApprovalRequest,
     ApprovalStore,
@@ -59,8 +59,24 @@ export interface GovernanceGateDeps {
     agents: { get(id: string): AgentProfile | undefined };
     transport: Pick<Transport, 'emit'>;
     principalFor(agentId: string, chain?: string[]): Principal;
+    /**
+     * The approver is the adapted `onToolApproval` and the engine has no policy, approver or approvals of its own (SPEC-0050): the person
+     * sees what the legacy gate showed (the first 200 characters of the arguments as sent), a rejection reads "rejected by the user", and a
+     * call that "approve all" already covers is not announced.
+     */
+    legacyCallback?: boolean;
     /** The verdict (and the sandbox audit note) for a sandbox that wants approval when nobody can be asked. */
     noApproverForSandbox(tool: string, agentId: string, decisions: AuditSandboxDecision[]): GovernedVerdict;
+}
+
+/** Whether the model's arguments parse as a JSON object. */
+function isJsonObject(raw: string): boolean {
+    try {
+        const v = JSON.parse(raw) as unknown;
+        return v !== null && typeof v === 'object' && !Array.isArray(v);
+    } catch {
+        return false;
+    }
 }
 
 export class GovernanceGate {
@@ -104,10 +120,15 @@ export class GovernanceGate {
             }
         } catch { /* not JSON at all: the tool reports it when it runs */ }
         // `approved` is never taken from what the model sent: only `runApproved`, which holds a stored approval, sets it.
-        const call: ToolCall = { tool, args: this.parseArgs(rawArgs), ...(approved ? { approved } : {}), ...(idempotencyKey !== undefined ? { idempotencyKey } : {}) };
+        const call: ToolCall = { tool, args: this.parseArgs(rawArgs), ...(approved ? { approved } : {}), ...(idempotencyKey !== undefined ? { idempotencyKey } : {}), ...(this.deps.legacyCallback ? { argsText: rawArgs } : {}) };
         const sandboxAsk = this.deps.sandboxApprovalFor?.({ agentId: principal.agentId, sessionId: principal.sessionId }, tool) === 'ask';
 
         let d = await evaluatePolicies(this.deps.policies, principal, call);
+        // Arguments that cannot be read reach the policies as `{}`, so a tool's alwaysAsk could not judge them: that check cannot be made,
+        // and a check that cannot be made asks a person (ADR-0010). The legacy gate did; the policy path let them through.
+        if (tool.alwaysAsk && !isJsonObject(rawArgs)) {
+            d = combineDecisions([d, { effect: 'ask', reason: `"${tool.name}" checks its arguments with alwaysAsk and they cannot be read`, accepts: ['human'] }]);
+        }
         if (sandboxAsk) d = combineDecisions([d, { effect: 'ask', reason: 'the sandbox policy requires approval' }]);
         // What the policies set aside goes with the verdict, whatever it is: whoever runs the call settles it (SPEC-0047 D7).
         const verdict = await this.verdictOf(d, tool, principal, call, sandboxAsk, sandboxDecisions, approved);
@@ -231,10 +252,15 @@ export class GovernanceGate {
         };
 
         if (this.deps.approver) {
-            this.deps.transport.emit({
-                type: 'tool_approval_request', tool_name: name, agent_id: principal.agentId,
-                args_preview: previewArgs(JSON.stringify(call.args)).text,
-            });
+            const legacy = this.deps.legacyCallback === true;
+            // Under "approve all" the legacy gate asked nobody and announced nothing.
+            const covered = legacy && (this.deps.approver as Partial<CallbackApprover>).covers?.(request) === true;
+            if (!covered) {
+                this.deps.transport.emit({
+                    type: 'tool_approval_request', tool_name: name, agent_id: principal.agentId,
+                    args_preview: legacy ? legacyPreview(call) : previewArgs(JSON.stringify(call.args)).text,
+                });
+            }
             let answer;
             let waitTimer: ReturnType<typeof setTimeout> | undefined;
             try {
@@ -254,7 +280,7 @@ export class GovernanceGate {
             if (answer.decision !== 'approve') {
                 return {
                     run: false, decision: 'deny', reason: answer.reason ?? 'rejected by the approver',
-                    message: `Tool call "${name}" was rejected by the approver.`,
+                    message: `Tool call "${name}" was rejected by ${this.deps.legacyCallback ? 'the user' : 'the approver'}.`,
                 };
             }
             const authority = await checkApproval(answer, request, this.checkDeps(call));

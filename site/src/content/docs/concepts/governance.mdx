@@ -148,7 +148,7 @@ The request carries `expiresAt`. Once it has passed, `runApproved` refuses the a
 
 ### What the person sees
 
-An approval is only as good as what it shows. The arguments of the call reach the approver in full (a custom `Approver` receives the whole request). The older `onToolApproval` callback and the `tool_approval_request` event show a preview of up to 4000 characters, and when it is cut they say how much is not shown (`... [1200 more characters NOT shown]`): a long argument cannot push the part that matters out of sight without the person being told. If you build your own approval screen, show the full arguments, or at least the fields the decision depends on.
+An approval is only as good as what it shows. The arguments of the call reach the approver in full (a custom `Approver` receives the whole request). With a `policy`, `approver` or `approvals` of your own, the older `onToolApproval` callback and the `tool_approval_request` event show a preview of up to 4000 characters, and when it is cut they say how much is not shown (`... [1200 more characters NOT shown]`): a long argument cannot push the part that matters out of sight without the person being told. With **only** `onToolApproval` (the coding CLI), the callback still gets the first 200 characters of the arguments as the model sent them, without that notice; give the engine an `approver` if the person must see more. If you build your own approval screen, show the full arguments, or at least the fields the decision depends on.
 
 ### An approver that does not answer
 

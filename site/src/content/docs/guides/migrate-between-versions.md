@@ -10,6 +10,15 @@ Before 1.0, a minor bump is a breaking one: `^0.39.0` does not cover `0.40.0`. T
 2. Run `tsc`, then **run your tests**. The compiler catches renamed imports; it does not catch [a change of behavior](#validation-throws-since-agent-core-034).
 :::
 
+## One approval path (agent-core 0.55.1)
+
+`onToolApproval` with no `policy` used to go through a separate gate. Now every engine decides through the policies, and the callback is the approver (SPEC-0050). What it asks, what it shows and what it answers stay the same. Two cases tighten:
+
+- **A sandbox that asks for nothing (`full`) and nobody to approve:** a `destructive` tool, or a call flagged by `alwaysAsk`, is now refused. It used to run. Give the engine `onToolApproval`, or an `approver`, so a person decides.
+- **With a `policy`:**
+  - a tool's `alwaysAsk` that throws now asks a person (it used to deny the call);
+  - arguments that are not JSON, on a tool with `alwaysAsk`, now ask a person (they used to pass).
+
 ## Writing memory no longer asks (agent-core 0.55)
 
 `memory_remember` and `memory_save_knowledge` now declare `ownState` (a new fact: the tool writes only the agent's own state). Before, with an approver each memory write asked; with nobody to ask it was refused. Now it runs in both cases (SPEC-0049).

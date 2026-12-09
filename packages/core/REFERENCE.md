@@ -256,7 +256,7 @@ await engine.run('Analyze the database schema', {
 | `'step-by-step'` | Calls `onStep` after every iteration; return `false` to stop |
 | `'interactive'` | Calls `onIterationLimit` when cap is reached; return `true` to continue. Without that callback the run stops at the cap |
 
-Tool approval is independent of the mode: whenever `onToolApproval` is set, the engine asks by what each tool declares ([ADR-0009](../../docs/adr/0009-lo-declarado-decide-el-efecto.md)): a `readOnly: true` or `ownState: true` tool runs, anything else asks and "approve all" covers it, and a `destructive` tool or a package install asks every time. With a sandbox policy in charge, the sandbox decides which tools ask. That is the legacy gate, and it is what coding agents should keep using for now. For approval decided by what tools declare (`readOnly`, `destructive`), by a policy, or by another agent or a service, see [Policy and approval](#policy-and-approval-per-call).
+Tool approval is independent of the mode: whenever `onToolApproval` is set, the engine asks by what each tool declares ([ADR-0009](../../docs/adr/0009-lo-declarado-decide-el-efecto.md)): a `readOnly: true` or `ownState: true` tool runs, anything else asks and "approve all" covers it, and a `destructive` tool or a package install asks every time. With a sandbox policy in charge and no `policy` of your own, the sandbox decides which tools ask; a `destructive` tool or a call flagged by `alwaysAsk` still asks a person, and is refused when nobody can be asked. The callback is adapted as the approver of the one approval path (SPEC-0050): it sees the first 200 characters of the arguments, as it always did. For approval decided by a policy, or by another agent or a service, see [Policy and approval](#policy-and-approval-per-call).
 
 ```typescript
 // Approval — user approves destructive tool calls
@@ -1075,7 +1075,7 @@ const engine = createBaseEngine({
   The framework does not authenticate anyone: `by.id` has to come from something your application verified.
 - **One check for every way of approving.** The same function enforces all of the above for an approver in process, a stored approval run later (`runApproved`), the `approvals` of a flow, `createApprovalHandler` and the direct tool server: a way that skipped it would be the way around it. Every approval is audited with who gave it, the role that qualified them (`approval.authority`) and the reason they gave (`approval.reason`), next to why they were asked (`reason`).
 - **`allow` can carry a mode.** `mode: 'dry_run'` runs the tool with `ctx.dryRun = true`. `mode: 'sandboxed'` requires a configured sandbox.
-- **Opt-in.** Setting `policy`, `approver` or `approvals` switches to this path. Without them, `onToolApproval` is the legacy gate, which follows the same three levels (ADR-0009). With them, `onToolApproval` is adapted as the approver: "approve all" never covers destructive tools or package installs.
+- **One path.** Every engine decides here (SPEC-0050). `onToolApproval` is adapted as the approver: "approve all" never covers destructive tools or package installs. A tool's `alwaysAsk` that throws, or arguments it cannot read, ask a person (ADR-0010).
 
 ### Durable approvals
 

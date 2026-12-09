@@ -30,7 +30,7 @@ export const FlowGateSchema = z.object({
     evaluator: z.string().optional(),
     /** Whether each criterion requires attached evidence to pass. */
     evidence: z.enum(['required', 'optional']).default('optional'),
-    /** `human` pauses the step until a human approves (core ApprovalGate). */
+    /** `human` pauses the step until a human approves (core approval). */
     approval: z.enum(['human', 'none']).default('none'),
 });
 

@@ -62,7 +62,8 @@ const EMBEDDING_MIN = 0.3;
 /** How many knowledge entries a semantic search returns before the threshold and the budget pick from them. */
 const SEMANTIC_CANDIDATES = 50;
 
-interface Candidate { id: string; source: 'episodic' | 'semantic'; line: string; score: number }
+/** `embedded`: scored by cosine similarity (an entry the semantic search matched by its embedding), not by keywords. */
+interface Candidate { id: string; source: 'episodic' | 'semantic'; line: string; score: number; embedded: boolean }
 
 /**
  * What matches the agent's task, best first, down to a threshold and up to the budget (SPEC-0048 D4). Episodes are
@@ -90,18 +91,18 @@ export function relevanceRetrieval(options: RelevanceRetrievalOptions = {}): Mem
                 for (const e of memory.episodic.rank(q)) {
                     const date = e.createdAt.toISOString().slice(0, 10);
                     const tags = e.tags.length ? ` [${e.tags.join(', ')}]` : '';
-                    add({ id: `e:${e.id}`, source: 'episodic', line: `- ${date}${tags}: ${e.content}` }, e.score ?? 0, weight);
+                    add({ id: `e:${e.id}`, source: 'episodic', line: `- ${date}${tags}: ${e.content}`, embedded: false }, e.score ?? 0, weight);
                 }
             }
             if (sources.has('semantic')) {
                 for (const k of await memory.semantic.search(q, SEMANTIC_CANDIDATES)) {
-                    add({ id: `k:${k.id}`, source: 'semantic', line: `- ${k.content}` }, k.score ?? 0, weight);
+                    // A search falls back to keywords when no entry has an embedding (none stored, or the embedFn failed)
+                    add({ id: `k:${k.id}`, source: 'semantic', line: `- ${k.content}`, embedded: k.embedding !== undefined }, k.score ?? 0, weight);
                 }
             }
         }
 
-        const minFor = (c: Candidate): number => options.minRelevance
-            ?? (c.source === 'semantic' && memory.semantic.usesEmbeddings ? EMBEDDING_MIN : KEYWORD_MIN);
+        const minFor = (c: Candidate): number => options.minRelevance ?? (c.embedded ? EMBEDDING_MIN : KEYWORD_MIN);
         const ranked = [...scores.values()].filter(c => c.score >= minFor(c)).sort((a, b) => b.score - a.score);
 
         const limit = options.budget ?? budget;
@@ -109,8 +110,11 @@ export function relevanceRetrieval(options: RelevanceRetrievalOptions = {}): Mem
         const header = { episodic: '## Relevant Past Experiences', semantic: '## Relevant Knowledge' };
         let used = 0;
         const recalled: string[] = [];
+        // The block is `header\nline\nline` per section, sections joined by a blank line: each line costs its length + 1,
+        // and opening a section costs its header + 2 for the blank line when another section is already in.
         for (const c of ranked) {
-            const cost = c.line.length + 1 + (sections[c.source].length === 0 ? header[c.source].length + 2 : 0);
+            const opening = sections[c.source].length === 0 ? header[c.source].length + (used > 0 ? 2 : 0) : 0;
+            const cost = c.line.length + 1 + opening;
             if (used + cost > limit) continue;   // whole entries only; a shorter one further down may still fit
             sections[c.source].push(c.line);
             used += cost;

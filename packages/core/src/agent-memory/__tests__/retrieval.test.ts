@@ -87,6 +87,49 @@ describe('relevanceRetrieval', () => {
         expect(block).not.toContain('- weak');
     });
 
+    it('the budget is exact: headers count, and the block fills it to the character', async () => {
+        const m = createMemorySystem();
+        m.episodic.remember('notice period clause seven', []);
+        const full = await relevanceRetrieval()(ctxOf(m));
+        expect(await relevanceRetrieval()(ctxOf(m, { budget: full.length }))).toBe(full);
+        expect(await relevanceRetrieval()(ctxOf(m, { budget: full.length - 1 }))).toBe('');   // line alone fits, header + line does not
+    });
+
+    it('an episode above the threshold that the budget leaves out is not counted as recalled', async () => {
+        const m = createMemorySystem();
+        m.episodic.remember('notice period clause seven short', []);
+        m.episodic.remember(`notice period clause seven ${'y'.repeat(200)}`, []);   // same score, does not fit
+        await relevanceRetrieval()(ctxOf(m, { budget: 100 }));
+        const counts = recallCounts(m);
+        expect(counts['notice period clause seven short']).toBe(1);
+        expect(counts[`notice period clause seven ${'y'.repeat(200)}`]).toBe(0);
+    });
+
+    it('both: the task weighs 0.7 by default (0.3 for the task alone gives 0.21, in; at 0.5 it would be 0.15, out)', async () => {
+        const m = createMemorySystem();
+        m.episodic.remember('notice alpha bravo', []);   // 3 of the 10 task words, none of the request: 0.3 for the task
+        const ctx = ctxOf(m, { task: 'notice alpha bravo charlie delta echo foxtrot golf hotel india', userRequest: 'nothing shared here' });
+        expect(await relevanceRetrieval({ query: 'both' })(ctx)).toContain('notice alpha bravo');                      // 0.21
+        expect(await relevanceRetrieval({ query: 'both', taskWeight: 0.5 })(ctx)).not.toContain('notice alpha bravo');  // 0.15
+    });
+
+    it('options.budget overrides the budget the engine passes', async () => {
+        const m = createMemorySystem();
+        m.episodic.remember('notice period clause seven', []);
+        expect(await relevanceRetrieval({ budget: 10 })(ctxOf(m, { budget: 4_000 }))).toBe('');
+        expect(await relevanceRetrieval({ budget: 4_000 })(ctxOf(m, { budget: 10 }))).toContain('clause seven');
+    });
+
+    it('an embedFn whose entries have no embedding (it failed) is scored by keywords, with the keyword threshold', async () => {
+        const embedFn = async (): Promise<number[]> => { throw new Error('embedding service down'); };
+        const m = createMemorySystem({ semantic: { embedFn } });
+        await m.semantic.index('notice is here only').catch(() => undefined);   // index fails: nothing stored
+        // store one without embedding through a memory without embedFn sharing the backend is not possible here, so index directly
+        const backend = (m.semantic as unknown as { backend: { insert(r: object): void } }).backend;
+        backend.insert({ id: 'k1', content: 'notice is mentioned here', metadata: {}, createdAt: new Date().toISOString() });   // 0.25
+        expect(await relevanceRetrieval()(ctxOf(m))).toContain('notice is mentioned here');
+    });
+
     it('sources limits where it looks', async () => {
         const m = createMemorySystem();
         m.episodic.remember('clause seven notice period episode', []);

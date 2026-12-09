@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.57.1 (2026-12-09)
+
+**Un solo camino de aprobación** (SPEC-0050, #443). Es un patch de `agent-core`.
+- `ApprovalGate` desaparece: cada llamada pasa por las políticas y el aprobador.
+- Con solo `onToolApproval`, el callback es el aprobador y quien aprueba ve y recibe lo mismo que antes: la vista previa de 200 caracteres, los textos, «aprobar todo», un callback que lanza error, y `approverTimeoutMs` / `forbidSelfApproval` solo con un aprobador.
+- Con un sandbox que decide la aprobación, el sandbox dice qué pregunta (`sandboxDeferringPolicy`).
+
+**Lo que se endurece** (guía de migración, «One approval path»):
+- con un sandbox y nadie que apruebe, se rechaza lo que necesita una persona: `destructive` si el sandbox no pide nada, y lo marcado por `alwaysAsk` con cualquier preset (salvo `allowUngovernedTools`);
+- en el camino de políticas, un `alwaysAsk` que lanza error, que no devuelve un booleano o que recibe argumentos ilegibles pregunta a una persona (ADR-0010);
+- un sandbox sin respuesta para una tool ya no la deja correr sin preguntar.
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-core` | 0.55.1 | Un solo camino de aprobación |
+
 ## v0.57.0 (2026-12-09)
 
 **Escribir la propia memoria ya no pide permiso** (SPEC-0049). Es un minor de `agent-core` con cambio de comportamiento: ver la guía de migración, «Writing memory no longer asks».

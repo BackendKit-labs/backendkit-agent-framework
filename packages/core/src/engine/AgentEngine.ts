@@ -1,4 +1,3 @@
-import { ApprovalGate } from './ApprovalGate';
 import { GovernanceGate, type GovernedVerdict } from './GovernanceGate';
 import { AuditLogger } from './AuditLogger';
 import { HistoryManager, sanitizeMessages, DEFAULT_MAX_CONTEXT_MESSAGES } from './HistoryManager';
@@ -13,7 +12,7 @@ import { AuditDispatcher } from '../governance/audit';
 import { IdentityResolver, type AgentIdentity, type AgentIdentityProvider } from '../governance/agent-identity';
 import { eventSigningMessage } from '../governance/agent-signature';
 import { TOOL_SEARCH_NAME, TOOL_SEARCH_DEFAULT_RESULTS, isDeferred, rankTools, describeFound, toolSearchDefinition, type ToolSearchOptions } from './toolSearch';
-import { declaredAskPolicy, defaultToolPolicy, evaluatePolicies } from '../governance/policy';
+import { declaredAskPolicy, defaultToolPolicy, evaluatePolicies, flaggedByAlwaysAsk, sandboxDeferringPolicy } from '../governance/policy';
 import { approverFromCallback, type CallbackApprover } from '../governance/approval';
 import { DEFAULT_MAX_HOOK_CONTINUES, runHooks, type ContinueTurn, type EngineHooks, type RunContext } from '../governance/hooks';
 import type {
@@ -188,8 +187,8 @@ export interface AgentEngineOptions extends EngineOptions {
      * Decides every tool call and delegation (allow, deny, ask) after allowedTools, the sandbox and the argument
      * guardrails. Several policies combine: deny wins, then ask, then allow. When absent but there is someone to
      * ask (`approver`, `approvals` or `onToolApproval`), `defaultToolPolicy` applies: readOnly runs, everything else
-     * asks, destructive asks a person. Setting any of `policy`, `approver` or `approvals` switches the engine to this
-     * path; with none of them the legacy `onToolApproval` gate decides, and with no `onToolApproval` either only `readOnly` tools run (see `allowUngovernedTools`).
+     * asks, destructive asks a person. There is one approval path (SPEC-0050): with only `onToolApproval`, it is the approver; with a
+     * sandbox policy and no policy of your own, the sandbox says what asks; with nobody to ask, only `readOnly` and `ownState` run (see `allowUngovernedTools`).
      */
     policy?: ToolPolicy | ToolPolicy[];
     /**
@@ -268,6 +267,12 @@ const ASK_AGENT_TOOL: ToolDefinition = {
     execute: async () => '',
 };
 
+/** The refusal of a call that needs someone when nobody can be asked, in the words it always had. */
+function ungovernedRefusal(tool: string): GovernedVerdict {
+    const reason = `tool "${tool}" needs approval and nobody can be asked (it is neither readOnly nor ownState, or it flags this call with alwaysAsk): give the engine a policy or an approver, or set allowUngovernedTools: true`;
+    return { run: false, decision: 'deny', reason, message: `Tool call "${tool}" refused: ${reason}.` };
+}
+
 /** What a tool declares about its effects, for the sandbox. A tool it does not know has no facts: it counts as one with an effect. */
 function toolFacts(tool: ToolDefinition | undefined): import('../sandbox/types').SandboxToolFacts {
     if (!tool) return {};
@@ -342,8 +347,8 @@ export class AgentEngine {
     private readonly auditLogger: AuditLogger;
     private readonly audit: AuditDispatcher;
     private readonly identities: IdentityResolver;
-    /** Policy path (SPEC-0014 F2) instead of the legacy ApprovalGate: on when policy, approver or approvals is set. */
-    private readonly governed: boolean;
+    /** Nobody to ask at all: no policy, approver, approvals, onToolApproval or sandbox policy. See `ungovernedVerdict`. */
+    private readonly ungoverned: boolean;
     private readonly policies: ToolPolicy[];
     private readonly approver?: Approver;
     private readonly gate: GovernanceGate;
@@ -372,7 +377,6 @@ export class AgentEngine {
     private activeSkillAddition = '';
     private yamlSkillsLoaded = false;
     private readonly mcpRegistrar: MCPRegistrar;
-    private readonly approvalGate: ApprovalGate;
     private pendingContextLoad: Promise<void> | null = null;
     private agentsLoaded = false;
     private agentsLoadedPromise: Promise<void> | null = null;
@@ -433,34 +437,35 @@ export class AgentEngine {
             warn: (text) => this.transport.emit({ type: 'system', level: 'warn', text }),
         });
         this.hooks = opts.hooks ?? [];
-        this.governed = !!(opts.policy || opts.approver || opts.approvals);
-        if (this.governed) {
+        // One approval path (SPEC-0050): every call goes through the policies and the approver. What used to be the legacy gate is
+        // the same rules written as policies: with only `onToolApproval`, the callback is the approver; with a sandbox policy in
+        // charge, the sandbox says what asks; with nobody to ask at all, `ungovernedVerdict` refuses what may change something.
+        const ownGovernance = !!(opts.policy || opts.approver || opts.approvals);
+        const sandboxDecides = !!opts.sandbox?.approvalFor;
+        this.ungoverned = !ownGovernance && !opts.onToolApproval && !sandboxDecides;
+        if (this.ungoverned) {
+            this.policies = [];
+        } else {
             const someoneToAsk = !!(opts.approver || opts.approvals || opts.onToolApproval);
             const configured = opts.policy ? (Array.isArray(opts.policy) ? opts.policy : [opts.policy]) : [];
+            const base = configured.length > 0 ? configured
+                : !ownGovernance && sandboxDecides ? [sandboxDeferringPolicy((who, tool) => opts.sandbox!.approvalFor!(who, tool.name, toolFacts(tool)))]
+                : someoneToAsk ? [defaultToolPolicy] : [];
             // What a tool declares with `alwaysAsk` always asks a person, whatever the configured policy says.
-            this.policies = [
-                ...(configured.length > 0 ? configured : someoneToAsk ? [defaultToolPolicy] : []),
-                declaredAskPolicy,
-            ];
+            this.policies = [...base, declaredAskPolicy];
             if (opts.approver) {
                 this.approver = opts.approver;
             } else if (opts.onToolApproval) {
-                this.callbackApprover = approverFromCallback(opts.onToolApproval);
+                this.callbackApprover = approverFromCallback(opts.onToolApproval, { legacyPreview: !ownGovernance });
                 this.approver = this.callbackApprover;
             }
-        } else {
-            this.policies = [];
         }
+        const legacyCallback = !ownGovernance && !!opts.onToolApproval;
         this.mcpRegistrar = new MCPRegistrar({
             mcpManager: opts.mcpManager,
             tools:      opts.tools,
             agents:     opts.agents,
             transport:  this.transport,
-        });
-        this.approvalGate = new ApprovalGate({
-            onToolApproval: opts.onToolApproval,
-            transport:      this.transport,
-            ...(opts.allowUngovernedTools !== undefined ? { allowUngovernedTools: opts.allowUngovernedTools } : {}),
         });
         this.gate = new GovernanceGate({
             policies: this.policies,
@@ -468,9 +473,10 @@ export class AgentEngine {
             approvals: opts.approvals,
             approverDirectory: opts.approverDirectory,
             credentialBroker: opts.credentialBroker,
-            forbidSelfApproval: opts.forbidSelfApproval,
+            // The adapted onToolApproval alone was never timed out nor checked for self-approval (SPEC-0050 §2 j): those options go with an approver.
+            forbidSelfApproval: legacyCallback ? undefined : opts.forbidSelfApproval,
             approvalTtlSeconds: opts.approvalTtlSeconds,
-            approverTimeoutMs: opts.approverTimeoutMs,
+            approverTimeoutMs: legacyCallback ? undefined : opts.approverTimeoutMs,
             hasSandbox: !!opts.sandbox,
             sandboxApprovalFor: opts.sandbox?.approvalFor
                 ? (who, tool) => opts.sandbox!.approvalFor!(who, tool.name, toolFacts(tool))
@@ -479,6 +485,8 @@ export class AgentEngine {
             transport: this.transport,
             principalFor: (agentId, chain) => this.principalFor(agentId, chain),
             noApproverForSandbox: (tool, agentId, decisions) => this.noApproverForSandbox(tool, agentId, decisions),
+            ...(legacyCallback ? { legacyCallback: true } : {}),
+            ...(!ownGovernance ? { legacy: true, ungovernedRefusal, ...(opts.allowUngovernedTools ? { allowUngovernedTools: true } : {}) } : {}),
         });
         this.iterationManager = new IterationManager({
             mode: opts.iterationMode ?? 'interactive',
@@ -1343,7 +1351,7 @@ export class AgentEngine {
         if (base.userId === undefined && approved?.requestedBy !== undefined) base = { ...base, userId: approved.requestedBy };
         const who = await this.identities.check(profile.id, { sessionId: base.sessionId, ...(base.tenantId !== undefined ? { tenantId: base.tenantId } : {}), ...(base.userId !== undefined ? { userId: base.userId } : {}) });
         if (!who.ok) return { ok: false, message: `Tool call "ask_agent" denied: ${who.reason}`, decision: 'deny', reason: who.reason };
-        if (!this.governed) return { ok: true };
+        if (this.ungoverned) return { ok: true };
         // In the policy path a delegation is a call like any other: the policies may deny it or ask first.
         // Keyed as a tool call is (SPEC-0047 D8): the stored approval, or this run, agent and question.
         const key = approved?.approvalId ?? hashArgs({ run: this.currentRunId ?? null, agent: profile.id, tool: ASK_AGENT_TOOL.name, args: delegationArgs(call) });
@@ -1402,7 +1410,7 @@ export class AgentEngine {
                 const verdict = this.opts.sandbox?.authorizeTool?.({ agentId: profile.id, sessionId: this.opts.sessionId ?? 'default' }, t.name, toolFacts(t));
                 if (verdict && !verdict.ok) continue;
                 // A listing only: nothing runs, so a policy that keeps state reserves nothing (SPEC-0047).
-                if (this.governed) {
+                if (!this.ungoverned) {
                     const d = await evaluatePolicies(this.policies, principal, { tool: t, args: {}, preview: true });
                     await Promise.resolve(d.settle?.('not_started')).catch(() => undefined);
                     if (d.effect === 'deny') continue;
@@ -1954,7 +1962,7 @@ export class AgentEngine {
     /**
      * Unified tool execution used by both runLoop (primary agent) and
      * runAgentInternal (sub-agents via ask_agent).
-     * Handles: allowedTools → sandbox refusal → argument guardrails → policy/approval (or the legacy gate)
+     * Handles: allowedTools → sandbox refusal → argument guardrails → policy/approval (one path, SPEC-0050)
      * → execute → result guardrails → audit → transport.
      */
     private async executeToolCall(
@@ -2054,10 +2062,10 @@ export class AgentEngine {
                 if (who.ok && who.identity) principal = { ...principal, agentIdentity: who.identity };
                 const verdict = !who.ok
                     ? { run: false as const, decision: 'deny' as const, reason: who.reason, message: `Tool call "${call.name}" denied: ${who.reason}` }
-                    : this.governed
+                    : !this.ungoverned
                         ? await this.gate.decide(toolDef, effective.args, principal, sandboxDecisions, approved,
                             approved?.approvalId ?? hashArgs({ run: this.currentRunId ?? null, agent: profile.id, tool: call.name, args: this.parseArgs(effective.args) }))
-                        : await this.decideLegacy(effective, profile.id, sandboxDecisions, toolDef);
+                        : this.ungovernedVerdict(effective, toolDef);
                 settle = (verdict as { settle?: SettleHook }).settle;
                 if (!verdict.run) {
                     result = verdict.message; success = false;
@@ -2156,25 +2164,20 @@ export class AgentEngine {
         return result;
     }
 
-    /** The legacy gate (onToolApproval + the built-in list of tools that ask), unchanged, as a verdict. */
-    private async decideLegacy(
-        call: { name: string; args: string }, agentId: string, sandboxDecisions: AuditSandboxDecision[],
+    /**
+     * Nobody can be asked (no policy, approver, approvals, onToolApproval or sandbox policy): only what declares it changes nothing,
+     * or writes only the agent's own state, runs (ADR-0009, SPEC-0049), unless the call is flagged by `alwaysAsk`, which needs a
+     * person. `allowUngovernedTools: true` lets the rest run unasked (tests and scripts). Not a policy on purpose: a policy decision
+     * reads "denied by policy", and this refusal keeps its own words and its own way out.
+     */
+    private ungovernedVerdict(
+        call: { name: string; args: string },
         /** The definition the call resolved to. Not looked up again in the registry: `tool_search` is built per agent and is not in it. */
         toolDef: import('../types').ToolDefinition,
-    ): Promise<GovernedVerdict> {
-        const sandboxAsk = this.opts.sandbox?.approvalFor
-            ? this.opts.sandbox.approvalFor({ agentId, sessionId: this.opts.sessionId ?? 'default' }, call.name, toolFacts(toolDef))
-            : undefined;
-        const gate = await this.gate.serialize(() => this.approvalGate.check(call, agentId, sandboxAsk, toolDef));
-        if (gate === 'rejected') {
-            return { run: false, decision: 'deny', reason: 'rejected by the approver', message: `Tool call "${call.name}" was rejected by the user.` };
-        }
-        if (gate === 'no-approver') return this.noApproverForSandbox(call.name, agentId, sandboxDecisions);
-        if (gate === 'ungoverned') {
-            const reason = `tool "${call.name}" needs approval and nobody can be asked (it is neither readOnly nor ownState, or it flags this call with alwaysAsk): give the engine a policy or an approver, or set allowUngovernedTools: true`;
-            return { run: false, decision: 'deny', reason, message: `Tool call "${call.name}" refused: ${reason}.` };
-        }
-        return { run: true };
+    ): GovernedVerdict {
+        const harmless = (toolDef.readOnly === true || toolDef.ownState === true) && toolDef.destructive !== true && !flaggedByAlwaysAsk(toolDef, call.args);
+        if (harmless || this.opts.allowUngovernedTools === true) return { run: true };
+        return ungovernedRefusal(call.name);
     }
 
     private noApproverForSandbox(tool: string, agentId: string, sandboxDecisions: AuditSandboxDecision[]): GovernedVerdict {
@@ -2274,10 +2277,10 @@ export class AgentEngine {
      * Disable approval for the rest of this session (approve_all). In the policy path it affects only the adapted
      * onToolApproval callback, and never covers what only a person may approve (destructive tools, package installs).
      */
-    disableToolApproval(): void { this.approvalGate.disable(); this.callbackApprover?.disable(); }
+    disableToolApproval(): void { this.callbackApprover?.disable(); }
 
     /** Re-enable approval gate (e.g. after /iteration manual). */
-    enableToolApproval(): void { this.approvalGate.enable(); this.callbackApprover?.enable(); }
+    enableToolApproval(): void { this.callbackApprover?.enable(); }
 
 
     /** The principal of a call: this engine's identity, the executing agent and its delegation chain. */

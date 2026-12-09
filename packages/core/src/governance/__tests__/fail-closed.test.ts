@@ -1,11 +1,9 @@
 /** ADR-0010: an approval that could not be obtained is a rejection. Findings of the external audit of 2026-11-26. */
 import { approverFromCallback } from '../approval';
 import { mandateCovers, type Mandate } from '../mandate';
-import { ApprovalGate } from '../../engine/ApprovalGate';
 import { decideStepApproval } from '../../flow/approval';
 import { FlowDefinitionSchema } from '../../flow/types';
 import type { ApprovalRequest, Principal, ToolPolicy } from '../types';
-import type { ToolApprovalDecision } from '../../types';
 
 const request: ApprovalRequest = {
     id: 'r1', reason: 'x', createdAt: new Date().toISOString(),
@@ -30,30 +28,7 @@ describe('approverFromCallback (B-02): only an explicit answer approves', () => 
     });
 });
 
-describe('ApprovalGate, the legacy path (B-02, B-14)', () => {
-    const transport = { emit: jest.fn() };
-    const gateWith = (answer: unknown) => new ApprovalGate({ onToolApproval: (async () => answer) as () => Promise<ToolApprovalDecision>, transport: transport as never });
-
-    it('an answer that is not approve or approve_all rejects', async () => {
-        expect(await gateWith(undefined).check({ name: 'w', args: '{}' }, 'a', undefined, { readOnly: false })).toBe('rejected');
-        expect(await gateWith('approve').check({ name: 'w', args: '{}' }, 'a', undefined, { readOnly: false })).toBe('run');
-    });
-
-    it('an alwaysAsk that throws asks, it does not skip the question', async () => {
-        const onToolApproval = jest.fn(async () => 'reject' as const);
-        const g = new ApprovalGate({ onToolApproval, transport: transport as never });
-        const tool = { readOnly: true as const, alwaysAsk: () => { throw new Error('bug in the check'); } };
-        expect(await g.check({ name: 'install', args: '{"command":"install x"}' }, 'a', undefined, tool)).toBe('rejected');
-        expect(onToolApproval).toHaveBeenCalledTimes(1);
-    });
-
-    it('arguments that cannot be read ask too', async () => {
-        const onToolApproval = jest.fn(async () => 'approve' as const);
-        const g = new ApprovalGate({ onToolApproval, transport: transport as never });
-        await g.check({ name: 'install', args: '{not json' }, 'a', undefined, { readOnly: true, alwaysAsk: () => false });
-        expect(onToolApproval).toHaveBeenCalledTimes(1);
-    });
-});
+// The legacy gate's fail-closed cases (B-02, B-14) now run through the single path: engine/__tests__/single-approval-path.test.ts.
 
 describe('decideStepApproval (B-04): who may approve only narrows', () => {
     const def = FlowDefinitionSchema.parse({ flow: 'f', trigger: { type: 'manual' }, steps: [{ id: 'pay', agent: 'ap', prompt: 'pay', gate: { approval: 'human' } }] });

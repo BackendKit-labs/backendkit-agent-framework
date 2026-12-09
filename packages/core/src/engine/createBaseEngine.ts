@@ -325,8 +325,8 @@ export interface BaseEngineOptions {
 
     /**
      * Decides every tool call and delegation: allow, deny or ask (SPEC-0014). Several combine (deny > ask > allow).
-     * Setting `policy`, `approver` or `approvals` switches to the policy path; with none of them `onToolApproval`
-     * keeps its legacy behavior. Without `policy` but with someone to ask, `defaultToolPolicy` applies.
+     * One approval path (SPEC-0050): without `policy` but with someone to ask, `defaultToolPolicy` applies; with only
+     * `onToolApproval` it is the approver, and with a sandbox policy in charge the sandbox says which tools ask.
      */
     policy?: ToolPolicy | ToolPolicy[];
 

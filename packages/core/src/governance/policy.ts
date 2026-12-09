@@ -5,12 +5,14 @@ import type { ApproverKind, AuditMandate, PolicyDecision, Principal, SettleHook,
  * `approvals` store) — SPEC-0014 §4, decided by facts the tool declares, never by its name:
  *
  * - `readOnly` → allow.
+ * - `ownState` (writes only the agent's own state, SPEC-0049) → allow. A memory shared by several users can compose a policy that asks.
  * - `destructive` → ask, and only a person may approve (`accepts: ['human']`). Never covered by "approve all".
  * - anything else → ask. A tool that declares nothing asks: forgetting a fact asks too much, never too little.
  */
 export const defaultToolPolicy: ToolPolicy = {
     decide(_principal: Principal, call: ToolCall): PolicyDecision {
         if (call.tool.readOnly) return { effect: 'allow', reason: 'read-only tool' };
+        if (call.tool.ownState && !call.tool.destructive) return { effect: 'allow', reason: 'writes only the agent\'s own state' };
         if (call.tool.destructive) {
             return { effect: 'ask', reason: `"${call.tool.name}" is destructive`, accepts: ['human'] };
         }

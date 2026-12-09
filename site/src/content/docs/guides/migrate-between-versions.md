@@ -10,6 +10,16 @@ Before 1.0, a minor bump is a breaking one: `^0.39.0` does not cover `0.40.0`. T
 2. Run `tsc`, then **run your tests**. The compiler catches renamed imports; it does not catch [a change of behavior](#validation-throws-since-agent-core-034).
 :::
 
+## Writing memory no longer asks (agent-core 0.55)
+
+`memory_remember` and `memory_save_knowledge` now declare `ownState` (a new fact: the tool writes only the agent's own state). Before, with an approver each memory write asked; with nobody to ask it was refused. Now it runs in both cases (SPEC-0049).
+
+- **An approver or UI that expected `memory_remember` requests** no longer gets them.
+- **One `MemorySystem` shared by several users:** what one user gets stored, another user's run can retrieve. Give each user their own memory, or add a policy that asks for `ownState` tools (see [Memory and learning](../../concepts/memory-and-learning/)).
+- **A policy of your own** that replaced `defaultToolPolicy` only to let memory writes run can go back to the default.
+- **Your own tools** that write only the agent's state can declare `ownState: true`. `defineTool` rejects it combined with `readOnly` or `destructive`.
+- **MCP `toolFacts` with `ownState`** throw: a remote tool does not write the agent's own state.
+
 ## Reflection is gone (agent-core 0.53, agent-coding 0.33)
 
 The Reflection Engine is removed (deprecated since 0.41): in agent-core `ReflectionEngine`, `FailureCatalog`, `PatternDetector`, `PolicyPromoter`, `DomainRegistry`, `DomainCommands` and their types; in agent-coding the `orchestration.reflection` option, the audit, test, commit, agent and bootstrap hooks, `HistoricalLoader` and `LessonsMemoGenerator`. The [learning module](../../concepts/memory-and-learning/) (`createLearning`) replaces it, and with orchestration agent-coding has it on by default.

@@ -45,4 +45,12 @@ Cada control del framework necesita saber si una tool cambia algo: el aprobador 
 
 ## Registro
 
+- **2026-12-09, un cuarto nivel: estado propio ([SPEC-0049](../specs/SPEC-0049-tools-de-estado-propio.md)).** Una tool que solo escribe el estado del propio agente, en el proceso (su memoria, su sesión), declara `ownState: true`.
+  - Nunca pregunta, y corre aunque no haya nadie a quien preguntar.
+  - En el sandbox `read-only` corre, igual que lo listado en `ownStateTools`. `writeTools` sigue ganando.
+  - Excluye `readOnly` y `destructive`.
+  - Lo declaran `memory_remember` y `memory_save_knowledge`. Antes, recordar algo pedía aprobación en cada escritura, o se rechazaba si no había nadie a quien preguntar. Para relajarlo había que reemplazar la política entera, porque componer políticas solo endurece.
+  - **No cuenta** en el servidor de tools directo, que sigue exigiendo `authorize`, ni en MCP: `toolFacts` lo rechaza y no hay anotación que lo traiga.
+  - **Coste:** con una memoria compartida entre usuarios, lo que guarda uno puede recuperarlo el run de otro. La solución es una memoria por usuario, o añadir una política que pregunte por `ownState`.
+
 - **2026-11-28, el camino antiguo de aprobación también sigue los tres niveles.** `ApprovalGate` (`onToolApproval` sin `policy`, `approver` ni `approvals`) preguntaba solo por `readOnly: false`: una tool sin declarar corría sin preguntar, y una `destructive` dejaba de preguntar tras "aprobar todo". Ahora pregunta por todo lo que no sea `readOnly: true`, y lo `destructive` pregunta siempre. Con una política de sandbox, decide el sandbox como antes.

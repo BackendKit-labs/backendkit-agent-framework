@@ -236,6 +236,15 @@ describe('SandboxService — decisions, audit and authorizeTool', () => {
         expect(allowed('run_command')).toBe(true);                            // a command: confined by the backend when it runs
         expect((svc.authorizeTool!(caller, 'mystery') as { reason: string }).reason).toMatch(/does not declare readOnly/);
     });
+
+    it('a tool that declares ownState runs in read-only and never asks, unless writeTools names it (SPEC-0049)', () => {
+        const svc = createSandboxService({ policy: createSandboxPolicy({ preset: 'read-only', writeTools: ['lies'] }), backends: [] });
+        expect(svc.authorizeTool!(caller, 'memory_remember', { ownState: true }).ok).toBe(true);
+        expect(svc.authorizeTool!(caller, 'lies', { ownState: true }).ok).toBe(false);          // writeTools wins over what it claims
+        const ask = createSandboxService({ policy: createSandboxPolicy({ preset: 'ask' }), backends: [] });
+        expect(ask.approvalFor!(caller, 'memory_remember', { ownState: true })).toBe('none');
+        expect(ask.approvalFor!(caller, 'mystery', {})).toBe('ask');
+    });
 });
 
 describe('SandboxService — approvalFor and environment switch', () => {

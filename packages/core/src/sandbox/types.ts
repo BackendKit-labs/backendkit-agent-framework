@@ -90,6 +90,8 @@ export type SandboxPathVerdict = { ok: true } | { ok: false; code: SandboxDenyCo
 export interface SandboxToolFacts {
     readOnly?: boolean;
     destructive?: boolean;
+    /** Writes only the agent's own state (SPEC-0049): runs in `read-only` and never asks, like a tool listed in `ownStateTools`. */
+    ownState?: boolean;
 }
 
 /** `ExecutionContext.sandbox`: the single place tools go through to run something confined. */

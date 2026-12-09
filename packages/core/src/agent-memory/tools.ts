@@ -10,6 +10,7 @@ export function buildMemoryTools(
     return [
         defineTool({
             name: 'memory_remember',
+            ownState: true,          // it writes only this agent's memory (SPEC-0049): no approval
             description: 'Store an experience or observation in long-term episodic memory.',
             input: z.object({
                 content: z.string().describe('What to remember'),
@@ -41,6 +42,7 @@ export function buildMemoryTools(
 
         defineTool({
             name: 'memory_save_knowledge',
+            ownState: true,          // it writes only this agent's memory (SPEC-0049): no approval
             description: 'Store a piece of knowledge or decision in semantic memory for future retrieval.',
             input: z.object({
                 content:  z.string().describe('Knowledge to store'),

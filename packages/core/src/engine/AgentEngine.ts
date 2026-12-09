@@ -271,7 +271,11 @@ const ASK_AGENT_TOOL: ToolDefinition = {
 /** What a tool declares about its effects, for the sandbox. A tool it does not know has no facts: it counts as one with an effect. */
 function toolFacts(tool: ToolDefinition | undefined): import('../sandbox/types').SandboxToolFacts {
     if (!tool) return {};
-    return { ...(tool.readOnly !== undefined ? { readOnly: tool.readOnly } : {}), ...(tool.destructive !== undefined ? { destructive: tool.destructive } : {}) };
+    return {
+        ...(tool.readOnly !== undefined ? { readOnly: tool.readOnly } : {}),
+        ...(tool.destructive !== undefined ? { destructive: tool.destructive } : {}),
+        ...(tool.ownState !== undefined ? { ownState: tool.ownState } : {}),
+    };
 }
 
 /** The arguments of a delegation, as `ask_agent` takes them: what its policies see and its audit event records. */
@@ -2167,7 +2171,7 @@ export class AgentEngine {
         }
         if (gate === 'no-approver') return this.noApproverForSandbox(call.name, agentId, sandboxDecisions);
         if (gate === 'ungoverned') {
-            const reason = `tool "${call.name}" may change something (it does not declare readOnly: true) and nobody can be asked: give the engine a policy or an approver, or set allowUngovernedTools: true`;
+            const reason = `tool "${call.name}" may change something (neither readOnly nor ownState) and nobody can be asked: give the engine a policy or an approver, or set allowUngovernedTools: true`;
             return { run: false, decision: 'deny', reason, message: `Tool call "${call.name}" refused: ${reason}.` };
         }
         return { run: true };

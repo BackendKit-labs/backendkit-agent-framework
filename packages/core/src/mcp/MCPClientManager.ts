@@ -79,6 +79,8 @@ export class MCPClientManager {
             seen.set(prefix, cfg.name);
             for (const [tool, facts] of Object.entries(cfg.toolFacts ?? {})) {
                 if (facts.readOnly === true && facts.destructive === true) throw new Error(`MCP server "${cfg.name}": toolFacts.${tool} says both readOnly and destructive`);
+                // A remote tool never writes this agent's own state (SPEC-0049): the fact is not accepted here, so it cannot skip approval.
+                if ('ownState' in (facts as object)) throw new Error(`MCP server "${cfg.name}": toolFacts.${tool} cannot declare ownState: a remote tool does not write this agent's own state`);
             }
             this.serverStates.set(cfg.name, 'pending');
         }

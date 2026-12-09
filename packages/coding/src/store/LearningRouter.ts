@@ -154,6 +154,12 @@ Learning: "${content.slice(0, 500)}"`;
 
 // ── Main router ───────────────────────────────────────────────────────────────
 
+/** A skill name the model proposed, as a plain file name: letters, digits, "-" and "_"; anything else becomes "-". */
+export function skillFileName(proposed: unknown): string {
+    const slug = typeof proposed === 'string' ? proposed.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) : '';
+    return slug || `skill-${Date.now()}`;
+}
+
 export async function routeLearning(content: string, ctx: RouterCtx): Promise<RouteResult> {
     const cls = await classify(content, ctx.llm);
     const agent = KNOWN_AGENTS.includes(cls.target_agent) ? cls.target_agent : 'general';
@@ -180,7 +186,8 @@ export async function routeLearning(content: string, ctx: RouterCtx): Promise<Ro
     }
 
     if (cls.type === 'skill') {
-        const name = cls.skill_name || `skill-${Date.now()}`;
+        // The model chose this name, and it becomes a file name: keep it a plain name, never a path ("../x").
+        const name = skillFileName(cls.skill_name);
         const dir  = cls.scope === 'global'
             ? join(ctx.homeDir, 'skills', 'global')
             : join(ctx.projectDir, 'skills');

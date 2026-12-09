@@ -4,6 +4,7 @@ import { warnIfSecrets } from './secret-scanner';
 
 export const updateSessionTool: ToolDefinition = {
     name: 'update_session',
+    ownState: true,   // writes only the agent's own store (SPEC-0049): never asks
     description: [
         'Update memory/session.md with the current work state.',
         'Call this after completing a task, a wave of agent calls, or making key decisions.',

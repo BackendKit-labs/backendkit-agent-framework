@@ -1,7 +1,7 @@
 # SPEC-0049: tools que solo escriben el estado propio del agente (`ownState`)
 
 **Fecha:** 2026-12-09
-**Estado:** **F0 aprobada** por el autor (2026-12-09), con las dos propuestas de §6: corre sin nadie a quien preguntar; el nombre es `ownState`. F1 implementada (core + sandbox). Pendiente F2 (coding).
+**Estado:** **F0 aprobada** por el autor (2026-12-09), con las dos propuestas de §6: corre sin nadie a quien preguntar; el nombre es `ownState`. F1 implementada (core + sandbox, #439). F2 implementada (coding). Pendiente el release.
 **Origen:** el diseño del ejemplo `conversational-agent` (agent-framework-examples, `docs/ALCANCE.md` H8). Para que un agente recuerde al contacto sin pedir aprobación en cada escritura, el ejemplo tenía que reemplazar entera la política del framework.
 **Depende de:** [ADR-0009](../adr/0009-lo-declarado-decide-el-efecto.md) (lo declarado decide el efecto), `governance/policy.ts`, `engine/ApprovalGate.ts`, `agent-memory/tools.ts`, `agent-sandbox`.
 **Tipo de cambio:**

@@ -10,7 +10,7 @@ const caller = { agentId: 'coder', sessionId: 's1' };
 const factsOf = (name: string) => {
     const t = CODING_TOOLS.find(x => x.name === name);
     if (!t) throw new Error(`no coding tool "${name}"`);
-    return { ...(t.readOnly !== undefined ? { readOnly: t.readOnly } : {}), ...(t.destructive !== undefined ? { destructive: t.destructive } : {}) };
+    return { ...(t.readOnly !== undefined ? { readOnly: t.readOnly } : {}), ...(t.destructive !== undefined ? { destructive: t.destructive } : {}), ...(t.ownState !== undefined ? { ownState: t.ownState } : {}) };
 };
 
 describe('buildCodingSandbox', () => {
@@ -53,7 +53,7 @@ describe('buildCodingSandbox', () => {
                 semantic: { provider: 'json', path: join(dir, 's.json') },
             });
             const tools = [...CODING_TOOLS, ...memory.getTools(), ...JOB_TOOLS];   // JOB_TOOLS: with `jobs: true`
-            const facts = (t: (typeof tools)[number]) => ({ ...(t.readOnly !== undefined ? { readOnly: t.readOnly } : {}), ...(t.destructive !== undefined ? { destructive: t.destructive } : {}) });
+            const facts = (t: (typeof tools)[number]) => ({ ...(t.readOnly !== undefined ? { readOnly: t.readOnly } : {}), ...(t.destructive !== undefined ? { destructive: t.destructive } : {}), ...(t.ownState !== undefined ? { ownState: t.ownState } : {}) });
             const s = buildCodingSandbox({ preset: 'auto-edit' });
             expect(tools.filter(t => s.approvalFor!(caller, t.name, facts(t)) === 'ask').map(t => t.name)).toEqual(['run_command']);
             // An effect outside the workspace is no file edit: it asks.
@@ -86,6 +86,24 @@ describe('buildCodingSandbox', () => {
         const out = await full.run(caller, { tool: 'run_command', command: 'echo hi', cwd: process.cwd(), timeoutMs: 15_000 });
         expect(out).toMatchObject({ ok: true, backend: 'none' });
     }, 30_000);
+});
+
+describe('the coding store tools declare ownState (SPEC-0049)', () => {
+    const STORE_TOOLS = ['save_context', 'save_audit', 'update_session', 'save_learning', 'save_user_preference'];
+
+    it('every store tool declares it; job_kill (it kills a process) stays only in the list', () => {
+        for (const name of STORE_TOOLS) expect([name, factsOf(name)]).toEqual([name, { ownState: true }]);
+        expect(JOB_TOOLS.find(t => t.name === 'job_kill')?.ownState).toBeUndefined();
+    });
+
+    it('a sandbox in read-only with no ownStateTools list lets them run, and does not ask for them', () => {
+        const svc = buildCodingSandbox({ preset: 'read-only', policy: { ownStateTools: [] } }) as SandboxService;
+        for (const name of STORE_TOOLS) {
+            expect([name, svc.authorizeTool!(caller, name, factsOf(name)).ok]).toEqual([name, true]);
+            expect([name, svc.approvalFor!(caller, name, factsOf(name))]).toEqual([name, 'none']);
+        }
+        expect(svc.authorizeTool!(caller, 'job_kill', {}).ok).toBe(false);   // without the list, job_kill is an effect
+    });
 });
 
 describe('an engine with the coding tools in read-only', () => {

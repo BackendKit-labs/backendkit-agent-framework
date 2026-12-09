@@ -5,6 +5,9 @@ import type { ProjectStoreData, SessionUpdates } from './types';
 import { resolveProjectDir, atomicWriteSync, withFileLockSync } from '@backendkit-labs/agent-core';
 import { compactSessionContent } from '../cli/checkpoint';
 
+/** A name that becomes a file name inside the store: no separators, no "..". */
+export const SAFE_NAME = /^[A-Za-z0-9_-]{1,64}$/;
+
 const SESSION_COMPACT_THRESHOLD = 8192; // bytes — matches core's SESSION_MAX_BYTES
 
 export class ProjectStore implements ProjectStoreData {
@@ -68,6 +71,8 @@ export class ProjectStore implements ProjectStoreData {
 
     // ── audits/ ───────────────────────────────────────────────────────────────
     saveAudit(agentId: string, content: string): void {
+        // The name becomes a file name: a path in it ("../x") would write outside audits/ (SPEC-0049: the tool writes only the store).
+        if (!SAFE_NAME.test(agentId)) throw new Error(`invalid agent id "${agentId}": use letters, digits, "-" or "_" (at most 64)`);
         const date = new Date().toISOString().slice(0, 10);
         const file = join(this.projectDir, 'audits', `${agentId}-${date}.md`);
         atomicWriteSync(file, content);

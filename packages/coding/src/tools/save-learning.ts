@@ -5,6 +5,7 @@ import { warnIfSecrets } from './secret-scanner';
 
 export const saveLearningTool = defineTool({
     name: 'save_learning',
+    ownState: true,   // writes only the agent's own store (SPEC-0049): never asks
     description: [
         'Save a learning from this session. The system classifies it automatically and routes it to the right destination:',
         '- tool_quirk  → agent-notes/{agent}.md  (specific behavior of a tool or library)',

@@ -1,5 +1,39 @@
 # Changelog
 
+## v0.57.0 (2026-12-09)
+
+**Escribir la propia memoria ya no pide permiso** (SPEC-0049). Es un minor de `agent-core` con cambio de comportamiento: ver la guía de migración, «Writing memory no longer asks».
+
+- **Hecho nuevo de tool, `ownState`** (#439): la tool solo escribe el estado del propio agente, como su memoria o su sesión.
+  - No pide aprobación y corre aunque no haya nadie a quien preguntar. Lo aplican la política por defecto, la aprobación antigua (`onToolApproval`) y el sandbox.
+  - Excluye `readOnly` y `destructive`.
+  - El servidor de tools directo sigue exigiendo `authorize`, y MCP `toolFacts` no puede declararlo.
+  - Cuarto nivel de ADR-0009.
+- **`memory_remember` y `memory_save_knowledge`** declaran `ownState`. Antes, recordar algo pedía aprobación en cada escritura, o se rechazaba sin nadie a quien preguntar. Con una memoria compartida entre usuarios, lo que guarda uno puede recuperarlo otro; la guía de memoria explica cómo volver a preguntar.
+- **Sin nadie a quien preguntar, una llamada marcada con `alwaysAsk` se rechaza**, también en una tool `readOnly` (antes corría).
+- **coding** (#440):
+  - `save_context`, `save_audit`, `update_session`, `save_learning` y `save_user_preference` declaran `ownState`;
+  - el `agent_id` de `save_audit` y el nombre de skill que propone el clasificador de aprendizaje ya no pueden convertirse en una ruta (`../`) que escriba fuera del almacén.
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-core` | 0.55.0 | `ownState`; memoria sin aprobación; `alwaysAsk` sin nadie a quien preguntar se rechaza |
+| `agent-coding` | 0.33.3 | Las tools de almacén declaran `ownState`; nombres que no salen del almacén; core `>=0.55.0 <0.56.0` |
+| `agent-sandbox` | 0.2.3 | Respeta `ownState` declarado por la tool; rango de core hasta 0.55 |
+| `agent-enterprise` | 0.13.2 | Rango de core hasta 0.55; doc de `allowUngovernedTools` |
+| `agent-web` | 0.7.3 | Rango de core hasta 0.55 |
+| `mcp-server` | 0.19.24 | Rango de core hasta 0.55 |
+| `agent-providers` | 0.3.25 | Rango de core hasta 0.55 |
+| `agent-testkit` | 0.1.27 | Rango de core hasta 0.55 |
+| `agent-otel` | 0.1.29 | Rango de core hasta 0.55 |
+| `agent-usage` | 0.1.6 | Rango de core hasta 0.55 |
+| `agent-mandates` | 0.1.17 | Rango de core hasta 0.55 |
+| `agent-flow-queue` | 0.1.16 | Rango de core hasta 0.55 |
+| `agent-flow-sql` | 0.1.11 | Rango de core hasta 0.55 |
+| `document-extract` | 0.1.22 | Rango de core hasta 0.55 |
+| `aval-tools` | 0.1.36 | Rango de core hasta 0.55 |
+| `create-bk-agent` | 0.24.16 | Plantillas con `agent-core ^0.55.0`; comentario de la plantilla enterprise |
+
 ## v0.56.0 (2026-12-09)
 
 **Qué memoria recibe cada agente** (SPEC-0048 F1 y F2). Es un minor de `agent-core` con API nueva, sin ruptura: sin configurar nada, el prompt queda igual que antes.

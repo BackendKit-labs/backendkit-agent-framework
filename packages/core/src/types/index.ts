@@ -85,6 +85,13 @@ export interface ToolDefinition {
      */
     readOnly?: boolean;
     /**
+     * The tool writes only the agent's own state, in the process (its memory, its session): no effect outside, nothing others own
+     * (SPEC-0049, the fourth level of ADR-0009). It never asks and runs with nobody to ask, as a read does; it is not a read, so it does
+     * not imply `concurrencySafe`. Incompatible with `readOnly` and `destructive`. A tool server serving it directly still requires
+     * `authorize` (a caller from outside would write the serving agent's state), and an MCP tool cannot claim it.
+     */
+    ownState?: boolean;
+    /**
      * Decides per call whether a person must approve it even in "approve all" mode (for example a command that
      * installs third-party code). Evaluated on the parsed arguments. Default: never.
      */

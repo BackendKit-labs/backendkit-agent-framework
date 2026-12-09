@@ -162,6 +162,7 @@ const payTool = defineTool({
 | `title` | Human-readable name | `title` |
 | `readOnly` | Mutates nothing. Implies `concurrencySafe`; cannot be combined with `destructive`. | `readOnlyHint` |
 | `destructive` | A write that cannot be undone from the outside. Cannot be `concurrencySafe`. | `destructiveHint` |
+| `ownState` | Writes only the agent's own state, in the process (its memory, its session). Never asks and runs with nobody to ask, like a read; does not imply `concurrencySafe`; cannot be combined with `readOnly` or `destructive`. `memory_remember` and `memory_save_knowledge` declare it. A direct tool server still requires `authorize` for it, and MCP `toolFacts` cannot declare it (SPEC-0049). | — |
 | `idempotent` | Same arguments again, no additional effect | `idempotentHint` |
 | `openWorld` | Talks to entities outside the system | `openWorldHint` |
 | `meta` | Free-form, never read by the engine | `_meta` |
@@ -255,7 +256,7 @@ await engine.run('Analyze the database schema', {
 | `'step-by-step'` | Calls `onStep` after every iteration; return `false` to stop |
 | `'interactive'` | Calls `onIterationLimit` when cap is reached; return `true` to continue. Without that callback the run stops at the cap |
 
-Tool approval is independent of the mode: whenever `onToolApproval` is set, the engine asks by what each tool declares ([ADR-0009](../../docs/adr/0009-lo-declarado-decide-el-efecto.md)): a `readOnly: true` tool runs, anything else asks and "approve all" covers it, and a `destructive` tool or a package install asks every time. With a sandbox policy in charge, the sandbox decides which tools ask. That is the legacy gate, and it is what coding agents should keep using for now. For approval decided by what tools declare (`readOnly`, `destructive`), by a policy, or by another agent or a service, see [Policy and approval](#policy-and-approval-per-call).
+Tool approval is independent of the mode: whenever `onToolApproval` is set, the engine asks by what each tool declares ([ADR-0009](../../docs/adr/0009-lo-declarado-decide-el-efecto.md)): a `readOnly: true` or `ownState: true` tool runs, anything else asks and "approve all" covers it, and a `destructive` tool or a package install asks every time. With a sandbox policy in charge, the sandbox decides which tools ask. That is the legacy gate, and it is what coding agents should keep using for now. For approval decided by what tools declare (`readOnly`, `destructive`), by a policy, or by another agent or a service, see [Policy and approval](#policy-and-approval-per-call).
 
 ```typescript
 // Approval — user approves destructive tool calls
@@ -1062,8 +1063,8 @@ const engine = createBaseEngine({
 });
 ```
 
-- **Without `policy`**, but with someone to ask, `defaultToolPolicy` applies. Tools declared `readOnly` run. Tools declared `destructive` always ask a person. Anything else asks.
-- **With nobody to ask** (no `policy`, `approver`, `approvals`, `onToolApproval` or sandbox policy), only `readOnly` tools run; any other is denied, with a reason. `allowUngovernedTools: true` lets them run unasked (tests and scripts only).
+- **Without `policy`**, but with someone to ask, `defaultToolPolicy` applies. Tools declared `readOnly` or `ownState` run. Tools declared `destructive` always ask a person. Anything else asks.
+- **With nobody to ask** (no `policy`, `approver`, `approvals`, `onToolApproval` or sandbox policy), only `readOnly` and `ownState` tools run; any other is denied, with a reason. `allowUngovernedTools: true` lets them run unasked (tests and scripts only).
 - **Approvals are validated before they count**, in this order:
   - the approver's kind must be accepted (`accepts`);
   - nobody approves their own request or one from their delegation chain;

@@ -44,8 +44,8 @@ On every way a tool can run: the engine, a stored approval run later (`runApprov
 
 ## Details that matter
 
-- **What a tool declares counts.** `readOnly` and `destructive` are facts the tool states about itself, and policies read them. A tool that declares nothing is treated as "not known to be safe".
-- **The default.** With no policy of your own but with someone to ask: read-only tools run, destructive tools ask a person, anything that declares nothing asks. With **nobody to ask** (no policy, approver, `approvals`, `onToolApproval` or sandbox policy), only `readOnly` tools run: any other is refused, and the audit says why. `allowUngovernedTools: true` lets them run unasked, for tests and scripts you run yourself.
+- **What a tool declares counts.** `readOnly`, `ownState` and `destructive` are facts the tool states about itself, and policies read them. `ownState` means it writes only the agent's own state, such as its memory. A tool that declares nothing is treated as "not known to be safe".
+- **The default.** With no policy of your own but with someone to ask: read-only and own-state tools run, destructive tools ask a person, anything that declares nothing asks. With **nobody to ask** (no policy, approver, `approvals`, `onToolApproval` or sandbox policy), only `readOnly` and `ownState` tools run: any other is refused, and the audit says why. `allowUngovernedTools: true` lets them run unasked, for tests and scripts you run yourself.
 - **A mandate is a policy.** `mandatePolicy(...)` plugs into the same slot and combines with yours (see [Mandates](/concepts/mandates/)).
 - **Every decision is audited**, allowed or not, with the reason.
 - **Why an `ask` can still end in no.** The approval is checked before it counts (see [Approval](/concepts/approval/)).

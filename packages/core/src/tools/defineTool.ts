@@ -17,6 +17,8 @@ export interface ToolMetadata {
     readOnly?: boolean;
     /** A write that cannot be undone from the outside. MCP: `destructiveHint`. */
     destructive?: boolean;
+    /** Writes only the agent's own state (its memory, its session). See `ToolDefinition.ownState`. Incompatible with `readOnly` and `destructive`. */
+    ownState?: boolean;
     /** Calling it again with the same arguments has no additional effect. MCP: `idempotentHint`. */
     idempotent?: boolean;
     /** Talks to entities outside the system. MCP: `openWorldHint`. */
@@ -57,6 +59,7 @@ export class ToolDefinitionError extends Error {
  * `ToolDefinition` before exposing it (the MCP tool server does).
  *
  * - `readOnly` and `destructive` cannot both be true.
+ * - `ownState` excludes both `readOnly` and `destructive` (SPEC-0049).
  * - `concurrencySafe` means "read-only, order-independent", so a `destructive` tool cannot declare it.
  * - `timeoutMs`, when present, must be a positive number.
  * - `parameters` must describe an object.
@@ -65,6 +68,9 @@ export function validateToolDefinition(tool: ToolDefinition): void {
     if (!tool.name) throw new ToolDefinitionError(tool.name ?? '', 'name is required');
     if (tool.readOnly && tool.destructive) {
         throw new ToolDefinitionError(tool.name, 'cannot be both readOnly and destructive');
+    }
+    if (tool.ownState && (tool.readOnly || tool.destructive)) {
+        throw new ToolDefinitionError(tool.name, `ownState cannot be combined with ${tool.readOnly ? 'readOnly' : 'destructive'}: the levels are exclusive`);
     }
     if (tool.destructive && tool.concurrencySafe) {
         throw new ToolDefinitionError(tool.name, 'a destructive tool cannot be concurrencySafe');
@@ -143,6 +149,7 @@ export function defineTool<TInput extends z.ZodTypeAny>(
         ...(opts.errorHints ? { errorHints: opts.errorHints } : {}),
         ...(opts.alwaysAsk ? { alwaysAsk: (raw: Record<string, unknown>) => { const r = opts.input.safeParse(raw); return r.success && opts.alwaysAsk!(r.data); } } : {}),
         ...(opts.destructive !== undefined ? { destructive: opts.destructive } : {}),
+        ...(opts.ownState !== undefined ? { ownState: opts.ownState } : {}),
         ...(opts.idempotent !== undefined ? { idempotent: opts.idempotent } : {}),
         ...(opts.openWorld !== undefined ? { openWorld: opts.openWorld } : {}),
         ...(opts.meta !== undefined ? { meta: opts.meta } : {}),

@@ -40,6 +40,15 @@ const engine = createBaseEngine({ agentIdentity: selfAssertedIdentities(), ident
 
 Stores are pluggable (an in-memory one for tests, a JSON file for production, your own through `MemoryStoreBackend`), and memory *tools* let the agent write its own notes. Old, unused entries fade by a forgetting curve.
 
+**Writing memory asks nobody.** `memory_remember` and `memory_save_knowledge` declare `ownState`: they write only the agent's own memory, so they run without approval, also when there is nobody to ask (since agent-core 0.55, SPEC-0049). This has a cost if one memory serves **several users**: what one user gets the agent to store, another user's run can retrieve. Give each user their own `MemorySystem`. If the memory must be shared, add a policy that asks before writing it; adding a policy can only tighten, so this one is enough:
+
+```ts
+const askBeforeMemory: ToolPolicy = {
+  decide: (_principal, call) => call.tool.ownState ? { effect: 'ask', reason: 'shared memory' } : { effect: 'allow' },
+};
+// policy: [defaultToolPolicy, askBeforeMemory]
+```
+
 **Which memory each agent sees.** By default every agent of a run gets the memories that match what the user asked. You can change that per agent with `memoryRetrieval`, a function that receives the agent and its own task: a sub-agent asked to "check clause 7" can get what matches clause 7, a deterministic agent can get nothing (`noRetrieval`). `relevanceRetrieval` gives each agent only what matches its task above a threshold and within a character budget, and `combineRetrieval` chains several (the latest of a session, then what is relevant). See the core reference, "Which memory each agent gets".
 
 ## Learning
@@ -57,7 +66,7 @@ With `learning` on the engine:
 2. The **same failure seen three times** (the tool, the kind of failure and, when the error has one, its code) becomes a **lesson** in that agent's system prompt and a **proposed rule** that waits for a person.
 3. A person approves it, or not. **An agent cannot approve what it learned.** Approving, teaching and adding a rule require a human by default.
 
-An approved rule is enforced when the engine also has `policy`, `approver` or `approvals`. With `learning` alone there is nobody to ask, so a tool that is not `readOnly` is refused before it runs; a refusal is not a failure of the tool, so nothing is learned from it. Lessons still come from `readOnly` tools that fail.
+An approved rule is enforced when the engine also has `policy`, `approver` or `approvals`. With `learning` alone there is nobody to ask, so a tool that is neither `readOnly` nor `ownState` is refused before it runs; a refusal is not a failure of the tool, so nothing is learned from it. Lessons still come from `readOnly` tools that fail.
 
 ```ts
 for (const p of await learning.proposals()) console.log(p.id, p.reason);

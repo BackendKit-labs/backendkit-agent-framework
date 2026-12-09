@@ -66,13 +66,15 @@ export function createSandboxService(options: SandboxServiceOptions): SandboxSer
 
     /**
      * What a tool does, judged by what it declares, never by its name alone. A command tool is confined by the backend when it runs
-     * (`run`). One the integrator named as writing only the agent's own state is `own-state`. Otherwise only a tool that declares
+     * (`run`). One the integrator named as writing only the agent's own state, or that declares `ownState: true`, is `own-state`. Otherwise only a tool that declares
      * `readOnly: true` (and is not listed in `writeTools`) reads: one that is destructive, or declares nothing, has an effect.
      */
     const kindOf = (tool: string, facts: SandboxToolFacts | undefined): ActionKind | 'own-state' => {
         if (policy.commandTools().includes(tool)) return 'command';
         if (policy.ownStateTools().includes(tool)) return 'own-state';
         if (policy.writeTools().includes(tool)) return 'write';
+        // Declared by the tool itself (SPEC-0049), as `readOnly` is; `writeTools` above still overrides it.
+        if (facts?.ownState === true && facts.readOnly !== true && facts.destructive !== true) return 'own-state';
         return facts?.readOnly === true && facts.destructive !== true ? 'read' : 'effect';
     };
 

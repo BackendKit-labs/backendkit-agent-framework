@@ -79,8 +79,9 @@ export interface EnterpriseSetupOptions {
     /** Where an `ask` waits for a person who answers later; see agent-core `BaseEngineOptions.approvals`. */
     approvals?: import('@backendkit-labs/agent-core').BaseEngineOptions['approvals'];
     /**
-     * With nobody to ask (no `policy`, `approver`, `approvals` or `sandbox`), agent-core 0.51 refuses every tool that is not `readOnly`:
-     * `write_knowledge`, `n8n_trigger`, the memory tools that write... `true` lets them run unasked: tests and scripts only.
+     * With nobody to ask (no `policy`, `approver`, `approvals` or `sandbox`), agent-core refuses every tool that is neither `readOnly`
+     * nor `ownState`: `write_knowledge`, `n8n_trigger`... (the memory tools that write declare `ownState` since agent-core 0.55 and run).
+     * `true` lets them run unasked: tests and scripts only.
      */
     allowUngovernedTools?: boolean;
     /** Token-aware context compaction for every session. Needs agent-core >= 0.28. */

@@ -65,7 +65,8 @@ export function createEngine(transport: Transport): AgentEngine {
     // write the agent's own memory: allowed. Anything else that may change something (create_ticket, the business
     // tools you add) asks: with no `approver` given to the engine it is refused, with one the approver decides.
     // To let a tool run unasked, add its name to `allowed`.
-    // Without a policy or an approver, agent-core refuses every tool that does not declare readOnly: true.
+    // Without a policy or an approver, agent-core refuses every tool that declares neither readOnly nor ownState (the memory
+    // tools declare ownState). This policy replaces the default one, so it lists them itself.
     const allowed = new Set(['write_knowledge', ...memory.getTools().map(t => t.name)]);
     const policy: ToolPolicy = {
         decide: (_who, call) => call.tool.readOnly === true || allowed.has(call.tool.name)

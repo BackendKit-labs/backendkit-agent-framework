@@ -2171,7 +2171,7 @@ export class AgentEngine {
         }
         if (gate === 'no-approver') return this.noApproverForSandbox(call.name, agentId, sandboxDecisions);
         if (gate === 'ungoverned') {
-            const reason = `tool "${call.name}" may change something (neither readOnly nor ownState) and nobody can be asked: give the engine a policy or an approver, or set allowUngovernedTools: true`;
+            const reason = `tool "${call.name}" needs approval and nobody can be asked (it is neither readOnly nor ownState, or it flags this call with alwaysAsk): give the engine a policy or an approver, or set allowUngovernedTools: true`;
             return { run: false, decision: 'deny', reason, message: `Tool call "${call.name}" refused: ${reason}.` };
         }
         return { run: true };

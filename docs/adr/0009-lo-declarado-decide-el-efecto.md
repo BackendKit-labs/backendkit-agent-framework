@@ -50,6 +50,7 @@ Cada control del framework necesita saber si una tool cambia algo: el aprobador 
   - En el sandbox `read-only` corre, igual que lo listado en `ownStateTools`. `writeTools` sigue ganando.
   - Excluye `readOnly` y `destructive`.
   - Lo declaran `memory_remember` y `memory_save_knowledge`. Antes, recordar algo pedía aprobación en cada escritura, o se rechazaba si no había nadie a quien preguntar. Para relajarlo había que reemplazar la política entera, porque componer políticas solo endurece.
+  - Sin nadie a quien preguntar, una llamada que la tool marca con `alwaysAsk` se rechaza, sea `ownState` o `readOnly`. Antes, una `readOnly` marcada corría.
   - **No cuenta** en el servidor de tools directo, que sigue exigiendo `authorize`, ni en MCP: `toolFacts` lo rechaza y no hay anotación que lo traiga.
   - **Coste:** con una memoria compartida entre usuarios, lo que guarda uno puede recuperarlo el run de otro. La solución es una memoria por usuario, o añadir una política que pregunte por `ownState`.
 

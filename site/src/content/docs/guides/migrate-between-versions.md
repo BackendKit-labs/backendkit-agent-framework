@@ -19,6 +19,7 @@ Before 1.0, a minor bump is a breaking one: `^0.39.0` does not cover `0.40.0`. T
 - **A policy of your own** that replaced `defaultToolPolicy` only to let memory writes run can go back to the default.
 - **Your own tools** that write only the agent's state can declare `ownState: true`. `defineTool` rejects it combined with `readOnly` or `destructive`.
 - **MCP `toolFacts` with `ownState`** throw: a remote tool does not write the agent's own state.
+- **With nobody to ask, a call a tool flags with `alwaysAsk`** is now refused, also for a `readOnly` tool (it used to run): it needs a person and there is none.
 
 ## Reflection is gone (agent-core 0.53, agent-coding 0.33)
 

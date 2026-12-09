@@ -62,6 +62,18 @@ describe('ownState: the memory tools write without asking', () => {
         expect(memory.semantic.count()).toBe(1);
     });
 
+    it('with nobody to ask, a call flagged by alwaysAsk is refused, also for an ownState or a readOnly tool', async () => {
+        const peek = defineTool({ name: 'peek', description: 'p', readOnly: true, alwaysAsk: () => true, input: z.object({}), execute: async () => 'peeked' });
+        const memory = createMemorySystem({ episodic: { provider: 'in-memory' }, semantic: { provider: 'in-memory' } });
+        const engine = createBaseEngine({
+            agentIdentity: selfAssertedIdentities(), identity: { userId: 'contact-1' },
+            providers: { mock: createScriptedProvider([{ tool_calls: [{ id: 'c0', name: 'flagged', args: {} }, { id: 'c1', name: 'peek', args: {} }] }, { content: 'ok' }]) },
+            defaultProvider: 'mock', agents: [{ ...agent, allowedTools: ['flagged', 'peek'] }], defaultAgent: 'assistant', tools: [flagged, peek],
+            transport: createMockTransport().transport, workingDir: process.cwd(), iterationMode: 'auto', maxIterations: 4, memorySystem: memory,
+        });
+        expect(ran(await engine.run('go'))).toEqual(['flagged:false', 'peek:false']);
+    });
+
     it('a destructive tool still asks a person, and an ownState tool flagged by alwaysAsk still asks', async () => {
         const { engine, asked } = setup('approver', [{ name: 'wipe', args: {} }, { name: 'flagged', args: {} }]);
         await engine.run('go');

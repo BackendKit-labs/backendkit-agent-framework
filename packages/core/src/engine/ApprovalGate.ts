@@ -40,7 +40,8 @@ export class ApprovalGate {
             if (sandbox !== undefined) return 'run';
             // No policy, no approver, no sandbox: only what declares it changes nothing runs (ADR-0009: a tool that declares
             // nothing may change something). An ask with nobody to answer it is a refusal, as everywhere else; it used to run.
-            if ((tool?.readOnly === true || tool?.ownState === true) && tool.destructive !== true) return 'run';   // own state: SPEC-0049
+            // A call the tool flags with `alwaysAsk` needs a person, and there is none: refused, even for a read or own state.
+            if ((tool?.readOnly === true || tool?.ownState === true) && tool.destructive !== true && !this.requiresAlwaysAsk(call, tool)) return 'run';   // own state: SPEC-0049
             return this.opts.allowUngovernedTools === true ? 'run' : 'ungoverned';
         }
 

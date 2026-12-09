@@ -86,6 +86,11 @@ export class EnterpriseLearning {
             thresholdFor: e => SEVERITY_THRESHOLD[e.severity] ?? 3,
             ruleFor,
         });
+        // The advice of a lesson is the one the catalog writes, in code (SPEC-0051): what a gate records in `detail` stays out of the prompt.
+        for (const d of ENTERPRISE_DOMAINS) {
+            this.learning.registerHints(d.name, Object.fromEntries(d.failureTypes.filter(f => f.recommendation).map(f => [f.name, f.recommendation])));
+        }
+        this.learning.registerHints('agent', { gate_integrity_violation: 'Revisar configuración de evaluador — nunca puede coincidir con el ejecutor' });
     }
 
     // ── MONITOR ───────────────────────────────────────────────────────────────

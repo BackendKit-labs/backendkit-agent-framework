@@ -1,4 +1,4 @@
-import type { ApprovalStore, ApproverKind, ApproverRef, AuditSink, StoredApproval, ToolPolicy } from '../governance/types';
+import type { ApprovalStore, ApproverDirectory, ApproverKind, ApproverRef, AuditSink, StoredApproval, ToolPolicy } from '../governance/types';
 import type { EngineHooks } from '../governance/hooks';
 import type { MemoryStoreBackend } from '../agent-memory/types';
 
@@ -104,6 +104,8 @@ export interface PatternRecord {
     state: 'active' | 'resolved';
     /** The sentence in the prompt, written once. A hint from the author of the tool is not stored: it comes from the code. */
     line?: string;
+    /** 2: the line was written from structured facts only (SPEC-0051). A line without it is rewritten. */
+    lineVersion?: 2;
     resolvedBy?: ApproverRef;
     resolvedAt?: string;
     resolvedReason?: string;
@@ -291,6 +293,19 @@ export interface LearningOptions {
      * nothing it is taught on its own, applies without a person.
      */
     approverKinds?: ApproverKind[];
+    /**
+     * Who the people acting on what the agents learn are (SPEC-0051): `teach`, `approve`, `reject`, `resolve`, `addRule`, `retire`,
+     * `forget` and `importUnit` look the actor up here, and the roles come from the directory, never from what the caller says in `by`.
+     * Without it only `approverKinds` is checked.
+     */
+    approverDirectory?: ApproverDirectory;
+    /**
+     * The roles that make someone responsible for an agent (one of them is needed), or a function of the agent and tenant the action
+     * is about (for example `({ agentId }) => ['owner:' + agentId]`). Needs `approverDirectory`.
+     */
+    ownerRoles?: string[] | ((scope: { agentId?: string; tenantId?: string }) => string[]);
+    /** Where every action of a person on the learning is recorded, allowed or refused: who, with which role, on what, when. */
+    audit?: AuditSink;
 }
 
 export interface Learning {
@@ -328,7 +343,7 @@ export interface Learning {
     /** The lessons people taught. Without `tenantId`, every tenant's. */
     taught(filter?: { agentId?: string; tenantId?: string }): Promise<TaughtLesson[]>;
     /** Withdraws a taught lesson. */
-    forget(lessonId: string): Promise<boolean>;
+    forget(lessonId: string, by?: ApproverRef): Promise<boolean>;
     /**
      * A person says a learned pattern is solved (SPEC-0022): its lesson leaves the prompts of every agent of the tenant, and the
      * record stays, so that if it fails again after this the record says it came back. Only whoever `approverKinds` allows (a
@@ -347,17 +362,20 @@ export interface Learning {
     approve(id: string, by: ApproverRef, reason?: string): Promise<ApprovedRule>;
     reject(id: string, by: ApproverRef, reason?: string): Promise<void>;
     /** Withdraws an approved rule. */
-    retire(ruleId: string): Promise<boolean>;
+    retire(ruleId: string, by?: ApproverRef): Promise<boolean>;
     /**
      * A read-only view of the approved rules of a tenant (or of no tenant). `createBaseEngine` hands it to the tools of an engine that
      * has `learning`, under `LEARNED_RULES_SERVICE`; read it with `learnedRules(ctx, guard)`.
      */
     rulesView(tenantId?: string): LearnedRulesView;
     /**
-     * What the author of a tool knows about its errors, by the code of the error (`*` for any): a learned lesson about that
-     * code says it instead of a generic sentence. `createBaseEngine` registers the `errorHints` of the tools it gets.
+     * What the author of the code knows to do about a failure, written in code: the only advice that reaches a lesson (SPEC-0051).
+     * For a tool, by the code of its error (`*` for any); `createBaseEngine` registers the `errorHints` of the tools it gets. For a
+     * vertical's process, by its subject (or its domain, when its experiences carry no subject), keyed by the code (`fingerprint`),
+     * the kind of failure or `*`. What an experience carries in
+     * `detail` or `situation` stays in the records and the audit, never in a prompt.
      */
-    registerHints(tool: string, hints: Record<string, string>): void;
+    registerHints(subject: string, hints: Record<string, string>): void;
     /** The units the agents have lessons for: a tool, or `general`. */
     units(filter?: { tenantId?: string }): Promise<LessonUnitInfo[]>;
     /**

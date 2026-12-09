@@ -10,7 +10,7 @@ import {
 } from '@backendkit-labs/agent-core';
 import type { PolicyRule } from '../orchestration/types';
 import type { RawAuditFinding as AuditFinding } from '../orchestration/audit/types';
-import { detectAuditFailureType, getAuditFailureTypeMeta } from './audit-domain';
+import { AUDIT_FAILURE_TYPES, detectAuditFailureType, getAuditFailureTypeMeta } from './audit-domain';
 
 /** Keywords of a task that the rule of each failure type matches. */
 const KEYWORDS: Record<string, string[]> = {
@@ -101,11 +101,15 @@ export interface CodingLearningOptions {
  * can approve from another terminal.
  */
 export function createCodingLearning(options: CodingLearningOptions): Learning {
-    return createLearning({
+    const learning = createLearning({
         ...(options.inMemory ? {} : { dir: join(getProjectDir(options.appName, options.projectRoot), 'learning') }),
         ruleFor: policyRuleFor,
         ...(options.threshold !== undefined ? { threshold: options.threshold } : {}),
     });
+    // The advice of an audit lesson is the catalog's, written in code (SPEC-0051). A finding's own recommendation is what a model wrote
+    // in an audit: it stays in the record (`detail`), never in a prompt.
+    learning.registerHints('audit', Object.fromEntries(AUDIT_FAILURE_TYPES.map(t => [t.failureType, t.genericRecommendation])));
+    return learning;
 }
 
 /** Records the findings of an audit gate as experiences. */

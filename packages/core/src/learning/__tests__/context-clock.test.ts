@@ -41,8 +41,9 @@ describe('context: the same subject, judged apart by circumstances', () => {
     it('the lesson names the context, under the unit of the subject, and ruleFor receives it', async () => {
         const seen: Array<string | undefined> = [];
         const learning = createLearning({ rate: RATE, ruleFor: p => { seen.push(p.context); return { block: p.context }; } });
+        learning.registerHints('breakout', { false_breakout: 'Wait for a trend.' });
         await trades(learning, 'trend_flat', 1, 5);
-        expect(await learning.lessonsFor('ap')).toBe('## Lessons\n\n### breakout\n- false_breakout (trend_flat) keeps happening: Wait for a trend.');
+        expect(await learning.lessonsFor('ap')).toBe('## Lessons\n\n### breakout\n- false_breakout (trend_flat): Wait for a trend.');
         expect(seen).toContain('trend_flat');
         expect(await learning.proposals()).toHaveLength(1);
     });
@@ -50,7 +51,7 @@ describe('context: the same subject, judged apart by circumstances', () => {
     it('context and fingerprint go together in the line', async () => {
         const learning = createLearning({ threshold: 1, rate: false });
         await learning.record({ agentId: 'ap', domain: 'x', subject: 's', context: 'night', fingerprint: 'E1', kind: 'bad', situation: 'sit', action: 'a' });
-        expect(await learning.lessonsFor('ap')).toContain('- bad (night, E1) keeps happening. sit');
+        expect(await learning.lessonsFor('ap')).toContain('- bad (night, E1) keeps happening.');
     });
 
     it('without a context nothing changes: the key, the proposal and the lesson are the ones there always were', async () => {
@@ -62,7 +63,7 @@ describe('context: the same subject, judged apart by circumstances', () => {
         const [proposal] = await learning.proposals();
         const oldId = `learn-${createHash('sha256').update('\u0000trade:bad:x').digest('hex').slice(0, 16)}`;
         expect(proposal?.id ?? oldId).toBe(oldId);
-        expect(await learning.lessonsFor('ap')).toBe('## Lessons\n\n### x\n- bad keeps happening. sit');
+        expect(await learning.lessonsFor('ap')).toBe('## Lessons\n\n### x\n- bad keeps happening.');
     });
 
     it('counters written before there were contexts still count for experiences that have none', async () => {

@@ -66,6 +66,8 @@ With `learning` on the engine:
 2. The **same failure seen three times** (the tool, the kind of failure and, when the error has one, its code) becomes a **lesson** in that agent's system prompt and a **proposed rule** that waits for a person.
 3. A person approves it, or not. **An agent cannot approve what it learned.** Approving, teaching and adding a rule require a human by default.
 
+**The agent learns from what it does, never from a prompt.** A lesson is written only from structured facts (what failed, its code, its context) and from advice written in code: the `errorHints` of a tool, or what a vertical registers with `learning.registerHints(subjectOrDomain, { [kind]: advice })`. The free text an experience carries (an error message, the situation) may hold what someone wrote to the agent: it stays in the records, never in a prompt. Teaching and every decision of a person are actions of whoever is responsible for the agent: with `createLearning({ approverDirectory, ownerRoles, audit })` the directory decides who that is, and every attempt is audited. No tool lets a model teach or approve.
+
 An approved rule is enforced when the engine also has `policy`, `approver` or `approvals`. With `learning` alone there is nobody to ask, so a tool that is neither `readOnly` nor `ownState` is refused before it runs; a refusal is not a failure of the tool, so nothing is learned from it. Lessons still come from `readOnly` tools that fail.
 
 ```ts

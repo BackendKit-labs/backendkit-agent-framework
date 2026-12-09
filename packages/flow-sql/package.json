@@ -1,6 +1,6 @@
 {
   "name": "@backendkit-labs/agent-flow-sql",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "RunJournal on SQL for @backendkit-labs/agent-core flows: SQLite and Postgres. Runs survive the process and any process sharing the database can resume them",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -23,7 +23,7 @@
     "test": "jest"
   },
   "peerDependencies": {
-    "@backendkit-labs/agent-core": ">=0.49.21 <0.54.0"
+    "@backendkit-labs/agent-core": ">=0.49.21 <0.55.0"
   },
   "devDependencies": {
     "@types/jest": "^29.0.0",

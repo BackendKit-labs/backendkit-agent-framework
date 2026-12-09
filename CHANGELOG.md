@@ -1,5 +1,41 @@
 # Changelog
 
+## v0.56.0 (2026-12-09)
+
+**Qué memoria recibe cada agente** (SPEC-0048 F1 y F2). Es un minor de `agent-core` con API nueva, sin ruptura: sin configurar nada, el prompt queda igual que antes.
+
+- **`memoryRetrieval`** (#436):
+  - Es una función, en el engine o en un perfil, que decide qué memoria entra en el prompt de cada agente.
+  - Recibe el agente y **su propia tarea**: para un subagente, la pregunta que se le delegó. Antes, todos los agentes recibían el mismo bloque, calculado con la petición del usuario.
+  - Trae `defaultRetrieval` (lo de siempre, y el valor por defecto) y `noRetrieval` (nada en el prompt).
+  - `memoryBudget` limita el bloque: 4 000 caracteres por defecto.
+- **`relevanceRetrieval` y `combineRetrieval`** (#437):
+  - `relevanceRetrieval` da lo que se parece a la tarea, por encima de un umbral (0,2 con palabras, 0,3 con embeddings) y dentro del presupuesto, cortando por entradas enteras. Solo cuentan como recordados los episodios que entran.
+  - `combineRetrieval` encadena varias estrategias, repartiendo entre ellas el presupuesto.
+- **Memoria:**
+  - `EpisodicMemory.rank` puntúa sin efectos y `markRecalled` marca como recordados solo los episodios usados.
+  - `Knowledge.scoredBy` dice si una búsqueda puntuó por coseno o por palabras.
+- **También en coding:** un `llm` del `LearningRouter` que lanza un error antes de devolver una promesa se trata igual que uno que rechaza (#436).
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-core` | 0.54.0 | `memoryRetrieval`, `relevanceRetrieval`, `combineRetrieval` |
+| `agent-coding` | 0.33.2 | Rango de core hasta 0.54; `LearningRouter` captura el error síncrono del `llm` |
+| `agent-enterprise` | 0.13.1 | Rango de core hasta 0.54 |
+| `agent-web` | 0.7.2 | Rango de core hasta 0.54 |
+| `mcp-server` | 0.19.23 | Rango de core hasta 0.54 |
+| `agent-providers` | 0.3.24 | Rango de core hasta 0.54 |
+| `agent-sandbox` | 0.2.2 | Rango de core hasta 0.54 |
+| `agent-testkit` | 0.1.26 | Rango de core hasta 0.54 |
+| `agent-otel` | 0.1.28 | Rango de core hasta 0.54 |
+| `agent-usage` | 0.1.5 | Rango de core hasta 0.54 |
+| `agent-mandates` | 0.1.16 | Rango de core hasta 0.54 |
+| `agent-flow-queue` | 0.1.15 | Rango de core hasta 0.54 |
+| `agent-flow-sql` | 0.1.10 | Rango de core hasta 0.54 |
+| `document-extract` | 0.1.21 | Rango de core hasta 0.54 |
+| `aval-tools` | 0.1.35 | Rango de core hasta 0.54 |
+| `create-bk-agent` | 0.24.15 | Plantillas con `agent-core ^0.54.0` |
+
 ## v0.55.1 (2026-12-08)
 
 **Dos procesos que escriben el mismo fichero de memoria ya no se pisan** (#433). Patch de `agent-core` y `agent-coding`.

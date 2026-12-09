@@ -816,7 +816,7 @@ createBaseEngine({
 });
 ```
 
-The retrieval runs once per agent and task in a run, not on every iteration. `defaultRetrieval` runs at the start of the run, before the `beforeRun` hooks; your own runs when that agent's prompt is first built, so it sees what the hooks wrote. Outside a run (`consultAgent` before any run), `defaultRetrieval` gives no block and your own gets the question as both `task` and `userRequest`. One that throws or rejects leaves that agent without a memory block; the run goes on. The engine does not cut what it returns: `budget` is for the retrieval to respect. Lessons that `learning` approved are not part of it: they reach the prompt through their own hook.
+The retrieval runs once per agent and task in a run, not on every iteration. When the engine has no `memoryRetrieval` of its own, `defaultRetrieval` runs at the start of the run, before the `beforeRun` hooks, as it always did. Any other retrieval (yours, or `defaultRetrieval` named on a profile of an engine that has one) runs when that agent's prompt is first built, after the hooks, so it sees what they wrote. Outside a run (`consultAgent` before any run), `defaultRetrieval` gives no block and your own gets the question as both `task` and `userRequest`. One that throws or rejects leaves that agent without a memory block; the run goes on. The engine does not cut what it returns: `budget` is for the retrieval to respect. Lessons that `learning` approved are not part of it: they reach the prompt through their own hook.
 
 ### Using each layer directly
 

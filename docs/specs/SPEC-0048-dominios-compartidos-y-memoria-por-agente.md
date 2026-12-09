@@ -1,7 +1,7 @@
 # SPEC-0048: qué memoria recibe cada agente (recuperación enchufable y dominios)
 
 **Fecha:** 2026-12-08
-**Estado:** **F0 aprobada** por el autor (2026-12-08). F1 implementada (contrato, tarea por agente, `defaultRetrieval`, `noRetrieval`). Reescrita tras su revisión: una sola receta de recuperación no sirve para muchos tipos de agentes y tareas.
+**Estado:** **F0 aprobada** por el autor (2026-12-08). F1 implementada (contrato, tarea por agente, `defaultRetrieval`, `noRetrieval`; #436). F2 implementada (`relevanceRetrieval`, presupuesto, `combineRetrieval`). Reescrita tras su revisión: una sola receta de recuperación no sirve para muchos tipos de agentes y tareas.
 **Origen:**
 - el análisis de memoria del 2026-12-08: cómo sabe un agente qué tomar de la memoria;
 - la pregunta de los criterios de gate con dominio, aparcada al retirar reflection (SPEC-0019 F7, #431).

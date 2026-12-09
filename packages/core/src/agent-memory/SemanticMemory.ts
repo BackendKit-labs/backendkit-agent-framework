@@ -88,6 +88,9 @@ export class SemanticMemory {
     }
 
     count(): number { return this.backend.count(); }
+
+    /** True when `search` scores by embeddings (cosine similarity) rather than by keyword overlap. */
+    get usesEmbeddings(): boolean { return this.embedFn !== undefined; }
 }
 
 function toKnowledge(r: KnowledgeRecord): Knowledge {

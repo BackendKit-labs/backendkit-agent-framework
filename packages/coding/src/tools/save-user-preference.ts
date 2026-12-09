@@ -3,6 +3,7 @@ import { getStore } from '../context-services';
 
 export const saveUserPreferenceTool: ToolDefinition = {
     name: 'save_user_preference',
+    ownState: true,   // writes only the agent's own store (SPEC-0049): never asks
     description: 'Save a global user preference that applies across all projects — communication style, general habits, things to always or never do.',
     parameters: {
         type: 'object',

@@ -4,6 +4,7 @@ import { warnIfSecrets } from './secret-scanner';
 
 export const saveContextTool = defineTool({
     name: 'save_context',
+    ownState: true,   // writes only the agent's own store (SPEC-0049): never asks
     description: 'Save a discovery about the project — tech stack, architecture, key files, conventions. Persists across sessions.',
     input: z.object({
         content: z.string().min(1).describe('The context to save (markdown supported)'),

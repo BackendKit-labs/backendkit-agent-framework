@@ -4,6 +4,7 @@ import { warnIfSecrets } from './secret-scanner';
 
 export const saveAuditTool = defineTool({
     name: 'save_audit',
+    ownState: true,   // writes only the agent's own store (SPEC-0049): never asks
     description: "Save the results of a project audit (security, QA, architecture, etc.) with today's date.",
     input: z.object({
         agent_id: z.string().min(1).describe('Agent ID performing the audit (e.g. security, qa-engineer)'),

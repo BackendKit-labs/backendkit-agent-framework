@@ -13,6 +13,8 @@ export const CODING_WRITE_TOOLS: readonly string[] = ['write_file', 'edit_file']
 /**
  * Tools of the coding set that write only the agent's own store (its memory, outside the workspace): they keep working in
  * `read-only` and never ask. Named on purpose: the sandbox refuses every other tool that does not declare `readOnly: true`.
+ * The store and memory tools also declare `ownState: true` (SPEC-0049), which the sandbox and the approval paths honor on
+ * their own; the list stays for `job_kill` (it kills a process, so it does not declare the fact) and for older cores.
  */
 export const CODING_OWN_STATE_TOOLS: readonly string[] = [
     'save_context', 'save_audit', 'update_session', 'save_learning', 'save_user_preference',

@@ -75,7 +75,7 @@ Se corrige la frase de v0.55.0 para que diga la verdad:
 ## 3. Qué NO hace
 
 **Excluido por decisión del autor (2026-12-09), pendiente para un paso propio:** `save_learning` de `agent-coding`.
-- **Qué es:** una tool que el modelo puede llamar (`ownState`, sin aprobación). Escribe texto libre del modelo en `agent-notes/{agent}.md`, `contexto-proyecto.md` y `USER.md`, y ese texto vuelve al system prompt (`context-hooks.ts`, `ProjectStore.buildSystemContext`).
+- **Qué es:** una tool que el modelo puede llamar (`ownState`, sin aprobación). Escribe texto libre del modelo en `agent-notes/{agent}.md`, `contexto-proyecto.md`, `USER.md` y, cuando el clasificador lo considera una skill, en `skills/{name}.md` (`LearningRouter`), y ese texto vuelve al system prompt (`context-hooks.ts`, `ProjectStore.buildSystemContext`).
 - **Por qué choca con el principio 1:** es «el modelo pidiendo aprende esto». Un archivo del repositorio con instrucciones escondidas puede llevar al agente a guardar una nota que persiste entre sesiones.
 - **Por qué no entra aquí:**
   - es la memoria propia de un CLI de un solo desarrollador, que es su propio responsable;

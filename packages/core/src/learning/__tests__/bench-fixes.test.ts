@@ -159,5 +159,8 @@ describe('a lesson says the advice written in code, never what an experience car
         const text = (await learning.lessonsFor('ap'))!;
         expect(text).toContain('### qa\n- bad keeps happening.');   // the unit falls back to the domain
         expect(text).not.toMatch(/ACME|SYSTEM|E 1 now/);
+        // units() names it as the prompt does, so exportUnit finds it under that name
+        expect((await learning.units()).map(u => u.name)).toEqual(['qa']);
+        expect(await learning.exportUnit('qa')).toContain('bad keeps happening.');
     });
 });

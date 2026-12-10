@@ -586,7 +586,7 @@ export function createLearning(options: LearningOptions = {}): Learning {
             }
             detectPatterns(inWindow().filter(e => filter.tenantId === undefined || e.tenantId === filter.tenantId), threshold, rateContext());
             for (const r of activeForAll()) {
-                if (filter.tenantId === undefined || r.tenantId === filter.tenantId) slot(r.subject ?? r.domain, r.tenantId).learned++;
+                if (filter.tenantId === undefined || r.tenantId === filter.tenantId) slot(unitNameOf(r), r.tenantId).learned++;   // the same unit the prompt and exportUnit use
             }
             return [...out.values()].sort((a, b) => a.name.localeCompare(b.name) || (a.tenantId ?? '').localeCompare(b.tenantId ?? ''));
         },

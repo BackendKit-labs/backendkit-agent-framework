@@ -73,6 +73,19 @@ Se corrige la frase de v0.55.0 para que diga la verdad:
 - nada amplía permisos sin el responsable.
 
 ## 3. Qué NO hace
+
+**Excluido por decisión del autor (2026-12-09), pendiente para un paso propio:** `save_learning` de `agent-coding`.
+- **Qué es:** una tool que el modelo puede llamar (`ownState`, sin aprobación). Escribe texto libre del modelo en `agent-notes/{agent}.md`, `contexto-proyecto.md` y `USER.md`, y ese texto vuelve al system prompt (`context-hooks.ts`, `ProjectStore.buildSystemContext`).
+- **Por qué choca con el principio 1:** es «el modelo pidiendo aprende esto». Un archivo del repositorio con instrucciones escondidas puede llevar al agente a guardar una nota que persiste entre sesiones.
+- **Por qué no entra aquí:**
+  - es la memoria propia de un CLI de un solo desarrollador, que es su propio responsable;
+  - los proyectos no confiables ya cargan menos (ADR-0006);
+  - cambiarlo altera el comportamiento visible del CLI, y merece su propio escenario.
+- **Opciones para ese paso:**
+  - lo guardado queda pendiente hasta que el desarrollador lo acepte;
+  - o se retira la tool, y coding aprende solo de los resultados de sus auditorías.
+
+Además:
 - No cambia cómo se detecta un patrón (umbral, ventana, tasa).
 - No borra `detail` ni `situation` del registro: solo dejan de ir al prompt.
 - No crea una interfaz para el responsable. Las acciones son API; cada producto pone su pantalla o su CLI.

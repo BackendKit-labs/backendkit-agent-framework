@@ -67,7 +67,7 @@ console.log('day 4, lesson in the prompt:', system(6).includes('post it in the n
 console.log('day 4, a person was asked:', asked);
 // day 1, lesson in the prompt: false
 // proposed: Learned from 3 repetitions of tool:tool_error:post_invoice#ERP_PERIOD_CLOSED
-// an agent approves it: A learned rule needs approval from human, not from agent
+// an agent approves it: Approving a learned rule: needs human, not agent
 // a person was asked before the rule: 0
 // day 4, lesson in the prompt: true
 // day 4, a person was asked: 1

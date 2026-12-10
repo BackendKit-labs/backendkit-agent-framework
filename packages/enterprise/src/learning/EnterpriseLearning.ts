@@ -4,6 +4,7 @@ import {
 } from '@backendkit-labs/agent-core';
 import type {
     LessonUnitInfo, TaughtLesson, TeachInput, ApprovedRule, ApproverRef, Experience, LearnedPattern, Learning, MemoryStoreBackend, ApprovalStore, StoredApproval,
+    ApproverDirectory, AuditSink,
 } from '@backendkit-labs/agent-core';
 import type { GateRecord } from '../flow/ComplianceGate';
 import { ENTERPRISE_DOMAINS, SEVERITY_THRESHOLD } from './domains';
@@ -21,6 +22,15 @@ export interface EnterpriseLearningOptions {
     approvals?: ApprovalStore;
     /** The tenant this vault belongs to. What is learned here stays in it: lessons and rules never reach another tenant. */
     tenantId?: string;
+    /**
+     * Who the people acting on what is learned are (SPEC-0051): teaching, approving, rejecting, resolving, adding, demoting or
+     * forgetting needs someone this directory knows with one of `ownerRoles`. The roles come from it, never from the caller.
+     */
+    approverDirectory?: ApproverDirectory;
+    /** The roles that make someone responsible for an agent, or a function of `{ agentId, tenantId }`. Needs `approverDirectory`. */
+    ownerRoles?: string[] | ((scope: { agentId?: string; tenantId?: string }) => string[]);
+    /** Where every action of a person on the learning is recorded, allowed or refused. */
+    audit?: AuditSink;
 }
 
 type Severity = Experience['severity'];
@@ -85,7 +95,15 @@ export class EnterpriseLearning {
             lessonStore: new FileLessonStore(path.join(base, 'taught-lessons.json')),
             thresholdFor: e => SEVERITY_THRESHOLD[e.severity] ?? 3,
             ruleFor,
+            ...(opts.approverDirectory ? { approverDirectory: opts.approverDirectory } : {}),
+            ...(opts.ownerRoles ? { ownerRoles: opts.ownerRoles } : {}),
+            ...(opts.audit ? { audit: opts.audit } : {}),
         });
+        // The advice of a lesson is the one the catalog writes, in code (SPEC-0051): what a gate records in `detail` stays out of the prompt.
+        for (const d of ENTERPRISE_DOMAINS) {
+            this.learning.registerHints(d.name, Object.fromEntries(d.failureTypes.filter(f => f.recommendation).map(f => [f.name, f.recommendation])));
+        }
+        this.learning.registerHints('agent', { gate_integrity_violation: 'Revisar configuración de evaluador — nunca puede coincidir con el ejecutor' });
     }
 
     // ── MONITOR ───────────────────────────────────────────────────────────────
@@ -168,8 +186,9 @@ export class EnterpriseLearning {
         return this.learning.taught(this.tenantId ? { tenantId: this.tenantId } : {});
     }
 
-    forget(lessonId: string): Promise<boolean> {
-        return this.learning.forget(lessonId);
+    /** Withdraws a taught lesson. Who does it is required once the learning has an `approverDirectory`. */
+    forget(lessonId: string, by?: string | ApproverRef): Promise<boolean> {
+        return this.learning.forget(lessonId, by === undefined ? undefined : asApprover(by));
     }
 
     /** The units of lessons of this tenant: one per tool, or `general`. */
@@ -221,7 +240,7 @@ export class EnterpriseLearning {
 
     /** Withdraws a rule after a person agreed, leaving the reason as an experience so the history keeps it. */
     async approveDemotion(ruleId: string, approver: string | ApproverRef, reason: string): Promise<boolean> {
-        const removed = await this.learning.retire(ruleId);
+        const removed = await this.learning.retire(ruleId, asApprover(approver));
         if (removed) {
             await this.learning.record({
                 agentId: asApprover(approver).id, ...(this.tenantId ? { tenantId: this.tenantId } : {}), domain: 'agent', kind: 'rule_demoted', outcome: 'success', severity: 'low',

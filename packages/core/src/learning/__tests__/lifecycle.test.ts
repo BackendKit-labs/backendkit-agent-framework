@@ -39,12 +39,13 @@ function world(options: Parameters<typeof createLearning>[0] = {}) {
 describe('the lesson stays while its subject is still being called', () => {
     it('its failures leave the window, the agent keeps calling the subject, and the lesson is still in the prompt', async () => {
         const w = world();
+        w.learning.registerHints('breakout', { false_breakout: 'Wait for a trend.' });
         await w.fail(3);
         await w.win(2);
-        expect(await w.learning.lessonsFor('ap')).toContain('false_breakout keeps happening: Wait for a trend.');
+        expect(await w.learning.lessonsFor('ap')).toContain('false_breakout: Wait for a trend.');
         await w.pass(10, true);
         expect(await w.learning.patterns()).toEqual([]); // there is no failure left to show
-        expect(await w.learning.lessonsFor('ap')).toContain('false_breakout keeps happening: Wait for a trend.');
+        expect(await w.learning.lessonsFor('ap')).toContain('false_breakout: Wait for a trend.');
     });
 
     it('the subject goes quiet for `quietAfterDays` (the window by default): the lesson leaves', async () => {
@@ -83,7 +84,7 @@ describe('the lesson stays while its subject is still being called', () => {
         await w.fail(3, 'new problem', 'fresh');
         await w.win(2, 'fresh');
         const text = (await w.learning.lessonsFor('ap'))!;
-        expect(text).toContain('new problem');
+        expect(text).toContain('### fresh');   // the new problem
         expect((text.match(/keeps happening/g) ?? []).length).toBe(2);
     });
 });

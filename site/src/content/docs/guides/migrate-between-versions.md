@@ -10,6 +10,16 @@ Before 1.0, a minor bump is a breaking one: `^0.39.0` does not cover `0.40.0`. T
 2. Run `tsc`, then **run your tests**. The compiler catches renamed imports; it does not catch [a change of behavior](#validation-throws-since-agent-core-034).
 :::
 
+## Lessons only from structured facts (agent-core 0.56)
+
+The agent learns from the results of what it does, never from a prompt (SPEC-0051). A learned lesson no longer carries the `detail` or the `situation` of its experiences: they may hold what someone wrote to the agent.
+
+- **Advice you passed in `detail` (`record` / `trackOutcome`):** register it in code instead, `learning.registerHints(subjectOrDomain, { [kind]: advice })`. The lesson then reads `kind (context): advice`. Without advice it reads `kind keeps happening.`
+- **A subject, context or error code with spaces or other characters** no longer reaches the prompt. Use plain tokens (`breakout/trend_flat`, `ERP_PERIOD_CLOSED`).
+- **Lines already stored** are written again from structured facts the first time they are read.
+- **To make teaching and approving an action of the person responsible:** `createLearning({ approverDirectory, ownerRoles, audit })`. `retire` and `forget` take who acts (`retire(id, by)`, `forget(id, by)`), and it is required once there is a directory.
+- **agent-enterprise and agent-coding** register their catalog's recommendations as hints. A coding audit finding's own recommendation, which a model wrote, no longer reaches a lesson.
+
 ## One approval path (agent-core 0.55.1)
 
 `onToolApproval` with no `policy` used to go through a separate gate. Now every engine decides through the policies, and the callback is the approver (SPEC-0050). What it asks, what it shows and what it answers stay the same: the preview, the texts, a callback that throws failing the run, and `approverTimeoutMs` / `forbidSelfApproval` applying only with an `approver`. These cases tighten:

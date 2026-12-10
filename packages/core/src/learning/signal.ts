@@ -155,11 +155,11 @@ export class PatternRecords {
         return true;
     }
 
-    /** Writes the line of a lesson, once. */
+    /** Writes the line of a lesson, once; a line written before SPEC-0051 (no `lineVersion`) is written again, from structured facts. */
     setLine(view: string, line: string): void {
         this.load();
         const rec = this.map.get(view);
-        if (rec && rec.line === undefined) this.save(view, { ...rec, line });
+        if (rec && (rec.line === undefined || rec.lineVersion !== 2)) this.save(view, { ...rec, line, lineVersion: 2 });
     }
 
     list(): PatternEntry[] {

@@ -35,8 +35,8 @@ describe('lessons are grouped in units', () => {
         expect(text).toBe([
             '## Lessons', '',
             '### general', '- Always answer in Spanish.', '',
-            '### post_invoice', '- Rounded to 2 decimals.', '- tool_error keeps happening. calling post_invoice', '',
-            '### void_invoice', '- tool_error keeps happening. calling void_invoice',
+            '### post_invoice', '- Rounded to 2 decimals.', '- tool_error keeps happening.', '',
+            '### void_invoice', '- tool_error keeps happening.',
         ].join('\n'));
     });
 

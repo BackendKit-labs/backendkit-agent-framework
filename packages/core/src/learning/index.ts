@@ -4,7 +4,8 @@ import { InMemoryStore } from '../agent-memory/stores/InMemoryStore';
 import { JsonFileStore } from '../agent-memory/stores/JsonFileStore';
 import { FileApprovalStore, MemoryApprovalStore } from '../governance/approval-store';
 import { combineDecisions } from '../governance/policy';
-import type { ApproverRef, AuditEvent, PolicyDecision, ToolPolicy } from '../governance/types';
+import type { ApproverAuthority, ApproverRef, AuditEvent, PolicyDecision, ToolPolicy } from '../governance/types';
+import { hashArgs } from '../shared/utils/canonical-json';
 import { composeInstructionLayers, sanitizeDiskContent } from '../sources';
 import { FileLessonStore, FileRuleStore, MemoryLessonStore, MemoryRuleStore } from './stores';
 import { DEFAULT_RATE, PatternRecords, SuccessCounters, type PatternEntry } from './signal';
@@ -56,8 +57,14 @@ const oneLine = (text: string, max: number): string =>
     sanitizeDiskContent(text.replace(/\s+/g, ' ').trim()).trim().slice(0, max);
 
 // A unit name ends up in a heading of the prompt. A tool name from an MCP server or the domain of a vertical is external.
+/** The audit tool name of an action of a person on the learning: `learning.teach`, `learning.approve`... */
+export const OWNER_ACTION_PREFIX = 'learning.';
 const normUnit = (name: string): string => oneLine(name, 64) || GENERAL_UNIT;
-const unitNameOf = (p: { subject?: string; domain: string }): string => normUnit(p.subject ?? p.domain);
+/** A plain token (a tool name, an error code, a step): what may reach a prompt from a failure. Anything else is `undefined`. */
+const SAFE_TOKEN = /^[A-Za-z0-9_./@#-]{1,64}$/;
+const safeToken = (s: string | undefined): string | undefined => (s !== undefined && SAFE_TOKEN.test(s) ? s : undefined);
+/** The unit a learned lesson goes under: its subject or domain when it is a plain token, `general` otherwise (it is a heading of the prompt). */
+const unitNameOf = (p: { subject?: string; domain: string }): string => normUnit(safeToken(p.subject) ?? safeToken(p.domain) ?? GENERAL_UNIT);
 
 /** The experience a tool call leaves, or `undefined` when there is nothing to learn from it (a success). */
 function experienceFromAudit(event: AuditEvent): ExperienceInput | undefined {
@@ -182,6 +189,12 @@ export function createLearning(options: LearningOptions = {}): Learning {
     const maxPerUnit = options.lessons?.maxPerUnit ?? 3;
     const hints = new Map<string, Record<string, string>>();
     const approverKinds = options.approverKinds ?? ['human'];
+    const directory = options.approverDirectory;
+    const ownerRoles = options.ownerRoles;
+    const ownerAudit = options.audit;
+    if (ownerRoles !== undefined && !directory) {
+        throw new Error('createLearning: ownerRoles needs an approverDirectory (the roles come from it, never from what the caller says)');
+    }
     const ruleFor = options.ruleFor ?? defaultRuleFor;
     const now = options.now ?? (() => new Date());
     const useClock = options.stamp === 'clock';
@@ -299,26 +312,33 @@ export function createLearning(options: LearningOptions = {}): Learning {
      */
     function lineFor(r: PatternEntry): string {
         const p = asPattern(r);
-        const fp = p.fingerprint ? oneLine(p.fingerprint, 64) : undefined;
+        // Only structured facts reach the prompt (SPEC-0051): a code, a subject or a context that is a plain token. Free text (the error
+        // message, the situation, a subject or context with spaces) may carry what someone wrote to the agent, so it never does.
+        const fp = safeToken(p.fingerprint);
+        const context = safeToken(p.context);
         // What a tool's author says is about the errors it raises. A denial, a block or a timeout is not one: for those the
         // engine speaks, so that a `*` hint never tells the model to retry a call that was refused.
         const toolHints = p.domain === 'tool' && p.kind === 'tool_error' && p.subject ? hints.get(p.subject) : undefined;
+        // The author of a vertical's process says what to do about its failures, in code, by subject: by code, then by kind, then `*`.
+        const ownHints = p.domain !== 'tool' ? hints.get(p.subject ?? p.domain) : undefined;
         // `(context)` or `(fingerprint)`, or both: what tells this pattern from the others of the same unit.
-        const labels = [p.context ? oneLine(p.context, 64) : undefined, fp].filter(Boolean);
+        const labels = [context, fp].filter(Boolean);
         const tag = labels.length ? ` (${labels.join(', ')})` : '';
         const toolError = p.domain === 'tool' && p.kind === 'tool_error';
         // The author of the tool for this very code, then what the engine knows of the code (a malformed call), then the author's
         // fallback, then what the engine knows of the kind of failure.
         const hint = (p.fingerprint ? toolHints?.[p.fingerprint] : undefined)
             ?? (toolError && p.fingerprint ? ENGINE_ERROR_CODES[p.fingerprint] : undefined)
-            ?? toolHints?.['*'] ?? (p.domain === 'tool' ? ENGINE_HINTS[p.kind] : undefined);
-        if (r.line !== undefined) return r.line;
-        // The advice, when there is one. The situation is the one of the FIRST experience, so it is only used when there is nothing better to say.
-        const line = hint
-            ? `${fp ?? p.kind}: ${oneLine(hint, 240)}`
-            : p.detail
-                ? `${p.kind}${tag} keeps happening: ${oneLine(p.detail, 200)}`
-                : `${p.kind}${tag} keeps happening. ${oneLine(p.situation, 120)}`;
+            ?? toolHints?.['*'] ?? (p.domain === 'tool' ? ENGINE_HINTS[p.kind] : undefined)
+            ?? (p.fingerprint ? ownHints?.[p.fingerprint] : undefined) ?? ownHints?.[p.kind] ?? ownHints?.['*'];
+        // A line written before SPEC-0051 may hold free text: it is written again.
+        if (r.line !== undefined && r.lineVersion === 2) return r.line;
+        // The advice of the tool's author or of the engine, when there is one (it comes from code, not from a failure); otherwise the fact.
+        const kind = safeToken(p.kind) ?? 'failure';
+        // A tool's advice is about its code; a process's advice keeps the circumstances it is about (context, code).
+        const line = !hint ? `${kind}${tag} keeps happening.`
+            : p.domain === 'tool' ? `${fp ?? kind}: ${oneLine(hint, 240)}`
+            : `${kind}${tag}: ${oneLine(hint, 240)}`;
         records.setLine(r.view, line);
         return line;
     }
@@ -389,17 +409,52 @@ export function createLearning(options: LearningOptions = {}): Learning {
         return new Date(lastAt).toISOString();
     };
 
-    function requireAuthor(by: ApproverRef, what: string): void {
-        if (!approverKinds.includes(by.kind)) {
-            throw new Error(`${what} needs ${approverKinds.join(' or ')}, not ${by.kind}`);
+    /**
+     * A person acting on what the agents learn (SPEC-0051): only whoever `approverKinds` allows and, with an `approverDirectory`, only
+     * someone the directory knows with one of the `ownerRoles` for that agent. Never from a prompt: no tool exposes these actions.
+     * Every attempt, allowed or refused, goes to `audit`.
+     */
+    async function authorize(by: ApproverRef | undefined, action: string, what: string, scope: { agentId?: string; tenantId?: string }, detail: unknown): Promise<void> {
+        const record = (decision: 'allow' | 'deny', reason?: string, authority?: ApproverAuthority) => ownerAudit?.write({
+            at: new Date().toISOString(),
+            principal: { agentId: scope.agentId ?? '*', sessionId: 'learning', chain: [],...(scope.tenantId ? { tenantId: scope.tenantId } : {}), ...(by ? { userId: by.id } : {}) },
+            tool: `${OWNER_ACTION_PREFIX}${action}`, argsHash: hashArgs(detail ?? {}), decision, ...(reason ? { reason } : {}), durationMs: 0,
+            ...(by ? { approval: { id: `learning-${randomUUID()}`, by, ...(authority ? { authority } : {}) } } : {}),
+            meta: { action, ...(scope.agentId ? { agentId: scope.agentId } : {}) },
+        });
+        const refuse = async (reason: string): Promise<never> => {
+            await record('deny', reason);
+            throw new Error(`${what}: ${reason}`);
+        };
+        if (!by) return refuse(directory ? 'say who acts (`by`): the directory decides whether they may' : 'say who acts (`by`)');
+        if (!approverKinds.includes(by.kind)) return refuse(`needs ${approverKinds.join(' or ')}, not ${by.kind}`);
+        let authority: ApproverAuthority | undefined;
+        if (directory) {
+            const profile = await directory.describe(by);
+            if (!profile) return refuse(`"${by.id}" is not in the approver directory`);
+            if (profile.tenantId !== undefined && scope.tenantId !== undefined && profile.tenantId !== scope.tenantId) {
+                return refuse(`"${by.id}" belongs to tenant "${profile.tenantId}", not "${scope.tenantId}"`);
+            }
+            const needed = typeof ownerRoles === 'function' ? ownerRoles(scope) : ownerRoles ?? [];
+            const matched = needed.find(r => profile.roles.includes(r));
+            if (needed.length && matched === undefined) {
+                return refuse(`needs the role ${needed.join(' or ')}; "${by.id}" has ${profile.roles.length ? profile.roles.join(', ') : 'none'}`);
+            }
+            authority = { roles: [...profile.roles], ...(profile.tenantId !== undefined ? { tenantId: profile.tenantId } : {}), matched: matched ?? '' };
         }
+        await record('allow', undefined, authority);
+    }
+
+    /** `retire` and `forget` used to take nobody; with a directory, someone must be named. Without one, an unnamed call works as before. */
+    async function authorizeOptional(by: ApproverRef | undefined, action: string, what: string, scope: { agentId?: string; tenantId?: string }, detail: unknown) {
+        if (by === undefined && !directory) return;
+        await authorize(by, action, what, scope, detail);
     }
 
     async function decide(id: string, by: ApproverRef, decision: 'approve' | 'reject', reason?: string) {
-        if (!approverKinds.includes(by.kind)) {
-            throw new Error(`A learned rule needs approval from ${approverKinds.join(' or ')}, not from ${by.kind}`);
-        }
         const request = await approvals.get(id);
+        await authorize(by, decision, decision === 'approve' ? 'Approving a learned rule' : 'Rejecting a learned rule',
+            { ...(request?.principal.tenantId ? { tenantId: request.principal.tenantId } : {}) }, { id, ...(reason ? { reason } : {}) });
         if (!request || request.subject.kind !== 'rule_proposal') throw new Error(`No proposed rule "${id}"`);
         const stored = await approvals.resolve(id, { decision, by, at: new Date().toISOString(), ...(reason ? { reason } : {}) });
         return { request, stored };
@@ -424,6 +479,8 @@ export function createLearning(options: LearningOptions = {}): Learning {
         policy,
         sink: {
             write(event) {
+                // What people do on the learning is recorded with the tool calls when both share a sink: it is not an experience.
+                if (event.tool.startsWith(OWNER_ACTION_PREFIX)) return undefined;
                 if (event.decision === 'allow' && event.outcome === 'ok') {
                     counters.add(useClock ? stampNow() : event.at, event.principal.agentId, event.principal.tenantId, 'tool', event.tool);
                     return undefined;
@@ -478,7 +535,11 @@ export function createLearning(options: LearningOptions = {}): Learning {
             return approved;
         },
         async reject(id, by, reason) { await decide(id, by, 'reject', reason); },
-        retire: id => rules.remove(id),
+        async retire(id, by) {
+            const rule = (await rules.list()).find(r => r.id === id);
+            await authorizeOptional(by, 'retire', 'Withdrawing a rule', { ...(rule?.tenantId ? { tenantId: rule.tenantId } : {}) }, { id });
+            return rules.remove(id);
+        },
         rulesView(tenantId) {
             // Copies, and no way back to the store: a tool that reads the rules cannot change them.
             const mine = async () => (await rules.list()).filter(r => r.tenantId === tenantId).map(r => structuredClone(r));
@@ -490,7 +551,7 @@ export function createLearning(options: LearningOptions = {}): Learning {
             });
         },
         async resolve(patternKey, by, opts = {}) {
-            requireAuthor(by, 'Resolving a lesson');
+            await authorize(by, 'resolve', 'Resolving a lesson', { ...(opts.tenantId ? { tenantId: opts.tenantId } : {}) }, { patternKey, ...(opts.reason ? { reason: opts.reason } : {}) });
             const at = now().toISOString();
             const hit = records.list().filter(r => r.key === patternKey && r.tenantId === opts.tenantId);
             if (!hit.length) throw new Error(`No pattern "${patternKey}"${opts.tenantId ? ` for tenant "${opts.tenantId}"` : ''}`);
@@ -511,7 +572,7 @@ export function createLearning(options: LearningOptions = {}): Learning {
             records.prune(r => !inUse(r) && r.lastFailure.slice(0, 10) < dayBefore(retentionDays));
             await counters.flush(dayBefore(retentionDays));
         },
-        registerHints(tool, toolHints) { hints.set(tool, { ...(hints.get(tool) ?? {}), ...toolHints }); },
+        registerHints(subject, given) { hints.set(subject, { ...(hints.get(subject) ?? {}), ...given }); },
         async units(filter = {}) {
             const out = new Map<string, { name: string; tenantId?: string; taught: number; learned: number }>();
             const slot = (name: string, tenantId: string | undefined) => {
@@ -525,7 +586,7 @@ export function createLearning(options: LearningOptions = {}): Learning {
             }
             detectPatterns(inWindow().filter(e => filter.tenantId === undefined || e.tenantId === filter.tenantId), threshold, rateContext());
             for (const r of activeForAll()) {
-                if (filter.tenantId === undefined || r.tenantId === filter.tenantId) slot(r.subject ?? r.domain, r.tenantId).learned++;
+                if (filter.tenantId === undefined || r.tenantId === filter.tenantId) slot(unitNameOf(r), r.tenantId).learned++;   // the same unit the prompt and exportUnit use
             }
             return [...out.values()].sort((a, b) => a.name.localeCompare(b.name) || (a.tenantId ?? '').localeCompare(b.tenantId ?? ''));
         },
@@ -543,10 +604,10 @@ export function createLearning(options: LearningOptions = {}): Learning {
             });
         },
         async importUnit(markdown, by, opts = {}) {
-            requireAuthor(by, 'Importing lessons');
             const doc = unitFromMarkdown(markdown);
             // In a product with tenants the caller says which one the file is for; otherwise the front matter decides.
             const tenantId = 'tenantId' in opts ? opts.tenantId : doc.tenantId;
+            await authorize(by, 'importUnit', 'Importing lessons', { ...(doc.agentId ? { agentId: doc.agentId } : {}), ...(tenantId ? { tenantId } : {}) }, { unit: doc.unit, lessons: doc.taught.length });
             const unit = normUnit(doc.unit);
             const tools = doc.tools.length ? doc.tools : unit === GENERAL_UNIT ? [] : [unit];
             // Everything is checked before anything is written: a file is imported whole or not at all.
@@ -568,7 +629,7 @@ export function createLearning(options: LearningOptions = {}): Learning {
             return lessons;
         },
         async teach(input, by) {
-            requireAuthor(by, 'Teaching a lesson');
+            await authorize(by, 'teach', 'Teaching a lesson', { ...(input.agentId ? { agentId: input.agentId } : {}), ...(input.tenantId ? { tenantId: input.tenantId } : {}) }, { text: input.text, ...(input.unit ? { unit: input.unit } : {}), ...(input.tools ? { tools: input.tools } : {}) });
             const text = cleanLessonText(input.text);
             if (input.id !== undefined && !LESSON_ID.test(input.id)) throw new Error('A lesson id is letters, digits, _ and -, up to 128 characters');
             const candidate: Omit<TaughtLesson, 'id' | 'by' | 'at'> = {
@@ -591,9 +652,13 @@ export function createLearning(options: LearningOptions = {}): Learning {
             return (await lessonStore.list()).filter(l => (!filter.agentId || l.agentId === filter.agentId)
                 && (filter.tenantId === undefined || l.tenantId === filter.tenantId));
         },
-        forget: id => lessonStore.remove(id),
+        async forget(id, by) {
+            const lesson = (await lessonStore.list()).find(l => l.id === id);
+            await authorizeOptional(by, 'forget', 'Forgetting a lesson', { ...(lesson?.agentId ? { agentId: lesson.agentId } : {}), ...(lesson?.tenantId ? { tenantId: lesson.tenantId } : {}) }, { id });
+            return lessonStore.remove(id);
+        },
         async addRule(input, by) {
-            requireAuthor(by, 'Adding a rule');
+            await authorize(by, 'addRule', 'Adding a rule', { ...(input.tenantId ? { tenantId: input.tenantId } : {}) }, { rule: input.rule });
             const rule = input.rule as Partial<ToolRule> | null;
             if (!rule || typeof rule !== 'object') throw new Error('A rule must be an object');
             if ('tool' in rule || 'effect' in rule) {

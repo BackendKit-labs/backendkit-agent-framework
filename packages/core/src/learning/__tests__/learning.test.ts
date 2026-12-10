@@ -66,7 +66,7 @@ describe('patterns, lessons and proposals', () => {
     it('gives a lesson to the agent that failed and to nobody else', async () => {
         const learning = createLearning();
         await fail(learning, 3);
-        expect(await learning.lessonsFor('ap')).toBe('## Lessons\n\n### post_invoice\n- tool_error keeps happening. calling post_invoice');
+        expect(await learning.lessonsFor('ap')).toBe('## Lessons\n\n### post_invoice\n- tool_error keeps happening.');
         expect(await learning.lessonsFor('other')).toBeUndefined();
     });
 

@@ -90,7 +90,7 @@ const PAGES = [
         // Learning: three failures of the same kind become a lesson and a proposed rule; an agent cannot approve it; once a person does, the call asks.
         page: 'site/src/content/docs/guides/learn-from-repeated-failures.md',
         files: ['learn.ts'],
-        run: [{ file: 'learn.ts', expect: ['day 1, lesson in the prompt: false', 'proposed: Learned from 3 repetitions of tool:tool_error:post_invoice#ERP_PERIOD_CLOSED', 'an agent approves it: A learned rule needs approval from human, not from agent', 'a person was asked before the rule: 0', 'day 4, lesson in the prompt: true', 'day 4, a person was asked: 1'] }],
+        run: [{ file: 'learn.ts', expect: ['day 1, lesson in the prompt: false', 'proposed: Learned from 3 repetitions of tool:tool_error:post_invoice#ERP_PERIOD_CLOSED', 'an agent approves it: Approving a learned rule: needs human, not agent', 'a person was asked before the rule: 0', 'day 4, lesson in the prompt: true', 'day 4, a person was asked: 1'] }],
     },
     {
         // Observability: a run stops at its budget, and one runId ties the result, the audit events and the spans.

@@ -42,5 +42,8 @@ Un ADR aceptado no se edita para cambiar la decisión: se escribe uno nuevo que 
 | [0009](0009-lo-declarado-decide-el-efecto.md) | Lo que una tool declara decide su efecto; lo no declarado tiene efecto | Aceptado |
 | [0010](0010-la-aprobacion-falla-cerrada.md) | La aprobación falla cerrada | Aceptado |
 | [0011](0011-error-publico-y-error-interno.md) | Error público y error interno | Aceptado |
+| [0012](0012-la-memoria-es-de-un-sujeto.md) | La memoria es de un sujeto, no de un engine | Aceptado |
+| [0013](0013-una-accion-aprobada-reanuda-el-trabajo.md) | Una acción aprobada más tarde reanuda el trabajo que la pidió | Aceptado |
+| [0014](0014-aprender-sin-supervision-solo-restringe.md) | Lo que un agente aprende solo puede restringirle | Aceptado |
 
-Specs que los agrupan: [SPEC-0001](../specs/SPEC-0001-agent-core-ola-1.md) (0001–0005), [SPEC-0009](../specs/SPEC-0009-confianza-del-workspace-y-limites-aplicados.md) (0006–0007) y [SPEC-0013](../specs/SPEC-0013-framework-como-libreria-hoja-de-ruta.md) (0008). 0009–0011 salen de la revisión de código y la auditoría externa del 2026-11-26.
+Specs que los agrupan: [SPEC-0001](../specs/SPEC-0001-agent-core-ola-1.md) (0001–0005), [SPEC-0009](../specs/SPEC-0009-confianza-del-workspace-y-limites-aplicados.md) (0006–0007) y [SPEC-0013](../specs/SPEC-0013-framework-como-libreria-hoja-de-ruta.md) (0008). 0009–0011 salen de la revisión de código y la auditoría externa del 2026-11-26. 0012–0014 salen del alcance del agente conversacional, generalizados a cualquier agente con sujetos o sin supervisión.

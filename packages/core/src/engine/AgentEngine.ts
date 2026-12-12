@@ -8,6 +8,7 @@ import { GuardrailRunner } from '../guardrails/GuardrailRunner';
 import type { GuardrailOutcome, GuardrailPhase } from '../guardrails/types';
 import { MCPRegistrar } from './MCPRegistrar';
 import { randomUUID } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { AuditDispatcher } from '../governance/audit';
 import { IdentityResolver, type AgentIdentity, type AgentIdentityProvider } from '../governance/agent-identity';
 import { eventSigningMessage } from '../governance/agent-signature';
@@ -33,6 +34,8 @@ import type {
     Principal,
     SettleHook,
     SettleOutcome,
+    StoredApproval,
+    ApprovalOutcome,
     ToolCall,
     ToolPolicy,
 } from '../governance/types';
@@ -60,7 +63,7 @@ import { SessionMemory } from '../memory/SessionMemory';
 import { SkillActivator } from '../skills/activator';
 import { MCPClientManager } from '../mcp/MCPClientManager';
 import type { ObservabilityManager } from '../observability/ObservabilityManager';
-import type { MemorySystem } from '../agent-memory/MemorySystem';
+import type { MemoryFactory, MemorySystem } from '../agent-memory/MemorySystem';
 import { defaultRetrieval, DEFAULT_MEMORY_BUDGET, type MemoryRetrieval } from '../agent-memory/retrieval';
 import type { CommandContext } from '../commands/SlashCommandRegistry';
 import { IterationManager, type IterationMode, type IterationStats } from './IterationManager';
@@ -122,8 +125,8 @@ export interface AgentEngineOptions extends EngineOptions {
     onStep?: (stats: IterationStats) => Promise<boolean>;
     /** Observability manager — pre-created and transport-wrapped by createBaseEngine */
     observabilityManager?: ObservabilityManager;
-    /** Advanced memory system — episodic and semantic */
-    memorySystem?: MemorySystem;
+    /** Advanced memory system — episodic and semantic. A function gives each subject its own (SPEC-0052). */
+    memorySystem?: MemorySystem | MemoryFactory;
     /**
      * Which memory goes into each agent's prompt (SPEC-0048): a function that receives the agent and its own task
      * (the delegated question for a sub-agent). A profile's `memoryRetrieval` wins for that agent. Default
@@ -384,6 +387,14 @@ export class AgentEngine {
     private userRequest: string | undefined;
     /** Memory blocks of this run, by strategy, agent and task (SPEC-0048): each is retrieved once per run. */
     private memoryBlocks = new Map<string, Promise<string>>();
+    /**
+     * The subject a run (or an approved call) declared (SPEC-0052). Async-scoped, not a field: what a run starts (a tool, a job, a
+     * delegate) keeps its subject, and a `runApproved` beside a run keeps its own.
+     */
+    private readonly subjectScope = new AsyncLocalStorage<string | undefined>();
+    /** The memory the factory gave each subject, and the subject of each memory (two subjects never share one). */
+    private readonly subjectMemories = new Map<string, MemorySystem>();
+    private readonly memorySubjects = new WeakMap<MemorySystem, string>();
     /** Serializes concurrent run() calls — shared mutable state is not reentrant-safe. */
     private runMutex: Promise<void> = Promise.resolve();
 
@@ -686,7 +697,15 @@ export class AgentEngine {
      * Runs one turn. Every run has an id (`RunResult.runId`), the same one the audit events and the spans of the run carry (SPEC-0039).
      * Pass `options.runId` to use your own, for example the id of the flow run this turn belongs to; otherwise the engine makes one.
      */
-    async run(input: string, options: { runId?: string } = {}): Promise<RunResult> {
+    /**
+     * One turn. `subject`: who or what this run works for (a customer, a repository, a device), the one whose memory it uses when
+     * `memorySystem` is a function (SPEC-0052). Without it, `identity.userId`.
+     */
+    async run(input: string, options: { runId?: string; subject?: string } = {}): Promise<RunResult> {
+        const subject = options.subject;
+        if (subject !== undefined && (typeof subject !== 'string' || subject.length === 0)) {
+            throw new TypeError('run: subject must be a non-empty string');
+        }
         // Serialize concurrent calls — messages, currentAgentId, and other fields are
         // shared mutable state that is not safe for concurrent access.
         let release!: () => void;
@@ -703,7 +722,9 @@ export class AgentEngine {
         this.discovered.clear();
         this.settledAnswer = undefined;   // an exit before the turn's hooks (blocked input) must not report the previous turn's answer
         try {
-            await this._run(input);
+            // The subject's memory is resolved when the first prompt is built: a factory that fails, or that hands this subject the
+            // memory of another, fails the run before the model is called.
+            await this.subjectScope.run(subject, () => this._run(input));
         } finally {
             this.recorder = undefined;
             this.currentRunId = undefined;
@@ -713,6 +734,28 @@ export class AgentEngine {
         // even when they left it empty. Only when the last pass settled none (it ended in tool calls, or was aborted mid-stream) is
         // `text` what that pass streamed after its last tool call.
         return recorder.result(this.aborted, runId, this.settledAnswer);
+    }
+
+    /**
+     * The memory of what runs now (SPEC-0052): the engine's instance; or, with a factory, the memory of the subject the run (or the
+     * approved call) declared, else of `identity.userId`. With a factory and no subject, none: no subject is invented.
+     */
+    private memoryOfRun(): MemorySystem | undefined {
+        const source = this.opts.memorySystem;
+        if (typeof source !== 'function') return source;
+        const subject = this.subjectScope.getStore() ?? this.opts.identity?.userId;
+        if (subject === undefined) return undefined;
+        const known = this.subjectMemories.get(subject);
+        if (known) return known;
+        const made = source(subject);
+        if (!made || typeof made.getTools !== 'function') throw new Error(`the memory factory returned no MemorySystem for subject "${subject}"`);
+        const owner = this.memorySubjects.get(made);
+        if (owner !== undefined) {
+            throw new Error(`the memory factory returned for subject "${subject}" the memory of subject "${owner}": each subject needs its own MemorySystem`);
+        }
+        this.subjectMemories.set(subject, made);
+        this.memorySubjects.set(made, subject);
+        return made;
     }
 
     /** The cost budget was exceeded at some point (`observability.costTracker.budget`). It stays true. */
@@ -806,7 +849,7 @@ export class AgentEngine {
         // always was: what a hook writes to memory reaches the next run, not this one.
         this.userRequest = input;
         this.memoryBlocks = new Map();
-        if (this.opts.memorySystem && !this.opts.memoryRetrieval) await this.memoryBlockFor(undefined, input);
+        if (!this.opts.memoryRetrieval && this.memoryOfRun()) await this.memoryBlockFor(undefined, input);
 
         // Lazy-load user YAML skills (global + packs + project) on first call
         if (!this.yamlSkillsLoaded && this.opts.loadSkills) {
@@ -932,11 +975,19 @@ export class AgentEngine {
         const profile = this.opts.agents.get(item.principal.agentId);
         if (!profile) throw new Error(`agent "${item.principal.agentId}" of approval "${approvalId}" is not registered`);
         if (!(await store.markExecuted(approvalId))) throw new Error(`approval "${approvalId}" was already executed`);
-        const approved: NonNullable<ToolCall['approved']> = { by: item.outcome.by, approvalId, ...(item.outcome.reason ? { reason: item.outcome.reason } : {}), ...(item.principal.userId !== undefined ? { requestedBy: item.principal.userId } : {}), ...(item.expiresAt !== undefined ? { expiresAt: item.expiresAt } : {}) };
+        // It runs for the subject of the run that asked for it (SPEC-0052), whatever run is going on now.
+        return this.subjectScope.run(item.principal.subject, () => this.runApprovedCall(item, item.outcome!, subject.call, profile));
+    }
+
+    private runApprovedCall(
+        item: StoredApproval, outcome: ApprovalOutcome, call: ToolCall, profile: AgentProfile,
+    ): Promise<string> {
+        const approvalId = item.id;
+        const approved: NonNullable<ToolCall['approved']> = { by: outcome.by, approvalId, ...(outcome.reason ? { reason: outcome.reason } : {}), ...(item.principal.userId !== undefined ? { requestedBy: item.principal.userId } : {}), ...(item.expiresAt !== undefined ? { expiresAt: item.expiresAt } : {}) };
         // A delegation is not a tool of the registry: it is run as one, through the same check as when it was asked.
-        if (subject.call.tool.name === ASK_AGENT_TOOL.name) return this.runApprovedDelegation(profile, subject.call.args, item.principal.chain, approved);
+        if (call.tool.name === ASK_AGENT_TOOL.name) return this.runApprovedDelegation(profile, call.args, item.principal.chain, approved);
         return this.executeToolCall(
-            { name: subject.call.tool.name, args: JSON.stringify(subject.call.args) },
+            { name: call.tool.name, args: JSON.stringify(call.args) },
             profile, 0, undefined, undefined, item.principal.chain, approved,
         );
     }
@@ -1265,7 +1316,7 @@ export class AgentEngine {
      * request, so it is retrieved once per run for every agent, as before. A retrieval that fails leaves no block.
      */
     private memoryBlockFor(profile: AgentProfile | undefined, task: string): Promise<string> {
-        const memory = this.opts.memorySystem;
+        const memory = this.memoryOfRun();
         if (!memory) return Promise.resolve('');
         // `undefined`: the default block of the run, retrieved at its start.
         const retrieval = profile ? (profile.memoryRetrieval ?? this.opts.memoryRetrieval ?? defaultRetrieval) : defaultRetrieval;
@@ -2286,12 +2337,14 @@ export class AgentEngine {
     /** The principal of a call: this engine's identity, the executing agent and its delegation chain. */
     private principalFor(agentId: string, chain?: string[]): Principal {
         const agentIdentity = this.identities.peek(agentId);
+        const subject = this.subjectScope.getStore();
         return {
             ...this.opts.identity,
             agentId,
             ...(agentIdentity ? { agentIdentity } : {}),
             sessionId: this.opts.sessionId ?? 'default',
             chain: chain && chain.length > 0 ? chain : [agentId],
+            ...(subject !== undefined ? { subject } : {}),
         };
     }
 
@@ -2322,6 +2375,7 @@ export class AgentEngine {
                 agentId: p.agentId, sessionId: p.sessionId, chain: p.chain,
                 ...(p.tenantId !== undefined ? { tenantId: p.tenantId } : {}),
                 ...(p.userId !== undefined ? { userId: p.userId } : {}),
+                ...(p.subject !== undefined ? { subject: p.subject } : {}),
             },
             ...(attributed ? { agentIdentity: attributed } : { agentIdentityMissing: true as const }),
             tool: c.tool,
@@ -2369,7 +2423,7 @@ export class AgentEngine {
             workingDir: this.opts.workingDir,
             memory: this.memory,
             ...(serviceMap ? { services: serviceMap } : {}),
-            advancedMemory: this.opts.memorySystem,
+            advancedMemory: this.memoryOfRun(),
             ...(additionalRoots.length ? { additionalRoots } : {}),
             // A tool delegates on behalf of its agent: the same check as the model's `ask_agent`, and one audit event either way.
             askAgent: async (agentId, question, context) => {

@@ -66,6 +66,13 @@ export class MemorySystem {
     }
 }
 
+/**
+ * The memory of each subject (SPEC-0052, ADR-0012): called once per subject the engine works for (a customer, a repository, a
+ * device...), and the engine keeps what it returns. Return a different instance for every subject: an instance already given to
+ * another subject fails the run.
+ */
+export type MemoryFactory = (subject: string) => MemorySystem;
+
 /** Factory shorthand for MemorySystem. */
 export function createMemorySystem(config?: MemorySystemConfig): MemorySystem {
     return new MemorySystem(config);

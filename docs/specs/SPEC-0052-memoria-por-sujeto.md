@@ -1,7 +1,7 @@
 # SPEC-0052: la memoria es de un sujeto, no de un engine
 
 **Fecha:** 2026-12-12
-**Estado:** Borrador. **F0 pendiente de aprobación** (decisiones en §5).
+**Estado:** **F0 aprobada** por el autor (2026-12-12), con las propuestas de §5. F1 implementada.
 **ADR:** [ADR-0012](../adr/0012-la-memoria-es-de-un-sujeto.md) (opción A: una fábrica de memoria por sujeto).
 **Depende de:** `packages/core/src/agent-memory`, `createBaseEngine({ memorySystem, memoryRetrieval })` (SPEC-0048), `ownState` (SPEC-0049).
 
@@ -34,7 +34,7 @@ Los escenarios son de varios tipos de agente, no solo de chat:
 - **El sujeto lo pone quien ejecuta.** Ninguna tool ni el modelo lo cambian. Los sub-agentes (`ask_agent`) heredan el del run.
 - **La fábrica se llama una vez por sujeto** y el engine guarda la instancia. Si la fábrica devuelve para un sujeto una instancia que ya es de otro, el run falla: dos sujetos no comparten memoria por accidente.
 - **Las tools de memoria resuelven la memoria del run en cada llamada**, no la de la construcción. Lo mismo `ctx.advancedMemory` y la recuperación (`memoryRetrieval` recibe la memoria del sujeto).
-- **La auditoría y la observabilidad llevan el sujeto**, para saber a quién se le escribió qué.
+- **La auditoría lleva el sujeto** (`principal.subject`), para saber a quién se le escribió qué. Una llamada aprobada más tarde (`runApproved`) corre con el sujeto del run que la pidió, guardado en la solicitud.
 - Con una instancia, como hoy: nada cambia.
 
 ### 3.2 Recuerdos fijados (F2)

@@ -21,7 +21,8 @@ import { MCPClientManager } from '../mcp/MCPClientManager';
 import type { MCPServerConfig } from '../mcp/types';
 import { ObservabilityManager } from '../observability/ObservabilityManager';
 import type { ObservabilityConfig } from '../observability/types';
-import type { MemorySystem } from '../agent-memory/MemorySystem';
+import type { MemoryFactory, MemorySystem } from '../agent-memory/MemorySystem';
+import { buildSubjectMemoryTools } from '../agent-memory/tools';
 import type { MemoryRetrieval } from '../agent-memory/retrieval';
 import { instructionSourceHooks, listAgentSources, listSkillSources } from '../sources';
 import type { AgentSource, SkillSource, InstructionSource } from '../sources';
@@ -267,8 +268,14 @@ export interface BaseEngineOptions {
      *   semantic:   { provider: 'json', path: '~/.bk/knowledge.json', embedFn: myEmbedder },
      *   retention:  { maxEpisodes: 1000 },
      * })
+     *
+     * Or a function that gives each subject its own memory (SPEC-0052): a customer, a repository, a device. The subject is the
+     * one `run(input, { subject })` declares, else `identity.userId`; a run with neither has no memory. The model never chooses it.
+     *
+     * @example
+     * memorySystem: (subject) => createMemorySystem({ episodic: { provider: 'json', path: `./memory/${subject}/episodes.json` } }),
      */
-    memorySystem?: MemorySystem;
+    memorySystem?: MemorySystem | MemoryFactory;
     /**
      * Which memory goes into each agent's prompt (SPEC-0048): a function that receives the agent and its own task (the
      * delegated question for a sub-agent). A profile's `memoryRetrieval` wins for that agent. Default `defaultRetrieval`
@@ -421,7 +428,9 @@ export function createBaseEngine(opts: BaseEngineOptions): AgentEngine {
 
     const tools = new ToolRegistry();
     for (const tool of opts.tools ?? []) tools.register(tool);
-    if (opts.memorySystem) {
+    if (typeof opts.memorySystem === 'function') {
+        for (const tool of buildSubjectMemoryTools()) tools.register(tool);
+    } else if (opts.memorySystem) {
         for (const tool of opts.memorySystem.getTools()) tools.register(tool);
     }
     const jobs = opts.jobs ? createJobRegistry(opts.jobs === true ? {} : opts.jobs) : undefined;

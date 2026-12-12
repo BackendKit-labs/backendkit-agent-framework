@@ -179,7 +179,7 @@ export type { ObservabilityConfig, BudgetUsage, MetricsSnapshot, Span, SpanExpor
 export { MODEL_PRICING } from './observability/types';
 
 // ── Advanced memory — MemorySystem in AgentEngineOptions, createMemorySystem in coding ─
-export { MemorySystem, createMemorySystem } from './agent-memory/MemorySystem';
+export { MemorySystem, createMemorySystem, type MemoryFactory } from './agent-memory/MemorySystem';
 export { EpisodicMemory } from './agent-memory/EpisodicMemory';
 export { SemanticMemory } from './agent-memory/SemanticMemory';
 export { buildMemoryTools } from './agent-memory/tools';

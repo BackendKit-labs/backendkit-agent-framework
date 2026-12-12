@@ -789,6 +789,30 @@ const memory = createMemorySystem({
 const engine = new AgentEngine({ agentIdentity: selfAssertedIdentities(), identity: { userId: 'me' }, ...opts, memorySystem: memory });
 ```
 
+### A memory per subject
+
+An agent that works for many customers, repositories or devices should not mix what it remembers of each. Give `memorySystem` a function instead of an instance: it is called once per **subject** and the engine keeps what it returns (SPEC-0052, ADR-0012).
+
+```typescript
+const engine = createBaseEngine({
+  agentIdentity: selfAssertedIdentities(), identity: { userId: 'collections-desk' },
+  memorySystem: (subject) => createMemorySystem({ episodic: { provider: 'json', path: `./memory/${subject}/episodes.json` } }),
+  // ...
+});
+
+for (const customer of ['acme', 'globex']) {
+  engine.clearHistory();
+  await engine.run(`Call ${customer} about its overdue invoices`, { subject: customer });
+}
+```
+
+- **The subject is what `run(input, { subject })` declares**, else `identity.userId`. The model never chooses or changes it; sub-agents, the tools of the run (`ctx.advancedMemory`) and its memory block use the same one.
+- **With a function and no subject, the run has no memory:** the memory tools answer `MEMORY_NO_SUBJECT` and no block goes into the prompt. No default subject is made up, since it would mix everyone in it.
+- **Each subject needs its own instance.** A function that returns for one subject the memory it gave another fails the run. If you build the path from the subject, make sure it is a safe file name: the engine does not check it.
+- **An approved call** (`runApproved`) runs with the subject of the run that asked for it. The audit event carries it (`principal.subject`).
+- The history and the identity are still the engine's: a conversation per subject still needs its own engine (or `clearHistory` between subjects, as above).
+- With an instance, nothing changes: one memory for every run.
+
 ### Which memory each agent gets
 
 Before each agent works, a memory block goes into its system prompt. Which block is decided by a function, `memoryRetrieval`, set on the engine (every agent) or on a profile (that agent, wins). It receives the agent and **its own task**: the user's request for the agent that runs the turn, the delegated question for a sub-agent.

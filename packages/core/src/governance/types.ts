@@ -20,6 +20,8 @@ export interface Principal {
     tenantId?: string;
     /** On whose behalf the agent acts. */
     userId?: string;
+    /** Who or what the run works for, when it declared one (`run(input, { subject })`): the subject whose memory it uses (SPEC-0052). */
+    subject?: string;
     roles?: string[];
     scopes?: string[];
     /** Free-form: department, scope, cost centre... */
@@ -293,7 +295,7 @@ export interface AuditEvent {
     at: string;
     /** The run (`engine.run`) the call belongs to: the same id as `RunResult.runId` and the `run_id` tag of its spans. Absent for a tool called outside a run. */
     runId?: string;
-    principal: Pick<Principal, 'agentId' | 'sessionId' | 'chain' | 'tenantId' | 'userId'>;
+    principal: Pick<Principal, 'agentId' | 'sessionId' | 'chain' | 'tenantId' | 'userId' | 'subject'>;
     /** The identity the call is attributed to (SPEC-0044), with how well backed it is (`assurance`). */
     agentIdentity?: AgentIdentity;
     /** The agent had no identity and the engine let it run (`requireAgentIdentity: false`): the log says so instead of staying silent. */

@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.58.0 (2026-12-12)
+
+**El agente aprende de lo que hace, nunca de un prompt** (SPEC-0051 F1, #445). Es un minor de `agent-core`: ver la guía de migración, «Lessons only from structured facts».
+- Una lección se escribe solo con hechos estructurados (qué falló, su código, su contexto) y con consejos escritos en código: los `errorHints` de una tool o lo que registra un vertical con `learning.registerHints(sujetoODominio, { [código|kind|'*']: consejo })`.
+- El texto libre de una experiencia (mensaje de error, situación, detalle) queda en los registros, nunca en el prompt. Un sujeto, contexto o código que no es un token simple no llega al prompt.
+- Las líneas guardadas con el formato anterior se reescriben (`lineVersion: 2`).
+- Enseñar, aprobar, retirar y olvidar son acciones del responsable del agente: `createLearning({ approverDirectory, ownerRoles, audit })` decide quién es, y cada intento se audita. Ninguna tool deja a un modelo enseñar o aprobar.
+- `save_learning` de coding queda fuera de esta fase (pendiente registrado en la spec).
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-core` | 0.56.0 | Lecciones solo de hechos y consejos en código; `registerHints` por sujeto o dominio; acciones del responsable autorizadas y auditadas |
+| `agent-enterprise` | 0.13.3 | Consejos del catálogo por dominio; `approverDirectory`/`ownerRoles`/`audit`; core `>=0.56.0 <0.57.0` |
+| `agent-coding` | 0.33.4 | Consejos de auditoría registrados con `registerHints`; core `>=0.56.0 <0.57.0` |
+| `agent-web` | 0.7.4 | Rango de core hasta 0.56 |
+| `mcp-server` | 0.19.25 | Rango de core hasta 0.56 |
+| `agent-providers` | 0.3.26 | Rango de core hasta 0.56 |
+| `agent-sandbox` | 0.2.4 | Rango de core hasta 0.56 |
+| `agent-testkit` | 0.1.28 | Rango de core hasta 0.56 |
+| `agent-otel` | 0.1.30 | Rango de core hasta 0.56 |
+| `agent-usage` | 0.1.7 | Rango de core hasta 0.56 |
+| `agent-mandates` | 0.1.18 | Rango de core hasta 0.56 |
+| `agent-flow-queue` | 0.1.17 | Rango de core hasta 0.56 |
+| `agent-flow-sql` | 0.1.12 | Rango de core hasta 0.56 |
+| `document-extract` | 0.1.23 | Rango de core hasta 0.56 |
+| `aval-tools` | 0.1.37 | Rango de core hasta 0.56 |
+| `create-bk-agent` | 0.24.17 | Plantillas en core `^0.56.0` |
+
 ## v0.57.1 (2026-12-09)
 
 **Un solo camino de aprobación** (SPEC-0050, #443). Es un patch de `agent-core`.

@@ -9,6 +9,7 @@ interface EpisodeRecord extends StoredRecord {
     tags: string[];
     recallCount: number;
     lastRecalledAt: string | null;
+    pinned?: boolean;
 }
 
 /**
@@ -20,6 +21,8 @@ interface EpisodeRecord extends StoredRecord {
 export class EpisodicMemory {
     private readonly backend: MemoryStoreBackend;
     private readonly maxEpisodes: number;
+    /** How many episodes may be pinned at once (SPEC-0052 F2). */
+    readonly maxPinned: number;
     private readonly summarizeAfter: number;
     private readonly summarizeFn?: SummarizeFn;
     private episodesSinceSummary = 0;
@@ -27,6 +30,10 @@ export class EpisodicMemory {
     constructor(episodicCfg: EpisodicConfig = {}, retentionCfg: RetentionConfig = {}) {
         this.backend = makeBackend(episodicCfg);
         this.maxEpisodes = retentionCfg.maxEpisodes ?? Infinity;
+        this.maxPinned = retentionCfg.maxPinned ?? DEFAULT_MAX_PINNED;
+        if (!Number.isInteger(this.maxPinned) || this.maxPinned < 0) {
+            throw new Error('retention.maxPinned must be a whole number, 0 or more');
+        }
         this.summarizeAfter = retentionCfg.summarizeAfter ?? Infinity;
         this.summarizeFn = retentionCfg.summarizeFn;
         // A summarizer with nothing to trigger it would never run (ADR-0007: a declared limit is applied or refused; audit D-15).
@@ -37,20 +44,29 @@ export class EpisodicMemory {
 
     private summarizing = false;
 
-    /** Store an experience. Returns the new episode ID. */
-    remember(content: string, tags: string[] = []): string {
-        const id = randomUUID();
-        this.backend.insert({ id, content, tags, createdAt: new Date().toISOString(), recallCount: 0, lastRecalledAt: null });
+    /**
+     * Store an experience. Returns the new episode ID. `pinned`: kept whatever the retention (`maxEpisodes`, summaries)
+     * and recalled first (SPEC-0052 F2); past `maxPinned` it throws (`code: 'MEMORY_PIN_LIMIT'`) and stores nothing.
+     */
+    remember(content: string, tags: string[] = [], options: { pinned?: boolean } = {}): string {
+        // The cap check and the write hold together, against what every process wrote (`exclusive` re-reads the store).
+        const id = this.exclusive(() => {
+            if (options.pinned && this.pinnedRecords().length >= this.maxPinned) {
+                throw Object.assign(new Error(this.maxPinned === 0
+                    ? 'Pinning is disabled (retention.maxPinned is 0).'
+                    : `The cap of ${this.maxPinned} pinned ${this.maxPinned === 1 ? 'memory' : 'memories'} is reached: unpin one before pinning another.`),
+                { code: 'MEMORY_PIN_LIMIT' });
+            }
+            const newId = randomUUID();
+            this.backend.insert({
+                id: newId, content, tags, createdAt: new Date().toISOString(), recallCount: 0, lastRecalledAt: null,
+                ...(options.pinned ? { pinned: true } : {}),
+            });
+            this.prune();
+            return newId;
+        });
 
         this.episodesSinceSummary++;
-
-        if (this.maxEpisodes < Infinity && this.backend.count() > this.maxEpisodes) {
-            // Prune by relevance score — frequently-recalled episodes survive over stale ones.
-            const all    = this.backend.getAll() as EpisodeRecord[];
-            const sorted = [...all].sort((a, b) => episodeRelevance(b) - episodeRelevance(a));
-            const toDelete = sorted.slice(this.maxEpisodes).map(r => r.id);
-            if (toDelete.length > 0) this.backend.deleteByIds(toDelete);
-        }
 
         if (this.summarizeFn && !this.summarizing && this.episodesSinceSummary >= this.summarizeAfter) {
             this.episodesSinceSummary = 0;
@@ -69,9 +85,10 @@ export class EpisodicMemory {
     }
 
     /** Retrieve episodes most relevant to a text query (keyword overlap). Increments recallCount on matched records. */
-    recall(query: string, limit = 10): Episode[] {
+    recall(query: string, limit = 10, options: { pinned?: boolean } = {}): Episode[] {
         const now = new Date().toISOString();
-        const all = this.backend.getAll() as EpisodeRecord[];
+        // `pinned: false`: only unpinned episodes, for a block that already shows the pinned ones first.
+        const all = (this.backend.getAll() as EpisodeRecord[]).filter(r => options.pinned !== false || !r.pinned);
 
         const scored = all
             .map(r => ({ r, score: keywordScore(query, `${r.content} ${r.tags.join(' ')}`) }))
@@ -126,12 +143,52 @@ export class EpisodicMemory {
             .map(toEpisode);
     }
 
+    /** The pinned episodes, oldest first, as every process left them (a shared store is re-read). */
+    recallPinned(): Episode[] {
+        return this.exclusive(() => this.pinnedRecords().map(toEpisode));
+    }
+
+    /**
+     * Unpins an episode: it stays as any other, and counts against `maxEpisodes` again (pruned now if over). False when
+     * there is no pinned episode with that id.
+     */
+    unpin(id: string): boolean {
+        return this.exclusive(() => {
+            const record = this.pinnedRecords().find(r => r.id === id);
+            if (!record) return false;
+            const { pinned: _pinned, ...rest } = record;
+            void _pinned;
+            this.backend.upsert(id, rest as EpisodeRecord);
+            this.prune();
+            return true;
+        });
+    }
+
     count(): number { return this.backend.count(); }
+
+    private pinnedRecords(): EpisodeRecord[] {
+        return (this.backend.getAll() as EpisodeRecord[]).filter(r => r.pinned === true);
+    }
+
+    /** With the store fresh and no other writer in between, when the backend can (`MemoryStoreBackend.exclusive`). */
+    private exclusive<T>(fn: () => T): T {
+        return this.backend.exclusive ? this.backend.exclusive(fn) : fn();
+    }
+
+    /** Only unpinned episodes count against maxEpisodes, and only they are pruned: by relevance, so the ones recalled survive. */
+    private prune(): void {
+        if (this.maxEpisodes === Infinity) return;
+        const unpinned = (this.backend.getAll() as EpisodeRecord[]).filter(r => !r.pinned);
+        if (unpinned.length <= this.maxEpisodes) return;
+        const toDelete = [...unpinned].sort((a, b) => episodeRelevance(b) - episodeRelevance(a)).slice(this.maxEpisodes).map(r => r.id);
+        this.backend.deleteByIds(toDelete);
+    }
 
     // ── Private ────────────────────────────────────────────────────────────────
 
     private async runSummarization(): Promise<void> {
-        const oldestRecords = (this.backend.getAll() as EpisodeRecord[]).slice(0, this.summarizeAfter);
+        // A pinned episode is never folded into a summary.
+        const oldestRecords = (this.backend.getAll() as EpisodeRecord[]).filter(r => !r.pinned).slice(0, this.summarizeAfter);
         if (oldestRecords.length === 0 || !this.summarizeFn) return;
 
         const summary = await this.summarizeFn(oldestRecords.map(toEpisode));
@@ -144,8 +201,44 @@ export class EpisodicMemory {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function toEpisode(r: EpisodeRecord): Episode {
-    return { id: r.id, content: r.content, tags: r.tags, createdAt: new Date(r.createdAt) };
+    return { id: r.id, content: r.content, tags: r.tags, createdAt: new Date(r.createdAt), ...(r.pinned ? { pinned: true } : {}) };
 }
+
+/** How an episode reads in a memory block. A pinned one carries its id, so the model can unpin it (`memory_unpin`). */
+export function episodeLine(e: Episode): string {
+    const date = e.createdAt.toISOString().slice(0, 10);
+    const tags = e.tags.length ? ` [${e.tags.join(', ')}]` : '';
+    return `- ${date}${tags}: ${e.content}${e.pinned ? ` (id: ${e.id})` : ''}`;
+}
+
+/**
+ * The `## Pinned` section within `limit` characters (SPEC-0052 F2): whole lines while they fit, and a line saying how many
+ * did not; a pinned line gives up its place to that notice when both do not fit. Empty when not even the notice fits.
+ */
+export function pinnedSection(pinned: Episode[], limit: number): string {
+    if (pinned.length === 0) return '';
+    const header = '## Pinned';
+    const notice = (n: number) => `- (${n} more pinned ${n === 1 ? 'memory does' : 'memories do'} not fit)`;
+    const lines: string[] = [];
+    let cost = header.length;
+    for (const e of pinned) {
+        const line = episodeLine(e);
+        if (cost + 1 + line.length <= limit) { lines.push(line); cost += 1 + line.length; }
+    }
+    let skipped = pinned.length - lines.length;
+    while (skipped > 0 && lines.length > 0 && cost + 1 + notice(skipped).length > limit) {
+        cost -= 1 + lines.pop()!.length;
+        skipped++;
+    }
+    if (skipped > 0) {
+        if (cost + 1 + notice(skipped).length > limit) return '';
+        lines.push(notice(skipped));
+    }
+    return `${header}\n${lines.join('\n')}`;
+}
+
+/** Default `retention.maxPinned`. */
+export const DEFAULT_MAX_PINNED = 20;
 
 function makeBackend(cfg: EpisodicConfig): MemoryStoreBackend {
     return cfg.provider === 'json' && cfg.path

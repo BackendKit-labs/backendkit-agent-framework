@@ -180,7 +180,7 @@ export { MODEL_PRICING } from './observability/types';
 
 // ── Advanced memory — MemorySystem in AgentEngineOptions, createMemorySystem in coding ─
 export { MemorySystem, createMemorySystem, type MemoryFactory } from './agent-memory/MemorySystem';
-export { EpisodicMemory } from './agent-memory/EpisodicMemory';
+export { EpisodicMemory, episodeLine, pinnedSection } from './agent-memory/EpisodicMemory';
 export { SemanticMemory } from './agent-memory/SemanticMemory';
 export { buildMemoryTools } from './agent-memory/tools';
 export { defaultRetrieval, noRetrieval, relevanceRetrieval, combineRetrieval, DEFAULT_MEMORY_BUDGET } from './agent-memory/retrieval';

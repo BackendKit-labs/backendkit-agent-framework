@@ -95,7 +95,7 @@ describe('the tools core gives an agent declare what they do', () => {
         const memory = createMemorySystem({ episodic: { provider: 'in-memory' }, semantic: { provider: 'in-memory' } });
         const facts = Object.fromEntries(memory.getTools().map(t => [t.name, t.readOnly === true]));
         expect(facts).toEqual({
-            memory_remember: false, memory_recall: true, memory_save_knowledge: false, memory_search_knowledge: true,
+            memory_remember: false, memory_recall: true, memory_save_knowledge: false, memory_search_knowledge: true, memory_unpin: false,
         });
     });
 });

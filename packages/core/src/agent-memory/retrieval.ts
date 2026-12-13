@@ -7,6 +7,7 @@
  */
 import type { AgentProfile } from '../types';
 import type { MemorySystem } from './MemorySystem';
+import { pinnedSection } from './EpisodicMemory';
 
 export interface MemoryRetrievalContext {
     /** The agent the prompt is for. */
@@ -31,7 +32,7 @@ export const DEFAULT_MEMORY_BUDGET = 4_000;
  * The engine's behaviour before SPEC-0048 and still its default: the memory system's block for the user's request
  * (`buildContextBlock`), the same for every agent of the run. The engine computes it once per run, not once per agent.
  */
-export const defaultRetrieval: MemoryRetrieval = ({ memory, userRequest }) => memory.buildContextBlock(userRequest);
+export const defaultRetrieval: MemoryRetrieval = ({ memory, userRequest, budget }) => memory.buildContextBlock(userRequest, { budget });
 
 /** No memory in the prompt. The agent can still look things up with the memory tools when it decides to. */
 export const noRetrieval: MemoryRetrieval = async () => '';
@@ -55,6 +56,11 @@ export interface RelevanceRetrievalOptions {
     budget?: number;
     /** Which memory to look in. Default both. */
     sources?: Array<'episodic' | 'semantic'>;
+    /**
+     * Pinned episodes first, whatever the task, before what is relevant (SPEC-0052 F2). Default true (when `sources`
+     * includes episodic). What does not fit in the budget is said in one line, never left out silently.
+     */
+    pinned?: boolean;
 }
 
 const KEYWORD_MIN = 0.2;
@@ -80,6 +86,8 @@ export function relevanceRetrieval(options: RelevanceRetrievalOptions = {}): Mem
             : mode === 'task' || task === userRequest ? [[task, 1]]
             : [[task, taskWeight], [userRequest, 1 - taskWeight]];
 
+        const pinned = sources.has('episodic') && options.pinned !== false ? memory.episodic.recallPinned() : [];
+        const pinnedIds = new Set(pinned.map(e => e.id));
         const scores = new Map<string, Candidate>();
         const add = (c: Omit<Candidate, 'score'>, score: number, weight: number) => {
             const prev = scores.get(c.id);
@@ -89,6 +97,7 @@ export function relevanceRetrieval(options: RelevanceRetrievalOptions = {}): Mem
         for (const [q, weight] of queries) {
             if (sources.has('episodic')) {
                 for (const e of memory.episodic.rank(q)) {
+                    if (pinnedIds.has(e.id)) continue;   // already in, first
                     const date = e.createdAt.toISOString().slice(0, 10);
                     const tags = e.tags.length ? ` [${e.tags.join(', ')}]` : '';
                     add({ id: `e:${e.id}`, source: 'episodic', line: `- ${date}${tags}: ${e.content}`, embedded: false }, e.score ?? 0, weight);
@@ -108,7 +117,9 @@ export function relevanceRetrieval(options: RelevanceRetrievalOptions = {}): Mem
         const limit = options.budget ?? budget;
         const sections: Record<Candidate['source'], string[]> = { episodic: [], semantic: [] };
         const header = { episodic: '## Relevant Past Experiences', semantic: '## Relevant Knowledge' };
-        let used = 0;
+        // Pinned first, within the budget (whole lines, and a line saying how many did not fit).
+        const pinnedText = pinnedSection(pinned, limit);
+        let used = pinnedText.length;
         const recalled: string[] = [];
         // The block is `header\nline\nline` per section, sections joined by a blank line: each line costs its length + 1,
         // and opening a section costs its header + 2 for the blank line when another section is already in.
@@ -122,10 +133,12 @@ export function relevanceRetrieval(options: RelevanceRetrievalOptions = {}): Mem
         }
         memory.episodic.markRecalled(recalled);
 
-        return (['episodic', 'semantic'] as const)
-            .filter(s => sections[s].length > 0)
-            .map(s => `${header[s]}\n${sections[s].join('\n')}`)
-            .join('\n\n');
+        return [
+            ...(pinnedText ? [pinnedText] : []),
+            ...(['episodic', 'semantic'] as const)
+                .filter(s => sections[s].length > 0)
+                .map(s => `${header[s]}\n${sections[s].join('\n')}`),
+        ].join('\n\n');
     };
 }
 

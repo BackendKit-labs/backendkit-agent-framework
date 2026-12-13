@@ -6,6 +6,8 @@ export interface Episode {
     tags: string[];
     createdAt: Date;
     score?: number;
+    /** Kept whatever the retention and recalled first (SPEC-0052 F2). */
+    pinned?: boolean;
 }
 
 export interface Knowledge {
@@ -37,6 +39,11 @@ export interface MemoryStoreBackend {
     deleteOldest(keepNewest: number): void;
     deleteByIds(ids: string[]): void;
     count(): number;
+    /**
+     * Optional. Runs `fn` with the store fresh and no other writer in between (across processes for a shared store), so a
+     * check followed by a write holds: the pinned cap uses it (SPEC-0052 F2). Without it, the check sees this instance only.
+     */
+    exclusive?<T>(fn: () => T): T;
 }
 
 // ── Embedding / summarization ─────────────────────────────────────────────────
@@ -66,8 +73,10 @@ export interface SemanticConfig {
 }
 
 export interface RetentionConfig {
-    /** Maximum number of episodes to keep. Oldest are pruned when exceeded. */
+    /** Maximum number of episodes to keep, pinned ones not counted. The least relevant are pruned when exceeded; pinned ones never. */
     maxEpisodes?: number;
+    /** How many episodes may be pinned at once. Default 20; pinning past it fails (`MEMORY_PIN_LIMIT`). */
+    maxPinned?: number;
     /** Maximum number of semantic-memory entries (oldest are pruned). Default 5000; `Infinity` removes the cap. */
     maxKnowledge?: number;
     /**

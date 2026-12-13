@@ -10,7 +10,7 @@ describe('the memory system has no procedural tier', () => {
     it('offers the episodic and semantic tools, and no memory_learn_pattern', () => {
         const memory = createMemorySystem({ episodic: { provider: 'in-memory' }, semantic: { provider: 'in-memory' } });
         expect(memory.getTools().map((t) => t.name).sort()).toEqual(
-            ['memory_recall', 'memory_remember', 'memory_save_knowledge', 'memory_search_knowledge']);
+            ['memory_recall', 'memory_remember', 'memory_save_knowledge', 'memory_search_knowledge', 'memory_unpin']);
         expect('procedural' in memory).toBe(false);
     });
 

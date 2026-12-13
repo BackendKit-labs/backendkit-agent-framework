@@ -24,6 +24,8 @@ const COMPACT_MIN = 1_000;
 export class JsonFileStore implements MemoryStoreBackend {
     private records: Map<string, StoredRecord> | null = null;
     private logLines = 0;
+    /** True while `exclusive` runs: this store's own writes then hold the lock already. */
+    private holding = false;
 
     constructor(private readonly path: string) {
         mkdirSync(dirname(path), { recursive: true });
@@ -65,6 +67,24 @@ export class JsonFileStore implements MemoryStoreBackend {
 
     count(): number { return this.load().size; }
 
+    /**
+     * Runs `fn` holding the file's lock, with the records re-read from disk first: a check followed by a write (a cap)
+     * sees what other processes wrote, and no other process writes in between (SPEC-0052 F2).
+     */
+    exclusive<T>(fn: () => T): T {
+        if (this.holding) return fn();
+        return withFileLockSync(this.path, () => {
+            this.holding = true;
+            try {
+                const { map, lines, rewrite } = this.readDisk();
+                this.records = map;
+                this.logLines = lines;
+                if (rewrite) this.compactLocked();
+                return fn();
+            } finally { this.holding = false; }
+        });
+    }
+
     private remove(ids: string[]): void {
         const map = this.load();
         for (const id of ids) map.delete(id);
@@ -74,12 +94,15 @@ export class JsonFileStore implements MemoryStoreBackend {
     // Writes hold the file's lock (in the process and across processes, see file-lock), so that a compaction here never
     // rewrites the file over a line another process appended meanwhile (audit D-01).
     private append(lines: string, count = 1): void {
-        withFileLockSync(this.path, () => {
+        const write = () => {
             appendFileSync(this.path, lines + '\n');
             this.logLines += count;
             const live = this.load().size;
             if (this.logLines > Math.max(COMPACT_MIN, live * COMPACT_RATIO)) this.compactLocked();
-        });
+        };
+        // Inside `exclusive` the lock is already held (it is not reentrant).
+        if (this.holding) write();
+        else withFileLockSync(this.path, write);
     }
 
     /**

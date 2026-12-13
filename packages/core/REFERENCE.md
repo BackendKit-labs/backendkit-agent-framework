@@ -162,7 +162,7 @@ const payTool = defineTool({
 | `title` | Human-readable name | `title` |
 | `readOnly` | Mutates nothing. Implies `concurrencySafe`; cannot be combined with `destructive`. | `readOnlyHint` |
 | `destructive` | A write that cannot be undone from the outside. Cannot be `concurrencySafe`. | `destructiveHint` |
-| `ownState` | Writes only the agent's own state, in the process (its memory, its session). Never asks and runs with nobody to ask, like a read; does not imply `concurrencySafe`; cannot be combined with `readOnly` or `destructive`. `memory_remember` and `memory_save_knowledge` declare it. A direct tool server still requires `authorize` for it, and MCP `toolFacts` cannot declare it (SPEC-0049). | — |
+| `ownState` | Writes only the agent's own state, in the process (its memory, its session). Never asks and runs with nobody to ask, like a read; does not imply `concurrencySafe`; cannot be combined with `readOnly` or `destructive`. `memory_remember`, `memory_save_knowledge` and `memory_unpin` declare it. A direct tool server still requires `authorize` for it, and MCP `toolFacts` cannot declare it (SPEC-0049). | — |
 | `idempotent` | Same arguments again, no additional effect | `idempotentHint` |
 | `openWorld` | Talks to entities outside the system | `openWorldHint` |
 | `meta` | Free-form, never read by the engine | `_meta` |
@@ -812,6 +812,21 @@ for (const customer of ['acme', 'globex']) {
 - **The subject travels with the call.** With a function, every call's principal carries the subject it was for (`principal.subject`), the defaulted `identity.userId` too: the audit shows it, and an approved call (`runApproved`) runs with it whatever engine runs it later, even one with another `userId`. A call asked by a run with no subject runs with no memory: it never takes the `userId` of the engine that runs it. With an instance, only a declared subject is carried. An empty or blank subject is refused.
 - The history and the identity are still the engine's: a conversation per subject still needs its own engine (or `clearHistory` between subjects, as above).
 - With an instance, nothing changes: one memory for every run.
+
+### Pinned memories
+
+Some things must never be forgotten: an allergy, a "do not call", a regulatory restriction of a customer. Pin them (SPEC-0052 F2):
+
+```typescript
+memory.episodic.remember('Allergic to peanuts', ['allergy'], { pinned: true });
+memory.episodic.recallPinned();        // the pinned episodes, oldest first
+memory.episodic.unpin(id);             // it stays, as any other episode
+```
+
+- **Retention never removes them:** `maxEpisodes` counts and prunes only unpinned episodes, and a summary never folds a pinned one.
+- **They come first:** `defaultRetrieval` and `relevanceRetrieval` put a `## Pinned` section before what is relevant, whatever the task, without repeating them below (the default block still has its 5 relevant episodes besides). Within the budget (`memoryBudget`), what does not fit is said in one line (`- (2 more pinned memories do not fit)`); only a budget too small for even that line leaves the section out. In the default block only the pinned section keeps to the budget; its relevant and knowledge sections are as before. For a retrieval of your own, `pinnedSection(memory.episodic.recallPinned(), budget)` gives the same section. `relevanceRetrieval({ pinned: false })` leaves them out; `buildContextBlock(query)` without a budget shows them all.
+- **The model can pin:** `memory_remember` takes `pinned: true`, and `memory_unpin` takes the id shown next to a pinned memory. A pinned memory's line carries its id.
+- **There is a cap:** `retention.maxPinned`, default 20, per memory (per subject with a memory factory). Pinning past it throws (`code: 'MEMORY_PIN_LIMIT'`; the tool answers with that error code) and pins nothing: it never pushes another pinned memory out. The cap holds across processes sharing a JSON memory file: the check and the write run under the file's lock, on what every process wrote (a backend of your own can do the same with the optional `exclusive(fn)`).
 
 ### Which memory each agent gets
 

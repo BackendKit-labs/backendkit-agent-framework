@@ -98,7 +98,11 @@ describe('pinned memories (SPEC-0052 F2)', () => {
             const path = join(dir, 'episodes.json');
             const a = new EpisodicMemory({ provider: 'json', path }, { maxPinned: 1 });
             const b = new EpisodicMemory({ provider: 'json', path }, { maxPinned: 1 });
-            expect(b.count()).toBe(0);                       // b has loaded the file, empty
+            const c = new EpisodicMemory({ provider: 'json', path }, { maxPinned: 1 });
+            expect(b.count()).toBe(0);                       // b and c have loaded the file, empty
+            expect(c.count()).toBe(0);
+            const first = a.remember('P0 pin', [], { pinned: true });
+            expect(c.unpin(first)).toBe(true);               // c never re-read since: unpin itself sees a's pin
             const id = a.remember('P1 pin', [], { pinned: true });
             expect(() => b.remember('P2 pin', [], { pinned: true })).toThrow(/1 pinned memory/);
             expect(b.recallPinned().map(e => e.content)).toEqual(['P1 pin']);
@@ -119,6 +123,16 @@ describe('pinned memories (SPEC-0052 F2)', () => {
         expect(block.match(/cake order/g)).toHaveLength(5);
         const unbounded = await memory.buildContextBlock('cake');
         expect(unbounded.match(/cake rule/g)).toHaveLength(3);
+    });
+
+    it('relevanceRetrieval: a pinned line and the notice that fit exactly stay; one character less, the line gives way', async () => {
+        const memory = createMemorySystem();
+        memory.episodic.remember('a'.repeat(10), [], { pinned: true });
+        memory.episodic.remember('c'.repeat(300), [], { pinned: true });
+        const lineA = (await relevanceRetrieval()(ctx(memory, 'zzz', 10_000))).split('\n')[1]!;
+        const exact = `## Pinned\n${lineA}\n- (1 more pinned memory does not fit)`;
+        expect(await relevanceRetrieval()(ctx(memory, 'zzz', exact.length))).toBe(exact);
+        expect(await relevanceRetrieval()(ctx(memory, 'zzz', exact.length - 1))).toBe('## Pinned\n- (2 more pinned memories do not fit)');
     });
 
     it('relevanceRetrieval: a pinned line that fits exactly goes in', async () => {

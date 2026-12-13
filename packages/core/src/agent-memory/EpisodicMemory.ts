@@ -54,7 +54,7 @@ export class EpisodicMemory {
             if (options.pinned && this.pinnedRecords().length >= this.maxPinned) {
                 throw Object.assign(new Error(this.maxPinned === 0
                     ? 'Pinning is disabled (retention.maxPinned is 0).'
-                    : `There are already ${this.maxPinned} pinned ${this.maxPinned === 1 ? 'memory' : 'memories'}, the most allowed: unpin one before pinning another.`),
+                    : `The cap of ${this.maxPinned} pinned ${this.maxPinned === 1 ? 'memory' : 'memories'} is reached: unpin one before pinning another.`),
                 { code: 'MEMORY_PIN_LIMIT' });
             }
             const newId = randomUUID();

@@ -1,7 +1,7 @@
-export { MemorySystem, createMemorySystem } from './MemorySystem';
+export { MemorySystem, createMemorySystem, type MemoryFactory } from './MemorySystem';
 export { EpisodicMemory } from './EpisodicMemory';
 export { SemanticMemory } from './SemanticMemory';
-export { buildMemoryTools } from './tools';
+export { buildMemoryTools, buildSubjectMemoryTools } from './tools';
 export { InMemoryStore } from './stores/InMemoryStore';
 export { JsonFileStore } from './stores/JsonFileStore';
 export type {

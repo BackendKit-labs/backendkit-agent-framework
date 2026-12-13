@@ -391,7 +391,7 @@ export class AgentEngine {
      * The subject a run (or an approved call) declared (SPEC-0052). Async-scoped, not a field: what a run starts (a tool, a job, a
      * delegate) keeps its subject, and a `runApproved` beside a run keeps its own.
      */
-    private readonly subjectScope = new AsyncLocalStorage<string | undefined>();
+    private readonly subjectScope = new AsyncLocalStorage<{ subject: string | undefined; fallback: boolean }>();
     /** The memory the factory gave each subject, and the subject of each memory (two subjects never share one). */
     private readonly subjectMemories = new Map<string, MemorySystem>();
     private readonly memorySubjects = new WeakMap<MemorySystem, string>();
@@ -724,7 +724,7 @@ export class AgentEngine {
         try {
             // The subject's memory is resolved when the first prompt is built: a factory that fails, or that hands this subject the
             // memory of another, fails the run before the model is called.
-            await this.subjectScope.run(subject, () => this._run(input));
+            await this.subjectScope.run({ subject, fallback: true }, () => this._run(input));
         } finally {
             this.recorder = undefined;
             this.currentRunId = undefined;
@@ -738,7 +738,8 @@ export class AgentEngine {
 
     /** The subject of what runs now: the one the run (or the approved call) declared, else `identity.userId`. */
     private subjectOfRun(): string | undefined {
-        return this.subjectScope.getStore() ?? this.opts.identity?.userId;
+        const scope = this.subjectScope.getStore();
+        return scope?.subject ?? (scope?.fallback === false ? undefined : this.opts.identity?.userId);
     }
 
     /**
@@ -981,7 +982,8 @@ export class AgentEngine {
         if (!profile) throw new Error(`agent "${item.principal.agentId}" of approval "${approvalId}" is not registered`);
         if (!(await store.markExecuted(approvalId))) throw new Error(`approval "${approvalId}" was already executed`);
         // It runs for the subject of the run that asked for it (SPEC-0052), whatever run is going on now.
-        return this.subjectScope.run(item.principal.subject, () => this.runApprovedCall(item, item.outcome!, subject.call, profile));
+        // No fallback: a call stored without a subject has no memory, whatever `identity.userId` the engine that runs it has.
+        return this.subjectScope.run({ subject: item.principal.subject, fallback: false }, () => this.runApprovedCall(item, item.outcome!, subject.call, profile));
     }
 
     private runApprovedCall(
@@ -2346,7 +2348,7 @@ export class AgentEngine {
         const agentIdentity = this.identities.peek(agentId);
         // The subject the call is for: the declared one; with a memory per subject, also the default (`identity.userId`), so that a
         // stored approval and the audit keep it whatever engine runs the call later.
-        const subject = typeof this.opts.memorySystem === 'function' ? this.subjectOfRun() : this.subjectScope.getStore();
+        const subject = typeof this.opts.memorySystem === 'function' ? this.subjectOfRun() : this.subjectScope.getStore()?.subject;
         return {
             ...this.opts.identity,
             agentId,

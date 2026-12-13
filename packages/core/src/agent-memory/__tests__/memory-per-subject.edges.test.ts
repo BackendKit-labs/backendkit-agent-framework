@@ -107,6 +107,20 @@ describe('memory per subject: edges (SPEC-0052 F1)', () => {
     expect(h[0]!.sys).not.toContain('acme pays by transfer');
   });
 
+  it('E9 a call asked by a run with no subject runs without memory, whatever userId the engine that runs it has', async () => {
+    const note: ToolDefinition = { name: 'slow_note', description: '', parameters: { type: 'object' },
+      execute: async (_a, ctx) => { if (!ctx.advancedMemory) return 'NO MEMORY'; ctx.advancedMemory.episodic.remember('approved note'); return 'noted'; } };
+    const approvals = new MemoryApprovalStore();
+    const a = build({ boss: [{ tool_calls: [{ id: 'n', name: 'slow_note', args: {} }] }, { content: 'done' }] }, { tools: [note], policy: askOn('slow_note'), approvals });
+    await a.engine.run('note');
+    const [p] = await approvals.list({ status: 'pending' });
+    expect(p!.principal.subject).toBeUndefined();
+    await approve(approvals, p!.id);
+    const worker = build({ boss: [] }, { tools: [note], policy: askOn('slow_note'), approvals, identity: { userId: 'w' } });
+    await expect(worker.engine.runApproved(p!.id)).resolves.toBe('NO MEMORY');
+    expect(per('w').episodic.count()).toBe(0);
+  });
+
   it('E6 defaulted subject (identity.userId u-7) + runApproved on a worker engine with userId u-other', async () => {
     const note: ToolDefinition = { name: 'slow_note', description: '', parameters: { type: 'object' },
       execute: async (_a, ctx) => { if (!ctx.advancedMemory) return 'NO MEMORY'; ctx.advancedMemory.episodic.remember('approved note'); return 'noted'; } };

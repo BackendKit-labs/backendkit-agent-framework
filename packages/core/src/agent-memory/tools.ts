@@ -34,11 +34,30 @@ function memoryTools(tiers: (ctx: ExecutionContext) => MemoryTiers): ToolDefinit
             input: z.object({
                 content: z.string().describe('What to remember'),
                 tags:    z.array(z.string()).default([]).describe('Optional tags (e.g. ["deploy", "error", "pr-123"])'),
+                pinned:  z.boolean().default(false).describe('Pin it: never pruned and always in context. Only for what must never be forgotten (an allergy, a "do not call"); there is a cap.'),
             }),
-            execute: async ({ content, tags }, ctx) => {
+            execute: async ({ content, tags, pinned }, ctx) => {
                 const { episodic } = tiers(ctx);
-                const id = episodic.remember(content, tags);
-                return `Stored in episodic memory (id: ${id}). Total episodes: ${episodic.count()}.`;
+                let id: string;
+                try { id = episodic.remember(content, tags, { pinned }); }
+                catch (err) {
+                    if ((err as { code?: unknown }).code === 'MEMORY_PIN_LIMIT') throw new ToolError('MEMORY_PIN_LIMIT', (err as Error).message);
+                    throw err;
+                }
+                return pinned
+                    ? `Pinned in episodic memory (id: ${id}). Pinned: ${episodic.recallPinned().length} of ${episodic.maxPinned}.`
+                    : `Stored in episodic memory (id: ${id}). Total episodes: ${episodic.count()}.`;
+            },
+        }),
+
+        defineTool({
+            name: 'memory_unpin',
+            ownState: true,          // it changes only this agent's memory (SPEC-0049): no approval
+            description: 'Unpin a pinned memory by its id (shown next to it). It stays in memory as any other.',
+            input: z.object({ id: z.string().describe('The id of the pinned memory') }),
+            execute: async ({ id }, ctx) => {
+                if (!tiers(ctx).episodic.unpin(id)) throw new ToolError('MEMORY_NOT_PINNED', `No pinned memory has the id "${id}".`);
+                return `Unpinned ${id}.`;
             },
         }),
 
@@ -55,7 +74,7 @@ function memoryTools(tiers: (ctx: ExecutionContext) => MemoryTiers): ToolDefinit
                 const episodes = tiers(ctx).episodic.recall(query, limit);
                 if (episodes.length === 0) return 'No relevant episodes found.';
                 return episodes.map(e =>
-                    `[${e.createdAt.toISOString().slice(0, 10)}${e.tags.length ? ` #${e.tags.join(' #')}` : ''}] ${e.content}`
+                    `[${e.createdAt.toISOString().slice(0, 10)}${e.tags.length ? ` #${e.tags.join(' #')}` : ''}] ${e.content}${e.pinned ? ` (pinned, id: ${e.id})` : ''}`
                 ).join('\n');
             },
         }),

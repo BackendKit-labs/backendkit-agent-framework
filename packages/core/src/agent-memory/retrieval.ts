@@ -7,6 +7,7 @@
  */
 import type { AgentProfile } from '../types';
 import type { MemorySystem } from './MemorySystem';
+import { episodeLine } from './EpisodicMemory';
 
 export interface MemoryRetrievalContext {
     /** The agent the prompt is for. */
@@ -55,8 +56,14 @@ export interface RelevanceRetrievalOptions {
     budget?: number;
     /** Which memory to look in. Default both. */
     sources?: Array<'episodic' | 'semantic'>;
+    /**
+     * Pinned episodes first, whatever the task, before what is relevant (SPEC-0052 F2). Default true (when `sources`
+     * includes episodic). What does not fit in the budget is said in one line, never left out silently.
+     */
+    pinned?: boolean;
 }
 
+const PINNED_HEADER = '## Pinned';
 const KEYWORD_MIN = 0.2;
 const EMBEDDING_MIN = 0.3;
 /** How many knowledge entries a semantic search returns before the threshold and the budget pick from them. */
@@ -80,6 +87,8 @@ export function relevanceRetrieval(options: RelevanceRetrievalOptions = {}): Mem
             : mode === 'task' || task === userRequest ? [[task, 1]]
             : [[task, taskWeight], [userRequest, 1 - taskWeight]];
 
+        const pinned = sources.has('episodic') && options.pinned !== false ? memory.episodic.recallPinned() : [];
+        const pinnedIds = new Set(pinned.map(e => e.id));
         const scores = new Map<string, Candidate>();
         const add = (c: Omit<Candidate, 'score'>, score: number, weight: number) => {
             const prev = scores.get(c.id);
@@ -89,6 +98,7 @@ export function relevanceRetrieval(options: RelevanceRetrievalOptions = {}): Mem
         for (const [q, weight] of queries) {
             if (sources.has('episodic')) {
                 for (const e of memory.episodic.rank(q)) {
+                    if (pinnedIds.has(e.id)) continue;   // already in, first
                     const date = e.createdAt.toISOString().slice(0, 10);
                     const tags = e.tags.length ? ` [${e.tags.join(', ')}]` : '';
                     add({ id: `e:${e.id}`, source: 'episodic', line: `- ${date}${tags}: ${e.content}`, embedded: false }, e.score ?? 0, weight);
@@ -108,7 +118,24 @@ export function relevanceRetrieval(options: RelevanceRetrievalOptions = {}): Mem
         const limit = options.budget ?? budget;
         const sections: Record<Candidate['source'], string[]> = { episodic: [], semantic: [] };
         const header = { episodic: '## Relevant Past Experiences', semantic: '## Relevant Knowledge' };
+        // Pinned first: whole lines while they fit, and a line saying how many did not.
+        const pinnedLines: string[] = [];
         let used = 0;
+        if (pinned.length > 0) {
+            const notice = (n: number) => `- (${n} more pinned ${n === 1 ? 'memory does' : 'memories do'} not fit)`;
+            let cost = PINNED_HEADER.length;
+            for (const e of pinned) {
+                const line = episodeLine(e);
+                if (cost + line.length + 1 <= limit) { pinnedLines.push(line); cost += line.length + 1; }
+            }
+            let skipped = pinned.length - pinnedLines.length;
+            while (skipped > 0 && pinnedLines.length > 0 && cost + notice(skipped).length + 1 > limit) {
+                cost -= pinnedLines.pop()!.length + 1;
+                skipped++;
+            }
+            if (skipped > 0 && cost + notice(skipped).length + 1 <= limit) { pinnedLines.push(notice(skipped)); cost += notice(skipped).length + 1; }
+            if (pinnedLines.length > 0) used = cost;
+        }
         const recalled: string[] = [];
         // The block is `header\nline\nline` per section, sections joined by a blank line: each line costs its length + 1,
         // and opening a section costs its header + 2 for the blank line when another section is already in.
@@ -122,10 +149,12 @@ export function relevanceRetrieval(options: RelevanceRetrievalOptions = {}): Mem
         }
         memory.episodic.markRecalled(recalled);
 
-        return (['episodic', 'semantic'] as const)
-            .filter(s => sections[s].length > 0)
-            .map(s => `${header[s]}\n${sections[s].join('\n')}`)
-            .join('\n\n');
+        return [
+            ...(pinnedLines.length > 0 ? [`${PINNED_HEADER}\n${pinnedLines.join('\n')}`] : []),
+            ...(['episodic', 'semantic'] as const)
+                .filter(s => sections[s].length > 0)
+                .map(s => `${header[s]}\n${sections[s].join('\n')}`),
+        ].join('\n\n');
     };
 }
 

@@ -1,7 +1,7 @@
 # SPEC-0052: la memoria es de un sujeto, no de un engine
 
 **Fecha:** 2026-12-12
-**Estado:** **F0 aprobada** por el autor (2026-12-12), con las propuestas de §5. F1 implementada.
+**Estado:** **F0 aprobada** por el autor (2026-12-12), con las propuestas de §5. F1 implementada (#447). F2 implementada.
 **ADR:** [ADR-0012](../adr/0012-la-memoria-es-de-un-sujeto.md) (opción A: una fábrica de memoria por sujeto).
 **Depende de:** `packages/core/src/agent-memory`, `createBaseEngine({ memorySystem, memoryRetrieval })` (SPEC-0048), `ownState` (SPEC-0049).
 
@@ -42,7 +42,8 @@ Los escenarios son de varios tipos de agente, no solo de chat:
 - **Lo fijado no se poda**: ni `maxEpisodes`, ni el resumen, ni la curva de olvido lo tocan.
 - **Se recupera primero**: las recuperaciones del framework ponen lo fijado del sujeto antes que lo relevante, dentro del presupuesto. Lo fijado que no cabe se dice («N recuerdos fijados más no caben»), no se calla.
 - **Tope por sujeto** (`retention.maxPinned`, por defecto 20). Fijar más allá del tope es un error que la tool le devuelve al modelo; no desplaza en silencio a otro fijado.
-- `episodic.unpin(id)` y la tool `memory_unpin`.
+- `episodic.unpin(id)` y la tool `memory_unpin` (la línea de un recuerdo fijado lleva su id para poder soltarlo).
+- `relevanceRetrieval({ pinned: false })` los deja fuera; `noRetrieval` no pone nada, tampoco lo fijado.
 
 ### 3.3 Almacén asíncrono (F3)
 - `MemoryStoreBackend` pasa a devolver promesas. `EpisodicMemory` y `SemanticMemory` pasan a ser asíncronas (`recall`, `remember`, `count`…).

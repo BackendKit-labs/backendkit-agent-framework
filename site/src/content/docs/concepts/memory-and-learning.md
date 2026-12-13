@@ -51,6 +51,8 @@ const askBeforeMemory: ToolPolicy = {
 
 **A memory per subject.** An agent that works for many customers, repositories or devices gives each its own memory: pass `memorySystem` a function, `(subject) => createMemorySystem({ ... })`, and say on each run for whom it works, `engine.run(input, { subject: 'acme' })`. One engine can then go through 200 customers in a night without mixing what it remembers of each; the next night, each customer's memory is there for that customer only. The subject is set by your code, never by the model; without one (and without `identity.userId`) the run has no memory. See the core reference, "A memory per subject".
 
+**What must never be forgotten.** Pin it: `memory_remember` with `pinned: true` (or `episodic.remember(text, tags, { pinned: true })` from code). A pinned memory is never pruned by retention or folded into a summary, and it goes first into the prompt, whatever the task. There is a cap (`retention.maxPinned`, 20 by default): past it, pinning fails instead of pushing another out. See the core reference, "Pinned memories".
+
 **Which memory each agent sees.** By default every agent of a run gets the memories that match what the user asked. You can change that per agent with `memoryRetrieval`, a function that receives the agent and its own task: a sub-agent asked to "check clause 7" can get what matches clause 7, a deterministic agent can get nothing (`noRetrieval`). `relevanceRetrieval` gives each agent only what matches its task above a threshold and within a character budget, and `combineRetrieval` chains several (the latest of a session, then what is relevant). See the core reference, "Which memory each agent gets".
 
 ## Learning

@@ -1,5 +1,5 @@
 import type { ToolDefinition } from '../types';
-import { EpisodicMemory } from './EpisodicMemory';
+import { EpisodicMemory, episodeLine } from './EpisodicMemory';
 import { SemanticMemory } from './SemanticMemory';
 import { buildMemoryTools } from './tools';
 import type { MemorySystemConfig } from './types';
@@ -39,14 +39,17 @@ export class MemorySystem {
     async buildContextBlock(query: string): Promise<string> {
         const parts: string[] = [];
 
-        const recent = this.episodic.recall(query, 5);
+        // What must not be forgotten goes first, whatever the query (SPEC-0052 F2).
+        const pinned = this.episodic.recallPinned();
+        if (pinned.length > 0) {
+            parts.push('## Pinned');
+            for (const e of pinned) parts.push(episodeLine(e));
+        }
+
+        const recent = this.episodic.recall(query, 5).filter(e => !e.pinned);
         if (recent.length > 0) {
             parts.push('## Relevant Past Experiences');
-            for (const e of recent) {
-                const date = e.createdAt.toISOString().slice(0, 10);
-                const tagStr = e.tags.length ? ` [${e.tags.join(', ')}]` : '';
-                parts.push(`- ${date}${tagStr}: ${e.content}`);
-            }
+            for (const e of recent) parts.push(episodeLine(e));
         }
 
         const knowledge = await this.semantic.search(query, 3);

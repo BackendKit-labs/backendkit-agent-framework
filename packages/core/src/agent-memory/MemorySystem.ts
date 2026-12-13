@@ -1,5 +1,5 @@
 import type { ToolDefinition } from '../types';
-import { EpisodicMemory, episodeLine } from './EpisodicMemory';
+import { EpisodicMemory, episodeLine, pinnedSection } from './EpisodicMemory';
 import { SemanticMemory } from './SemanticMemory';
 import { buildMemoryTools } from './tools';
 import type { MemorySystemConfig } from './types';
@@ -36,17 +36,15 @@ export class MemorySystem {
      * Build a markdown context block combining relevant memories from both tiers.
      * Inject the result into agent system prompts for in-context retrieval.
      */
-    async buildContextBlock(query: string): Promise<string> {
+    async buildContextBlock(query: string, options: { budget?: number } = {}): Promise<string> {
         const parts: string[] = [];
 
-        // What must not be forgotten goes first, whatever the query (SPEC-0052 F2).
-        const pinned = this.episodic.recallPinned();
-        if (pinned.length > 0) {
-            parts.push('## Pinned');
-            for (const e of pinned) parts.push(episodeLine(e));
-        }
+        // What must not be forgotten goes first, whatever the query, within the budget (SPEC-0052 F2).
+        const pinned = pinnedSection(this.episodic.recallPinned(), options.budget ?? Infinity);
+        if (pinned) parts.push(pinned);
 
-        const recent = this.episodic.recall(query, 5).filter(e => !e.pinned);
+        // Five relevant ones besides the pinned, which are already above.
+        const recent = this.episodic.recall(query, 5, { pinned: false });
         if (recent.length > 0) {
             parts.push('## Relevant Past Experiences');
             for (const e of recent) parts.push(episodeLine(e));

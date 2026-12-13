@@ -824,9 +824,9 @@ memory.episodic.unpin(id);             // it stays, as any other episode
 ```
 
 - **Retention never removes them:** `maxEpisodes` counts and prunes only unpinned episodes, and a summary never folds a pinned one.
-- **They come first:** `defaultRetrieval` and `relevanceRetrieval` put a `## Pinned` section before what is relevant, whatever the task, without repeating them below. Within a budget, what does not fit is said in one line (`- (2 more pinned memories do not fit)`), never dropped silently. `relevanceRetrieval({ pinned: false })` leaves them out.
+- **They come first:** `defaultRetrieval` and `relevanceRetrieval` put a `## Pinned` section before what is relevant, whatever the task, without repeating them below (the default block still has its 5 relevant episodes besides). Within the budget (`memoryBudget`), what does not fit is said in one line (`- (2 more pinned memories do not fit)`); only a budget too small for even that line leaves the section out. `relevanceRetrieval({ pinned: false })` leaves them out; `buildContextBlock(query)` without a budget shows them all.
 - **The model can pin:** `memory_remember` takes `pinned: true`, and `memory_unpin` takes the id shown next to a pinned memory. A pinned memory's line carries its id.
-- **There is a cap:** `retention.maxPinned`, default 20, per memory (per subject with a memory factory). Pinning past it throws (`code: 'MEMORY_PIN_LIMIT'`; the tool answers with that error code) and pins nothing: it never pushes another pinned memory out.
+- **There is a cap:** `retention.maxPinned`, default 20, per memory (per subject with a memory factory). Pinning past it throws (`code: 'MEMORY_PIN_LIMIT'`; the tool answers with that error code) and pins nothing: it never pushes another pinned memory out. The cap holds across processes sharing a JSON memory file: the check and the write run under the file's lock, on what every process wrote (a backend of your own can do the same with the optional `exclusive(fn)`).
 
 ### Which memory each agent gets
 

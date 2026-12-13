@@ -39,6 +39,11 @@ export interface MemoryStoreBackend {
     deleteOldest(keepNewest: number): void;
     deleteByIds(ids: string[]): void;
     count(): number;
+    /**
+     * Optional. Runs `fn` with the store fresh and no other writer in between (across processes for a shared store), so a
+     * check followed by a write holds: the pinned cap uses it (SPEC-0052 F2). Without it, the check sees this instance only.
+     */
+    exclusive?<T>(fn: () => T): T;
 }
 
 // ── Embedding / summarization ─────────────────────────────────────────────────

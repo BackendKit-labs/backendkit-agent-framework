@@ -7,7 +7,7 @@
  */
 import type { AgentProfile } from '../types';
 import type { MemorySystem } from './MemorySystem';
-import { episodeLine } from './EpisodicMemory';
+import { pinnedSection } from './EpisodicMemory';
 
 export interface MemoryRetrievalContext {
     /** The agent the prompt is for. */
@@ -32,7 +32,7 @@ export const DEFAULT_MEMORY_BUDGET = 4_000;
  * The engine's behaviour before SPEC-0048 and still its default: the memory system's block for the user's request
  * (`buildContextBlock`), the same for every agent of the run. The engine computes it once per run, not once per agent.
  */
-export const defaultRetrieval: MemoryRetrieval = ({ memory, userRequest }) => memory.buildContextBlock(userRequest);
+export const defaultRetrieval: MemoryRetrieval = ({ memory, userRequest, budget }) => memory.buildContextBlock(userRequest, { budget });
 
 /** No memory in the prompt. The agent can still look things up with the memory tools when it decides to. */
 export const noRetrieval: MemoryRetrieval = async () => '';
@@ -63,7 +63,6 @@ export interface RelevanceRetrievalOptions {
     pinned?: boolean;
 }
 
-const PINNED_HEADER = '## Pinned';
 const KEYWORD_MIN = 0.2;
 const EMBEDDING_MIN = 0.3;
 /** How many knowledge entries a semantic search returns before the threshold and the budget pick from them. */
@@ -118,24 +117,9 @@ export function relevanceRetrieval(options: RelevanceRetrievalOptions = {}): Mem
         const limit = options.budget ?? budget;
         const sections: Record<Candidate['source'], string[]> = { episodic: [], semantic: [] };
         const header = { episodic: '## Relevant Past Experiences', semantic: '## Relevant Knowledge' };
-        // Pinned first: whole lines while they fit, and a line saying how many did not.
-        const pinnedLines: string[] = [];
-        let used = 0;
-        if (pinned.length > 0) {
-            const notice = (n: number) => `- (${n} more pinned ${n === 1 ? 'memory does' : 'memories do'} not fit)`;
-            let cost = PINNED_HEADER.length;
-            for (const e of pinned) {
-                const line = episodeLine(e);
-                if (cost + line.length + 1 <= limit) { pinnedLines.push(line); cost += line.length + 1; }
-            }
-            let skipped = pinned.length - pinnedLines.length;
-            while (skipped > 0 && pinnedLines.length > 0 && cost + notice(skipped).length + 1 > limit) {
-                cost -= pinnedLines.pop()!.length + 1;
-                skipped++;
-            }
-            if (skipped > 0 && cost + notice(skipped).length + 1 <= limit) { pinnedLines.push(notice(skipped)); cost += notice(skipped).length + 1; }
-            if (pinnedLines.length > 0) used = cost;
-        }
+        // Pinned first, within the budget (whole lines, and a line saying how many did not fit).
+        const pinnedText = pinnedSection(pinned, limit);
+        let used = pinnedText.length;
         const recalled: string[] = [];
         // The block is `header\nline\nline` per section, sections joined by a blank line: each line costs its length + 1,
         // and opening a section costs its header + 2 for the blank line when another section is already in.
@@ -150,7 +134,7 @@ export function relevanceRetrieval(options: RelevanceRetrievalOptions = {}): Mem
         memory.episodic.markRecalled(recalled);
 
         return [
-            ...(pinnedLines.length > 0 ? [`${PINNED_HEADER}\n${pinnedLines.join('\n')}`] : []),
+            ...(pinnedText ? [pinnedText] : []),
             ...(['episodic', 'semantic'] as const)
                 .filter(s => sections[s].length > 0)
                 .map(s => `${header[s]}\n${sections[s].join('\n')}`),

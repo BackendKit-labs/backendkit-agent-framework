@@ -1,4 +1,7 @@
 /** Pinned memories: retention and summaries never remove them, they come first, and there is a cap (SPEC-0052 F2). */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createMemorySystem } from '../MemorySystem';
 import { EpisodicMemory } from '../EpisodicMemory';
 import { defaultRetrieval, relevanceRetrieval } from '../retrieval';
@@ -87,6 +90,75 @@ describe('pinned memories (SPEC-0052 F2)', () => {
         const memory = createMemorySystem();
         memory.episodic.remember('allergic to peanuts', [], { pinned: true });
         expect(await relevanceRetrieval({ pinned: false })(ctx(memory, 'cake'))).toBe('');
+    });
+
+    it('the cap holds across processes: a store loaded before another process pinned sees that pin', () => {
+        const dir = mkdtempSync(join(tmpdir(), 'pinned-'));
+        try {
+            const path = join(dir, 'episodes.json');
+            const a = new EpisodicMemory({ provider: 'json', path }, { maxPinned: 1 });
+            const b = new EpisodicMemory({ provider: 'json', path }, { maxPinned: 1 });
+            expect(b.count()).toBe(0);                       // b has loaded the file, empty
+            const id = a.remember('P1 pin', [], { pinned: true });
+            expect(() => b.remember('P2 pin', [], { pinned: true })).toThrow(/1 pinned memory/);
+            expect(b.recallPinned().map(e => e.content)).toEqual(['P1 pin']);
+            expect(b.unpin(id)).toBe(true);
+            expect(a.recallPinned()).toEqual([]);
+            a.remember('P2 pin', [], { pinned: true });
+            expect(new EpisodicMemory({ provider: 'json', path }).recallPinned().map(e => e.content)).toEqual(['P2 pin']);
+        } finally { rmSync(dir, { recursive: true, force: true }); }
+    });
+
+    it('the default block: pinned within the budget, said when they do not fit, never repeated below, and still 5 relevant ones', async () => {
+        const memory = createMemorySystem();
+        for (let i = 0; i < 3; i++) memory.episodic.remember(`cake rule ${i} ${'z'.repeat(400)}`, [], { pinned: true });
+        for (let i = 0; i < 6; i++) memory.episodic.remember(`cake order ${i}`);
+        const block = await defaultRetrieval(ctx(memory, 'cake', 1_000));
+        expect(block.match(/cake rule/g)).toHaveLength(2);
+        expect(block).toMatch(/1 more pinned memory does not fit/);
+        expect(block.match(/cake order/g)).toHaveLength(5);
+        const unbounded = await memory.buildContextBlock('cake');
+        expect(unbounded.match(/cake rule/g)).toHaveLength(3);
+    });
+
+    it('relevanceRetrieval: a pinned line that fits exactly goes in', async () => {
+        const memory = createMemorySystem();
+        memory.episodic.remember('exactly', [], { pinned: true });
+        const full = await relevanceRetrieval()(ctx(memory, 'zzz'));
+        expect(await relevanceRetrieval()(ctx(memory, 'zzz', full.length))).toBe(full);
+        expect(await relevanceRetrieval()(ctx(memory, 'zzz', full.length - 1))).not.toContain('exactly');
+    });
+
+    it('memory_unpin through the engine unpins by the id shown in the prompt', async () => {
+        const memory = createMemorySystem();
+        const id = memory.episodic.remember('allergic to peanuts', [], { pinned: true });
+        const agent: AgentProfile = { ...testAgent, id: 'a', allowedTools: ['memory_unpin'], delegatesTo: [] };
+        const systems: string[] = [];
+        const scripted = createScriptedProvider([{ tool_calls: [{ id: '1', name: 'memory_unpin', args: { id } }] }, { tool_calls: [{ id: '2', name: 'memory_unpin', args: { id } }] }, { content: 'done' }]);
+        const provider = { async chat(messages, t, cb, ...rest) { systems.push(String(messages.find(m => m.role === 'system')?.content ?? '')); return scripted.chat(messages, t, cb, ...rest); } } as LLMProvider;
+        const { transport, events } = createMockTransport();
+        const engine = createBaseEngine({ requireAgentIdentity: false, providers: { mock: provider }, defaultProvider: 'mock',
+            agents: [agent], defaultAgent: 'a', transport, workingDir: process.cwd(), iterationMode: 'auto', memorySystem: memory });
+        await engine.run('forget the pin');
+        expect(systems[0]).toContain(`(id: ${id})`);
+        const results = events.filter(e => e.type === 'tool_result') as Array<{ preview: string; error_code?: string }>;
+        expect(results[0]!.preview).toContain('Unpinned');
+        expect(results[1]!.error_code).toBe('MEMORY_NOT_PINNED');
+        expect(memory.episodic.recallPinned()).toEqual([]);
+        expect(memory.episodic.count()).toBe(1);
+    });
+
+    it('unpinning counts against maxEpisodes again at once', () => {
+        const episodic = new EpisodicMemory({}, { maxEpisodes: 2 });
+        const id = episodic.remember('pinned one', [], { pinned: true });
+        episodic.remember('a'); episodic.remember('b');
+        expect(episodic.count()).toBe(3);
+        episodic.unpin(id);
+        expect(episodic.count()).toBe(2);
+    });
+
+    it('maxPinned 0 disables pinning, and says so', () => {
+        expect(() => new EpisodicMemory({}, { maxPinned: 0 }).remember('x', [], { pinned: true })).toThrow(/disabled/);
     });
 
     it('the model pins through memory_remember, past the cap it gets MEMORY_PIN_LIMIT, and memory_unpin frees one', async () => {

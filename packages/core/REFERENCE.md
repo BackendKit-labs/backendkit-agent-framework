@@ -809,7 +809,7 @@ for (const customer of ['acme', 'globex']) {
 - **The subject is what `run(input, { subject })` declares**, else `identity.userId`. The model never chooses or changes it; sub-agents, the tools of the run (`ctx.advancedMemory`) and its memory block use the same one.
 - **With a function and no subject, the run has no memory:** the memory tools answer `MEMORY_NO_SUBJECT` and no block goes into the prompt. No default subject is made up, since it would mix everyone in it.
 - **Each subject needs its own instance.** A function that returns for one subject the memory it gave another fails the run. If you build the path from the subject, make sure it is a safe file name: the engine does not check it.
-- **An approved call** (`runApproved`) runs with the subject of the run that asked for it. The audit event carries it (`principal.subject`).
+- **The subject travels with the call.** With a function, every call's principal carries the subject it was for (`principal.subject`), the defaulted `identity.userId` too: the audit shows it, and an approved call (`runApproved`) runs with it whatever engine runs it later, even one with another `userId`. With an instance, only a declared subject is carried. An empty or blank subject is refused.
 - The history and the identity are still the engine's: a conversation per subject still needs its own engine (or `clearHistory` between subjects, as above).
 - With an instance, nothing changes: one memory for every run.
 

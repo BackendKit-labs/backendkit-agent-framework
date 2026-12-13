@@ -703,7 +703,7 @@ export class AgentEngine {
      */
     async run(input: string, options: { runId?: string; subject?: string } = {}): Promise<RunResult> {
         const subject = options.subject;
-        if (subject !== undefined && (typeof subject !== 'string' || subject.length === 0)) {
+        if (subject !== undefined && (typeof subject !== 'string' || subject.trim().length === 0)) {
             throw new TypeError('run: subject must be a non-empty string');
         }
         // Serialize concurrent calls — messages, currentAgentId, and other fields are
@@ -736,6 +736,11 @@ export class AgentEngine {
         return recorder.result(this.aborted, runId, this.settledAnswer);
     }
 
+    /** The subject of what runs now: the one the run (or the approved call) declared, else `identity.userId`. */
+    private subjectOfRun(): string | undefined {
+        return this.subjectScope.getStore() ?? this.opts.identity?.userId;
+    }
+
     /**
      * The memory of what runs now (SPEC-0052): the engine's instance; or, with a factory, the memory of the subject the run (or the
      * approved call) declared, else of `identity.userId`. With a factory and no subject, none: no subject is invented.
@@ -743,7 +748,7 @@ export class AgentEngine {
     private memoryOfRun(): MemorySystem | undefined {
         const source = this.opts.memorySystem;
         if (typeof source !== 'function') return source;
-        const subject = this.subjectScope.getStore() ?? this.opts.identity?.userId;
+        const subject = this.subjectOfRun();
         if (subject === undefined) return undefined;
         const known = this.subjectMemories.get(subject);
         if (known) return known;
@@ -1323,7 +1328,9 @@ export class AgentEngine {
         // Outside a run (consultAgent before any run) there is no user request: the default block is empty, as before.
         if (this.userRequest === undefined && retrieval === defaultRetrieval) return Promise.resolve('');
         const userRequest = this.userRequest ?? task;
-        const key = retrieval === defaultRetrieval ? `default\u0000${userRequest}` : `${profile!.id}\u0000${task}`;
+        // With a memory per subject the block is of that subject: a call outside the run (an approved call, consultAgent) may be of another.
+        const of = typeof this.opts.memorySystem === 'function' ? `${this.subjectOfRun()}\u0001` : '';
+        const key = of + (retrieval === defaultRetrieval ? `default\u0000${userRequest}` : `${profile!.id}\u0000${task}`);
         let block = this.memoryBlocks.get(key);
         if (!block) {
             const agent = profile ?? this.getCurrentProfile();
@@ -2337,7 +2344,9 @@ export class AgentEngine {
     /** The principal of a call: this engine's identity, the executing agent and its delegation chain. */
     private principalFor(agentId: string, chain?: string[]): Principal {
         const agentIdentity = this.identities.peek(agentId);
-        const subject = this.subjectScope.getStore();
+        // The subject the call is for: the declared one; with a memory per subject, also the default (`identity.userId`), so that a
+        // stored approval and the audit keep it whatever engine runs the call later.
+        const subject = typeof this.opts.memorySystem === 'function' ? this.subjectOfRun() : this.subjectScope.getStore();
         return {
             ...this.opts.identity,
             agentId,

@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.59.0 (2026-12-13)
+
+**La memoria es de un sujeto, y lo crítico no se olvida** (ADR-0012, SPEC-0052 F1 #447 y F2 #448). Es un minor de `agent-core`: ver la guía de migración, «A memory per subject and pinned memories».
+- **Memoria por sujeto (F1).** `memorySystem` acepta una función `(subject) => MemorySystem`. Un engine sirve a muchos clientes, repositorios o dispositivos sin mezclar lo que recuerda de cada uno.
+  - El sujeto lo declara el run, `run(input, { subject })`; si no, es `identity.userId`. Nunca lo elige el modelo. Sin sujeto, el run no tiene memoria (`MEMORY_NO_SUBJECT`).
+  - Llega a las tools (`ctx.advancedMemory`), a los sub-agentes, al bloque de memoria, a las llamadas aprobadas más tarde (`runApproved`, con el sujeto guardado en la solicitud) y a la auditoría (`principal.subject`).
+- **Recuerdos fijados (F2).** `memory_remember` acepta `pinned: true`.
+  - Lo fijado no lo poda `maxEpisodes` (que ya solo cuenta lo no fijado) ni lo absorbe un resumen.
+  - Va primero en el prompt, en una sección `## Pinned`, dentro del presupuesto y diciendo cuántos no caben.
+  - Tope `retention.maxPinned` (20 por defecto, por sujeto): pasarlo devuelve `MEMORY_PIN_LIMIT` y no desplaza a ningún otro. El tope se cumple también entre procesos que comparten el fichero JSON.
+  - `memory_unpin` / `episodic.unpin(id)` sueltan uno.
+- **ADR-0013 y ADR-0014** aceptados: una acción aprobada más tarde reanuda el trabajo que la pidió (pendiente de spec); lo aprendido solo restringe.
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-core` | 0.57.0 | Memoria por sujeto; recuerdos fijados; `memory_unpin`; `MemoryStoreBackend.exclusive` |
+| `agent-coding` | 0.33.5 | Sus agentes tienen `memory_unpin`; core `>=0.57.0 <0.58.0` |
+| `agent-enterprise` | 0.13.4 | Rango de core hasta 0.57 |
+| `agent-web` | 0.7.5 | Rango de core hasta 0.57 |
+| `mcp-server` | 0.19.26 | Rango de core hasta 0.57 |
+| `agent-providers` | 0.3.27 | Rango de core hasta 0.57 |
+| `agent-sandbox` | 0.2.5 | Rango de core hasta 0.57 |
+| `agent-testkit` | 0.1.29 | Rango de core hasta 0.57 |
+| `agent-otel` | 0.1.31 | Rango de core hasta 0.57 |
+| `agent-usage` | 0.1.8 | Rango de core hasta 0.57 |
+| `agent-mandates` | 0.1.19 | Rango de core hasta 0.57 |
+| `agent-flow-queue` | 0.1.18 | Rango de core hasta 0.57 |
+| `agent-flow-sql` | 0.1.13 | Rango de core hasta 0.57 |
+| `document-extract` | 0.1.24 | Rango de core hasta 0.57 |
+| `aval-tools` | 0.1.38 | Rango de core hasta 0.57 |
+| `create-bk-agent` | 0.24.18 | Plantillas en core `^0.57.0` |
+
 ## v0.58.0 (2026-12-12)
 
 **El agente aprende de lo que hace, nunca de un prompt** (SPEC-0051 F1, #445). Es un minor de `agent-core`: ver la guía de migración, «Lessons only from structured facts».

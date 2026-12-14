@@ -10,6 +10,17 @@ Before 1.0, a minor bump is a breaking one: `^0.39.0` does not cover `0.40.0`. T
 2. Run `tsc`, then **run your tests**. The compiler catches renamed imports; it does not catch [a change of behavior](#validation-throws-since-agent-core-034).
 :::
 
+## A memory per subject and pinned memories (agent-core 0.57)
+
+Nothing you use today stops working; a few things you may check against do change (SPEC-0052).
+
+- **A memory tool more:** with a `memorySystem`, `memory_unpin` is registered beside the other four. A test that lists the engine's tools sees it. agent-coding gives it to its agents.
+- **`memory_remember` takes `pinned`** (default false). `maxEpisodes` now counts only unpinned episodes; without pins nothing changes.
+- **The default memory block** starts with a `## Pinned` section when there are pinned episodes, and `buildContextBlock(query, { budget })` takes the budget for it.
+- **`Principal` and the audit event** may carry `subject`: when the run declares one (`run(input, { subject })`), and, with a memory function, the subject the memory was for.
+- **A backend of your own** (`MemoryStoreBackend`) may add `exclusive(fn)` so the pinned cap holds across processes; without it the cap is checked against that instance only.
+- **New, optional:** `memorySystem` accepts `(subject) => MemorySystem`, a memory per customer, repository or device. See the core reference, "A memory per subject" and "Pinned memories".
+
 ## Lessons only from structured facts (agent-core 0.56)
 
 The agent learns from the results of what it does, never from a prompt (SPEC-0051). A learned lesson no longer carries the `detail` or the `situation` of its experiences: they may hold what someone wrote to the agent.

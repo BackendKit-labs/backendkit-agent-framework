@@ -12,7 +12,8 @@
   },
   "files": [
     "dist/",
-    "README.md"
+    "README.md",
+    "NOTICE"
   ],
   "scripts": {
     "prebuild": "node ../../scripts/clean-dist.mjs",
@@ -40,7 +41,7 @@
     "url": "git+https://github.com/BackendKit-labs/backendkit-agent-framework.git",
     "directory": "packages/mandates"
   },
-  "license": "MIT",
+  "license": "Apache-2.0",
   "publishConfig": {
     "access": "public"
   }

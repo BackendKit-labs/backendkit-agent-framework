@@ -1,6 +1,7 @@
 {
   "name": "@backendkit-labs/agent-coding",
   "version": "0.33.5",
+  "license": "Apache-2.0",
   "description": "Coding agent profiles and tools for @backendkit-labs/agent-core",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -32,7 +33,8 @@
   "files": [
     "dist/",
     "README.md",
-    "REFERENCE.md"
+    "REFERENCE.md",
+    "NOTICE"
   ],
   "repository": {
     "type": "git",

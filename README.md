@@ -109,4 +109,6 @@ To expose your own tools over MCP without a model in between, use `createToolSer
 
 ## License
 
-MIT (c) BackendKit Labs
+Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). Copyright 2026 Mairon José Cuello Martínez.
+
+Versions published before this change keep the license they were published with.

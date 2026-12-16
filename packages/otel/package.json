@@ -12,7 +12,8 @@
   },
   "files": [
     "dist/",
-    "README.md"
+    "README.md",
+    "NOTICE"
   ],
   "scripts": {
     "prebuild": "node ../../scripts/clean-dist.mjs",
@@ -51,5 +52,5 @@
   "publishConfig": {
     "access": "public"
   },
-  "license": "MIT"
+  "license": "Apache-2.0"
 }

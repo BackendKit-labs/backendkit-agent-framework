@@ -1,12 +1,14 @@
 {
   "name": "@backendkit-labs/aval-tools",
   "version": "0.1.38",
+  "license": "Apache-2.0",
   "description": "Payment tools for @backendkit-labs/agent-core agents to spend through an AVAL instance",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": [
     "dist/",
-    "README.md"
+    "README.md",
+    "NOTICE"
   ],
   "repository": {
     "type": "git",

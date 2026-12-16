@@ -1,6 +1,7 @@
 {
   "name": "@backendkit-labs/mcp-server",
   "version": "0.19.26",
+  "license": "Apache-2.0",
   "description": "MCP server for agent-framework — skills, code intelligence, agent context",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -9,7 +10,8 @@
   },
   "files": [
     "dist/",
-    "README.md"
+    "README.md",
+    "NOTICE"
   ],
   "repository": {
     "type": "git",

@@ -1,6 +1,7 @@
 {
   "name": "@backendkit-labs/mcp-connectors",
   "version": "0.2.12",
+  "license": "Apache-2.0",
   "description": "Enterprise MCP connectors — HubSpot CRM, Jira, Google Calendar, Odoo ERP, AI Vault",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -14,7 +15,8 @@
   "files": [
     "dist/",
     "README.md",
-    "REFERENCE.md"
+    "REFERENCE.md",
+    "NOTICE"
   ],
   "repository": {
     "type": "git",

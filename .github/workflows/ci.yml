@@ -126,6 +126,13 @@ jobs:
       - name: Build agent-web-ui (the library it publishes)
         run: npm run build:lib -w packages/web-ui
 
+      # What a user imports or runs is in the tarball: main, types, bin, every target of exports and every entry of "files" (agent-core
+      # 0.57.0 went out exporting four modules removed long ago).
+      - name: Published entry points exist
+        run: |
+          node --test scripts/check-package-entries.test.mjs
+          node scripts/check-package-entries.mjs
+
       # The types a package publishes resolve for a user who type-checks the libraries: every module they import is a dependency or a
       # peer, and a dependency brings its types (or its @types/ is a dependency too).
       - name: Published types resolve

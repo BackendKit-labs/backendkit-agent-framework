@@ -1,6 +1,6 @@
 {
   "name": "@backendkit-labs/agent-core",
-  "version": "0.57.0",
+  "version": "0.57.1",
   "description": "Generic multi-agent engine — model-agnostic, transport-agnostic",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -17,10 +17,6 @@
     "./mcp": {
       "types": "./dist/mcp/index.d.ts",
       "default": "./dist/mcp/index.js"
-    },
-    "./workflow": {
-      "types": "./dist/workflow/index.d.ts",
-      "default": "./dist/workflow/index.js"
     },
     "./flow": {
       "types": "./dist/flow/index.d.ts",
@@ -41,18 +37,6 @@
     "./memory": {
       "types": "./dist/agent-memory/index.d.ts",
       "default": "./dist/agent-memory/index.js"
-    },
-    "./discovery": {
-      "types": "./dist/agent-discovery/index.d.ts",
-      "default": "./dist/agent-discovery/index.js"
-    },
-    "./reflection": {
-      "types": "./dist/reflection/index.d.ts",
-      "default": "./dist/reflection/index.js"
-    },
-    "./context": {
-      "types": "./dist/context/index.d.ts",
-      "default": "./dist/context/index.js"
     },
     "./skills": {
       "types": "./dist/skills/index.d.ts",

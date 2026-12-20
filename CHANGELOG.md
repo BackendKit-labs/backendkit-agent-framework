@@ -3,7 +3,7 @@
 ## v0.59.2 (2026-12-20)
 
 **Corregido: `createToolServer` aplica el `alwaysAsk` de la tool, y una aprobación ya no convierte una simulación en una llamada real.**
-- **`alwaysAsk` por MCP.** Antes, una llamada que la tool marcaba con `alwaysAsk` se ejecutaba sin preguntar, aunque el aprobador la rechazara; con solo `authorize`, ni siquiera se preguntaba. Ahora pregunta a una persona (el `approver`), con `policy` o solo con `authorize`, igual que el motor. Sin aprobador se rechaza. Solo una persona puede aprobarla. Un `alwaysAsk` que lanza error también pregunta.
+- **`alwaysAsk` por MCP.** Antes, una llamada que la tool marcaba con `alwaysAsk` se ejecutaba sin preguntar, aunque el aprobador la rechazara; con solo `authorize`, ni siquiera se preguntaba. Ahora pregunta a una persona (el `approver`), con `policy` o solo con `authorize`, igual que el motor. Sin aprobador se rechaza. Solo una persona puede aprobarla. Un `alwaysAsk` que lanza error también pregunta. También vale para una tool `readOnly`: si su `alwaysAsk` marca la llamada y el servidor no tiene aprobador, ahora se rechaza (antes se ejecutaba).
 - **El modo se conserva al aprobar.** Si una política permitía la llamada en `dry_run` (o `sandboxed`) y otra regla pedía aprobación, la llamada aprobada se ejecutaba de verdad. Ahora conserva el modo más estricto: en el motor (aprobación inmediata y `runApproved`) y en `createToolServer`. Con `sandboxed` y sin sandbox nunca se ejecuta: el motor la rechaza sin preguntar; `createToolServer` pregunta y la rechaza después.
 
 | Paquete | Versión | |

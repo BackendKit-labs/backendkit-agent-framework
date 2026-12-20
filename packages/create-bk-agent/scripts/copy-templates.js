@@ -2,7 +2,7 @@
 /**
  * Copies packages/templates/* → packages/create-bk-agent/templates/
  * before packing/publishing so the CLI can bundle all templates.
- * Run automatically via the "prepack" script.
+ * Runs after every build ("postbuild"), so a pack that skips lifecycle scripts still finds them in place.
  */
 const { cpSync, rmSync, existsSync } = require('fs');
 const path = require('path');

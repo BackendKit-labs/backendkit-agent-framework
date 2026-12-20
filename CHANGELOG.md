@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.59.1 (2026-12-19)
+
+**`agent-core` ya no exporta módulos que no publica.** La 0.57.0 declaraba `./workflow`, `./discovery`, `./reflection` y `./context` en `exports`, pero esos módulos se quitaron hace tiempo: importarlos fallaba con `ERR_MODULE_NOT_FOUND`. Ahora se quitan de `exports` (importarlos da `ERR_PACKAGE_PATH_NOT_EXPORTED`, que dice lo que pasa). Nada que funcionara deja de funcionar.
+- **CI:** `scripts/check-package-entries.mjs` comprueba, tras el build, que `main`, `types`, `bin`, cada destino de `exports` y cada entrada de `files` de cada paquete están en su tarball.
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-core` | 0.57.1 | Sin los exports `./workflow`, `./discovery`, `./reflection` y `./context` |
+
 ## v0.59.0 (2026-12-13)
 
 **La memoria es de un sujeto, y lo crítico no se olvida** (ADR-0012, SPEC-0052 F1 #447 y F2 #448). Es un minor de `agent-core`: ver la guía de migración, «A memory per subject and pinned memories».

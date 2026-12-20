@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.59.2 (2026-12-20)
+
+**Corregido: `createToolServer` aplica el `alwaysAsk` de la tool, y una aprobación ya no convierte una simulación en una llamada real.**
+- **`alwaysAsk` por MCP.** Antes, una llamada que la tool marcaba con `alwaysAsk` se ejecutaba sin preguntar, aunque el aprobador la rechazara; con solo `authorize`, ni siquiera se preguntaba. Ahora pregunta a una persona (el `approver`), con `policy` o solo con `authorize`, igual que el motor. Sin aprobador se rechaza. Solo una persona puede aprobarla. Un `alwaysAsk` que lanza error también pregunta.
+- **El modo se conserva al aprobar.** Si una política permitía la llamada en `dry_run` (o `sandboxed`) y otra regla pedía aprobación, la llamada aprobada se ejecutaba de verdad. Ahora conserva el modo más estricto: en el motor (aprobación inmediata y `runApproved`) y en `createToolServer`. Con `sandboxed` y sin sandbox nunca se ejecuta: el motor la rechaza sin preguntar; `createToolServer` pregunta y la rechaza después.
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-core` | 0.57.2 | `createToolServer` aplica `alwaysAsk`; la aprobación conserva `dry_run`/`sandboxed` |
+
 ## v0.59.1 (2026-12-19)
 
 **`agent-core` ya no exporta módulos que no publica.** La 0.57.0 declaraba `./workflow`, `./discovery`, `./reflection` y `./context` en `exports`, pero esos módulos se quitaron hace tiempo: importarlos fallaba con `ERR_MODULE_NOT_FOUND`. Ahora se quitan de `exports` (importarlos da `ERR_PACKAGE_PATH_NOT_EXPORTED`, que dice lo que pasa). Nada que funcionara deja de funcionar.

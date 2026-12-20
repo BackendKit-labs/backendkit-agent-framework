@@ -637,7 +637,7 @@ await mcp.reconnectFailed();   // retry the servers marked 'failed'
 
 `createToolServer` exposes `ToolDefinition`s as MCP tools that run **directly**: the arguments the client sends are the arguments `execute` receives, with no language model in between. Use it for anything a caller already knows how to ask for (a balance at a date, post this draft, run this check), where a model would only add latency, cost and the chance of a rewritten amount. For requests that need interpretation, `AgentMCPServer` in `@backendkit-labs/mcp-server` turns each call into a prompt for an engine. Both can coexist, and a prompt tool may itself call direct tools.
 
-Each call gets: validation against the tool's schema before anything runs (the SDK answers invalid arguments with `isError` and a `-32602` message), an optional `authorize` gate, an `ExecutionContext` whose `signal` aborts on client cancellation or `timeoutMs`, an output cap, and an `audit` record. Tools from `defineTool` are registered with their own Zod schema, so what the client validates against is exactly what `execute` validates against; a hand-written `ToolDefinition` goes through `z.fromJSONSchema`, which fails loudly on constructs it cannot express.
+Each call gets: validation against the tool's schema before anything runs (the SDK answers invalid arguments with `isError` and a `-32602` message), an optional `authorize` gate, a person asked (the `approver`) when the tool flags the call with `alwaysAsk`, whatever `authorize` or a `policy` allow (refused with no approver; only a person approves it), an `ExecutionContext` whose `signal` aborts on client cancellation or `timeoutMs`, an output cap, and an `audit` record. Tools from `defineTool` are registered with their own Zod schema, so what the client validates against is exactly what `execute` validates against; a hand-written `ToolDefinition` goes through `z.fromJSONSchema`, which fails loudly on constructs it cannot express.
 
 ```typescript
 import { createToolServer, startToolServerHttp, runToolServer, selfAssertedIdentities } from '@backendkit-labs/agent-core';
@@ -1113,7 +1113,7 @@ const engine = createBaseEngine({
 
   The framework does not authenticate anyone: `by.id` has to come from something your application verified.
 - **One check for every way of approving.** The same function enforces all of the above for an approver in process, a stored approval run later (`runApproved`), the `approvals` of a flow, `createApprovalHandler` and the direct tool server: a way that skipped it would be the way around it. Every approval is audited with who gave it, the role that qualified them (`approval.authority`) and the reason they gave (`approval.reason`), next to why they were asked (`reason`).
-- **`allow` can carry a mode.** `mode: 'dry_run'` runs the tool with `ctx.dryRun = true`. `mode: 'sandboxed'` requires a configured sandbox.
+- **`allow` can carry a mode.** `mode: 'dry_run'` runs the tool with `ctx.dryRun = true`. `mode: 'sandboxed'` requires a configured sandbox. When another rule asks a person, the approved call keeps that mode: a `dry_run` stays a simulation, and a `sandboxed` call with no sandbox is refused without asking.
 - **One path.** Every engine decides here (SPEC-0050). `onToolApproval` is adapted as the approver: "approve all" never covers destructive tools or package installs. A tool's `alwaysAsk` that throws, or arguments it cannot read, ask a person (ADR-0010).
 
 ### Durable approvals

@@ -114,6 +114,11 @@ export type PolicyDecision =
          * event as `exceeded`, never as `mandate`: the call was not covered by it.
          */
         exceeds?: AuditMandate;
+        /**
+         * How the call runs once approved, when a policy that allowed it asked for a mode ('sandboxed', 'dry_run'): an approval does not turn a
+         * simulation into a real call. Set by `combineDecisions`, the strictest of the allowing decisions.
+         */
+        mode?: 'sandboxed' | 'dry_run';
         settle?: SettleHook;
     };
 

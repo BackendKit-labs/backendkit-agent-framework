@@ -169,6 +169,11 @@ export class GovernanceGate {
             return { run: true, ...(d.mode ? { mode: d.mode } : {}), ...(approved ? { approval: { id: approved.approvalId, by: approved.by, ...(approved.reason ? { reason: approved.reason } : {}) } } : {}), ...(d.mandate ? { mandate: d.mandate } : {}) };
         }
         const ask = d as Extract<PolicyDecision, { effect: 'ask' }>;
+        // A policy that allows asked for a sandbox there is none of: no approval can make it run (asked or not).
+        if (ask.mode === 'sandboxed' && !this.deps.hasSandbox) {
+            const reason = 'the policy requires a sandbox and none is configured';
+            return { run: false, decision: 'deny', reason, message: `Tool call "${tool.name}" denied by policy: ${reason}` };
+        }
         if (approved) {
             // A stored approval is run only while its request is alive (SPEC-0042 F3). An expiry that cannot be read is an expired one.
             if (approved.expiresAt !== undefined && !(Date.now() <= Date.parse(approved.expiresAt))) {
@@ -194,6 +199,7 @@ export class GovernanceGate {
             return {
                 run: true, approval: { id: approved.approvalId, by: approved.by, ...(authority.authority ? { authority: authority.authority } : {}), ...(approved.reason ? { reason: approved.reason } : {}) },
                 asked: { reason: ask.reason, ...(ask.exceeds ? { exceeds: ask.exceeds } : {}) },
+                ...(ask.mode ? { mode: ask.mode } : {}),
             };
         }
         return this.serialize(() => this.resolveAsk(principal, call, ask, sandboxAsk, sandboxDecisions, sandboxUndecided));
@@ -312,6 +318,7 @@ export class GovernanceGate {
             return {
                 run: true, approval: { id: request.id, by: answer.by, ...(authority.authority ? { authority: authority.authority } : {}), ...(answer.reason ? { reason: answer.reason } : {}) },
                 asked: { reason: d.reason, ...(d.exceeds ? { exceeds: d.exceeds } : {}) },
+                ...(d.mode ? { mode: d.mode } : {}),
             };
         }
 

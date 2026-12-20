@@ -50,6 +50,7 @@ What each call gets:
 - an **identity check first**: the server needs a digital identity and `identity.userId`, like an agent in the engine, or every call is denied with a reason that says how to fix it; the audit event is attributed to that identity and signed by it;
 - validation against the tool's schema **before** anything runs;
 - your `authorize` gate or a `policy` (the same contract the engine uses, with `ask` going to an `approver`); one of them is mandatory when a tool is `destructive`, so you cannot forget it;
+- a person (the `approver`) for a call the tool flags with `alwaysAsk`, whatever `authorize` or the policy allow: refused with no approver, and only a person may approve it;
 - a bounded output (default 1 MiB) and an audit record.
 
 `isError: true` always means the call did not run to completion: denied, timed out, threw (the message only, no stack) or returned too much.

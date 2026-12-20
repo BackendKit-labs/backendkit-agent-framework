@@ -245,3 +245,31 @@ describe('AgentEngine — delegation under policy', () => {
         expect(audit.events).toEqual([expect.objectContaining({ tool: 'ask_agent', decision: 'deny', reason: 'no delegation today' })]);
     });
 });
+
+// An approval keeps the mode a policy asked for: a simulation stays a simulation (it ran for real once approved).
+describe('AgentEngine — an approved call keeps the mode a policy asked for', () => {
+    const install = turn(['run_command', { command: 'npm install left-pad' }]);
+    it('allowed as dry_run, flagged by alwaysAsk, a person approves now: it runs as a simulation', async () => {
+        const { approver, asked } = approverAs({ kind: 'human', id: 'ana' });
+        const { engine, seen } = build([install, done], { policy: { decide: () => ({ effect: 'allow', mode: 'dry_run' }) }, approver });
+        await engine.run('go');
+        expect(asked).toHaveLength(1);
+        expect(seen.map(s => s.ctx.dryRun)).toEqual([true]);
+    });
+    it('the same with a stored approval run later: still a simulation', async () => {
+        const store = new MemoryApprovalStore();
+        const { engine, seen } = build([install, done], { policy: { decide: () => ({ effect: 'allow', mode: 'dry_run' }) }, approvals: store });
+        await engine.run('go');
+        const [pending] = [...store.items.values()];
+        await store.resolve(pending.id, { decision: 'approve', by: { kind: 'human', id: 'ana' }, at: new Date().toISOString() });
+        await engine.runApproved(pending.id);
+        expect(seen.map(s => s.ctx.dryRun)).toEqual([true]);
+    });
+    it('allowed as sandboxed with no sandbox: refused without asking anyone', async () => {
+        const { approver, asked } = approverAs({ kind: 'human', id: 'ana' });
+        const { engine, seen } = build([install, done], { policy: { decide: () => ({ effect: 'allow', mode: 'sandboxed' }) }, approver });
+        await engine.run('go');
+        expect(asked).toEqual([]);
+        expect(seen).toEqual([]);
+    });
+});

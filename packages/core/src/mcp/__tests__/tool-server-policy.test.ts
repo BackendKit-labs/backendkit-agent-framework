@@ -113,3 +113,99 @@ describe('createToolServer — SPEC-0014 contracts (F4)', () => {
         expect(records).toEqual([expect.objectContaining({ outcome: 'denied', server: 't', tool: 'balances' })]);
     });
 });
+
+// A tool's alwaysAsk asks a person over MCP too, whatever authorize or a policy allows: the server never ran it (it ran unasked, even rejected).
+describe('createToolServer — a tool\'s alwaysAsk asks a person', () => {
+    const ran: Array<{ table: string; dryRun?: boolean }> = [];
+    const deleteRows = defineTool({
+        name: 'delete_rows', description: '', destructive: true, input: z.object({ table: z.string() }),
+        alwaysAsk: a => a.table === 'customers',
+        execute: async (a, ctx) => { ran.push({ table: a.table, ...(ctx.dryRun ? { dryRun: true } : {}) }); return ctx.dryRun ? 'simulated' : 'deleted'; },
+    });
+    const allowAll: ToolPolicy = { decide: () => ({ effect: 'allow' }) };
+    const counting = (by: ApproverRef, decision: 'approve' | 'reject' = 'approve') => {
+        const calls: string[] = [];
+        const approver: Approver = { ref: by, request: async (r) => { calls.push(r.reason); return { decision, by, at: new Date().toISOString() }; } };
+        return { approver, calls };
+    };
+    beforeEach(() => { ran.length = 0; });
+
+    it('a policy allows, the call is flagged and the person rejects: the tool never runs and the audit says deny', async () => {
+        const sink = new MemoryAuditSink();
+        const { approver, calls } = counting({ kind: 'human', id: 'ana' }, 'reject');
+        const { client, close } = await connect({ name: 'db', tools: [deleteRows], policy: allowAll, approver, auditSink: sink });
+        try {
+            const r = await client.callTool({ name: 'delete_rows', arguments: { table: 'customers' } });
+            expect(r.isError).toBe(true);
+            expect(textOf(r)).toContain('rejected by the approver');
+        } finally { await close(); }
+        expect(ran).toEqual([]);
+        expect(calls).toEqual(['"delete_rows" is flagged by the tool as needing a person']);
+        expect(sink.events.map(e => [e.decision, e.outcome])).toEqual([['deny', undefined]]);
+    });
+
+    it('only authorize gates the server: a flagged call with no approver is refused, with a person it runs and the audit has the approval', async () => {
+        const none = await connect({ name: 'db', tools: [deleteRows], authorize: () => true });
+        try {
+            const r = await none.client.callTool({ name: 'delete_rows', arguments: { table: 'customers' } });
+            expect(r.isError).toBe(true);
+            expect(textOf(r)).toContain('no approver is configured');
+        } finally { await none.close(); }
+        expect(ran).toEqual([]);
+
+        const sink = new MemoryAuditSink();
+        const { approver } = counting({ kind: 'human', id: 'ana' });
+        const ok = await connect({ name: 'db', tools: [deleteRows], authorize: () => true, approver, auditSink: sink });
+        try {
+            expect(textOf(await ok.client.callTool({ name: 'delete_rows', arguments: { table: 'customers' } }))).toBe('deleted');
+        } finally { await ok.close(); }
+        expect(ran).toEqual([{ table: 'customers' }]);
+        expect(sink.events[0]).toMatchObject({ decision: 'allow', outcome: 'ok', reason: '"delete_rows" is flagged by the tool as needing a person', approval: { by: { kind: 'human', id: 'ana' } } });
+    });
+
+    it('a call the tool does not flag runs without asking anyone', async () => {
+        const { approver, calls } = counting({ kind: 'human', id: 'ana' }, 'reject');
+        const { client, close } = await connect({ name: 'db', tools: [deleteRows], policy: allowAll, approver });
+        try {
+            expect(textOf(await client.callTool({ name: 'delete_rows', arguments: { table: 'sessions' } }))).toBe('deleted');
+        } finally { await close(); }
+        expect(calls).toEqual([]);
+        expect(ran).toEqual([{ table: 'sessions' }]);
+    });
+
+    it('only a person approves a flagged call: an agent approver is refused', async () => {
+        const { approver } = counting({ kind: 'agent', id: 'bot' });
+        const { client, close } = await connect({ name: 'db', tools: [deleteRows], policy: allowAll, approver });
+        try {
+            const r = await client.callTool({ name: 'delete_rows', arguments: { table: 'customers' } });
+            expect(r.isError).toBe(true);
+            expect(textOf(r)).toMatch(/invalid approval: this action needs approval by human/);
+        } finally { await close(); }
+        expect(ran).toEqual([]);
+    });
+
+    it('an alwaysAsk that throws asks (a check that cannot be made asks, ADR-0010)', async () => {
+        const broken = { ...deleteRows, alwaysAsk: () => { throw new Error('boom'); } };
+        const { approver, calls } = counting({ kind: 'human', id: 'ana' }, 'reject');
+        const { client, close } = await connect({ name: 'db', tools: [broken], policy: allowAll, approver });
+        try {
+            expect((await client.callTool({ name: 'delete_rows', arguments: { table: 'sessions' } })).isError).toBe(true);
+        } finally { await close(); }
+        expect(calls).toHaveLength(1);
+        expect(ran).toEqual([]);
+    });
+
+    it('a policy allows it as dry_run: approved, the flagged call stays a simulation', async () => {
+        const { approver, calls } = counting({ kind: 'human', id: 'ana' });
+        const { client, close } = await connect({ name: 'db', tools: [deleteRows], policy: { decide: () => ({ effect: 'allow', mode: 'dry_run' }) }, approver });
+        try {
+            expect(textOf(await client.callTool({ name: 'delete_rows', arguments: { table: 'customers' } }))).toBe('simulated');
+        } finally { await close(); }
+        expect(calls).toHaveLength(1);
+        expect(ran).toEqual([{ table: 'customers', dryRun: true }]);
+    });
+
+    it('the server still refuses to start a tool that changes things with no authorize or policy, alwaysAsk or not', () => {
+        expect(() => createToolServer({ name: 'db', tools: [deleteRows], approver: counting({ kind: 'human', id: 'ana' }).approver })).toThrow(/no authorize hook or policy/);
+    });
+});

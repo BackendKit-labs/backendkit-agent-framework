@@ -107,3 +107,12 @@ describe('approverFromCallback', () => {
         expect(asked).toEqual(['first', 'erase', 'install']);
     });
 });
+
+describe('combineDecisions — an ask keeps the mode', () => {
+    it('an ask keeps the strictest mode the allowing policies asked for: an approval does not turn a simulation into a real call', () => {
+        expect(combineDecisions([{ effect: 'allow', mode: 'dry_run' }, { effect: 'ask', reason: 'x' }])).toMatchObject({ effect: 'ask', mode: 'dry_run' });
+        expect(combineDecisions([{ effect: 'allow', mode: 'sandboxed' }, { effect: 'allow', mode: 'dry_run' }, { effect: 'ask', reason: 'x' }])).toMatchObject({ mode: 'dry_run' });
+        expect(combineDecisions([{ effect: 'allow', mode: 'sandboxed' }, { effect: 'ask', reason: 'x' }])).toMatchObject({ mode: 'sandboxed' });
+        expect((combineDecisions([{ effect: 'allow' }, { effect: 'ask', reason: 'x' }]) as { mode?: unknown }).mode).toBeUndefined();
+    });
+});

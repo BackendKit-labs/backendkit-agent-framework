@@ -6,7 +6,7 @@ import type { ExecutionContext, ToolDefinition } from '../types';
 import { createToolContext } from '../tools/createToolContext';
 import { getToolInputSchema, validateToolDefinition } from '../tools/defineTool';
 import { AuditDispatcher } from '../governance/audit';
-import { agentCouldPerform, evaluatePolicies } from '../governance/policy';
+import { agentCouldPerform, declaredAskPolicy, evaluatePolicies } from '../governance/policy';
 import { checkApproval } from '../governance/approval';
 import { IdentityResolver, type AgentIdentity, type AgentIdentityContext, type AgentIdentityProvider } from '../governance/agent-identity';
 import { eventSigningMessage } from '../governance/agent-signature';
@@ -27,7 +27,8 @@ import { errorCodeOf } from '../engine/error-code';
  *
  * What the server guarantees per call: the arguments are validated against the tool's schema before
  * `execute` runs (the MCP SDK answers invalid ones itself with `isError` and a `-32602` message; the hooks
- * below never see them), an optional `authorize` hook runs first,
+ * below never see them), an optional `authorize` hook runs first, a call the tool flags with `alwaysAsk` asks a person (the `approver`)
+ * whatever `authorize` or the policies allow, and is refused with no approver,
  * the tool gets an `ExecutionContext` whose `signal` aborts on client cancellation or `timeoutMs`, the output
  * is capped, and every call (including denied and failed ones) reaches the `audit` hook.
  *
@@ -95,6 +96,7 @@ export interface ToolServerOptions {
     /**
      * The same `ToolPolicy` contract the engine uses (SPEC-0014): allow, deny or ask, per call, with the principal.
      * Runs after `authorize`. An `ask` goes to `approver`; without one it is refused. Several combine: deny > ask > allow.
+     * A tool's `alwaysAsk` is always added: a call it flags asks a person, with or without `policy`, and only a person may approve it.
      */
     policy?: ToolPolicy | ToolPolicy[];
     /** Answers an `ask` now. Its answer is validated (accepted kind, no self-approval, the roles the `ask` names) before it counts. */
@@ -253,7 +255,8 @@ function governance(opts: ToolServerOptions): Governance {
     let g = governanceOf.get(opts);
     if (!g) {
         g = {
-            policies: opts.policy ? (Array.isArray(opts.policy) ? opts.policy : [opts.policy]) : [],
+            // What a tool declares with `alwaysAsk` asks a person, whatever `authorize` or the configured policies allow (as in the engine).
+            policies: [...(opts.policy ? (Array.isArray(opts.policy) ? opts.policy : [opts.policy]) : []), declaredAskPolicy],
             sinks: new AuditDispatcher(opts.auditSink, (err) =>
                 process.stderr.write(`[${opts.name}] audit sink failed: ${messageOf(err)}\n`)),
             identities: new IdentityResolver({
@@ -422,7 +425,7 @@ async function runCall(
 
     // 2. Policy (SPEC-0014 contract): deny, ask (to the approver, validated) or allow, with an optional mode.
     let mode: 'run' | 'sandboxed' | 'dry_run' | undefined;
-    if (gov.policies.length > 0) {
+    {
         // An MCP tool gets no idempotency key: each request is its own call, so a reservation is keyed by the request.
         const d = await evaluatePolicies(gov.policies, principal, { tool, args, idempotencyKey: `mcp:${principal.sessionId}:${String(extra.requestId)}` });
         settle = d.settle;
@@ -435,6 +438,8 @@ async function runCall(
             }
             approval = resolved.approval;
             asked = { reason: d.reason, ...(d.exceeds ? { exceeds: d.exceeds } : {}) };
+            // The mode a policy that allows asked for holds once approved: a simulation stays a simulation.
+            mode = d.mode;
         } else {
             mode = d.mode;
         }

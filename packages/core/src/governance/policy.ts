@@ -124,6 +124,11 @@ function combineEffects(decisions: PolicyDecision[]): PolicyDecision {
             if (asked && asked.length > 0) roles = roles ? roles.filter(r => asked.includes(r)) : [...asked];
         }
         const exceeds = asks.find(a => a.exceeds)?.exceeds;
+        // The mode a policy that allows asked for holds once a person approves: a simulation stays a simulation.
+        const askRank = { run: 0, sandboxed: 1, dry_run: 2 } as const;
+        let askMode: 'run' | 'sandboxed' | 'dry_run' = 'run';
+        for (const d of decisions) if (d.effect === 'allow' && d.mode && askRank[d.mode] > askRank[askMode]) askMode = d.mode;
+        for (const a of asks) if (a.mode && askRank[a.mode] > askRank[askMode]) askMode = a.mode;
         const ttls = asks.map(a => a.ttlSeconds).filter((n): n is number => typeof n === 'number');
         const ttlSeconds = ttls.length > 0 ? Math.min(...ttls) : undefined;
         const reason = asks.map(a => a.reason).join('; ');
@@ -141,6 +146,7 @@ function combineEffects(decisions: PolicyDecision[]): PolicyDecision {
             ...(roles ? { approverRoles: roles } : {}),
             ...(ttlSeconds !== undefined ? { ttlSeconds } : {}),
             ...(exceeds ? { exceeds } : {}),
+            ...(askMode !== 'run' ? { mode: askMode } : {}),
         };
     }
 

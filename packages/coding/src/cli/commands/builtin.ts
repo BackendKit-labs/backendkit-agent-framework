@@ -828,7 +828,7 @@ export function registerBuiltinCommands(registry: SlashCommandRegistry): void {
         const readConfig = async (): Promise<AppConfig> => {
             const result = await run(() => fs.readFile(configPath, 'utf-8'));
             if (!isOk(result)) return {};
-            try { return JSON.parse(result.value) as AppConfig; } catch { return {}; }
+            try { return JSON.parse(result.value.replace(/^\uFEFF/, '')) as AppConfig; } catch { return {}; }
         };
 
         const writeConfig = async (cfg: AppConfig): Promise<void> => {

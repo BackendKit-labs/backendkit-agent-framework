@@ -124,7 +124,7 @@ export class JsonFileStore implements MemoryStoreBackend {
         const map = new Map<string, StoredRecord>();
         if (!existsSync(this.path)) return { map, lines: 0, rewrite: false };
         let text: string;
-        try { text = readFileSync(this.path, 'utf-8'); } catch { return { map, lines: 0, rewrite: false }; }
+        try { text = readFileSync(this.path, 'utf-8').replace(/^\uFEFF/, ''); } catch { return { map, lines: 0, rewrite: false }; }
 
         if (text.trimStart().startsWith('[')) {
             // Legacy format: one JSON array. A corrupt file counts as empty, as it always did.

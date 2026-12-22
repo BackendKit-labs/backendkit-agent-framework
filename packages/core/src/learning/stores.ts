@@ -49,7 +49,7 @@ export class FileRuleStore implements RuleStore {
     /** The file as it is now, never the cache: what a change under the lock builds on. */
     private async readFresh(): Promise<ApprovedRule[]> {
         try {
-            const parsed = JSON.parse(await fs.readFile(this.path, 'utf8'));
+            const parsed = JSON.parse((await fs.readFile(this.path, 'utf8')).replace(/^\uFEFF/, ''));
             return Array.isArray(parsed) ? parsed as ApprovedRule[] : [];
         } catch (err) {
             if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
@@ -95,7 +95,7 @@ export class FileLessonStore implements LessonStore {
 
     async list(): Promise<TaughtLesson[]> {
         try {
-            const parsed = JSON.parse(await fs.readFile(this.path, 'utf8'));
+            const parsed = JSON.parse((await fs.readFile(this.path, 'utf8')).replace(/^\uFEFF/, ''));
             return Array.isArray(parsed) ? parsed as TaughtLesson[] : [];
         } catch (err) {
             if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];

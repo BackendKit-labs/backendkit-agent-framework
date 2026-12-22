@@ -240,7 +240,7 @@ export async function runGlobalSeed(
         // Read stored hash BEFORE overwriting .json
         const storedHash: string | undefined = jsonExists
             ? await fs.readFile(jsonPath, 'utf-8')
-                .then(raw => (JSON.parse(raw) as Record<string, unknown>)._builtinHash as string)
+                .then(raw => (JSON.parse(raw.replace(/^\uFEFF/, '')) as Record<string, unknown>)._builtinHash as string) // a BOM read as "no hash" would overwrite the user's prompt
                 .catch(() => undefined)
             : undefined;
 

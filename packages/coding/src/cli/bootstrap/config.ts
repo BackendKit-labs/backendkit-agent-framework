@@ -52,7 +52,7 @@ export async function loadFrameworkConfig(appName: string): Promise<FrameworkCon
     const configPath = path.join(getFrameworkDir(appName), 'config.json');
     try {
         const raw = await fs.readFile(configPath, 'utf-8');
-        return { ...DEFAULT_CONFIG, ...JSON.parse(raw) } as FrameworkConfig;
+        return { ...DEFAULT_CONFIG, ...JSON.parse(raw.replace(/^\uFEFF/, '')) } as FrameworkConfig; // a BOM (PowerShell 5, older Notepad) is not part of the JSON
     } catch {
         return DEFAULT_CONFIG;
     }

@@ -81,7 +81,7 @@ function parseAgentFile(
     try {
         const content = readFileSync(filePath, 'utf-8');
         const raw: unknown = extname(filePath) === '.json'
-            ? JSON.parse(content)
+            ? JSON.parse(content.replace(/^\uFEFF/, '')) // a BOM (PowerShell 5, older Notepad) is not part of the JSON
             : parseYaml(content);
 
         if (!validate(raw)) {

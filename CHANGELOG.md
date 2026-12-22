@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.59.3 (2026-12-22)
+
+**Corregido: un JSON guardado con BOM UTF-8 se lee igual que sin él.** Windows PowerShell 5 (`Set-Content -Encoding utf8`, `Out-File`) y el Bloc de notas antiguo guardan así; npm lee esos ficheros sin problema.
+- **`~/.bk-agent/config.json`:** con BOM se ignoraba entero, claves incluidas, y `createCodingEngineFromConfig` usaba el proveedor por defecto en lugar del elegido.
+- **Perfiles de agente `agents/*.json`** (los de `AgentLoader` y los que encuentra `discoverAgents`): con BOM el agente se descartaba.
+- **`config.json` del framework (`loadFrameworkConfig`) y `workspaces.json`:** con BOM se volvía a los valores por defecto sin avisar, y un comando de workspace que lee y guarda borraba los workspaces.
+- **`create-bk-agent add`:** con un `package.json` con BOM decía que no había proyecto bk-agent.
+- **`ReplayProvider` (testkit):** un `.override.json` con BOM lanzaba `SyntaxError`.
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-coding` | 0.33.6 | `config.json`, perfiles de agente y `workspaces.json` con BOM |
+| `create-bk-agent` | 0.24.19 | `package.json` con BOM |
+| `agent-testkit` | 0.1.30 | `.override.json` con BOM |
+
 ## v0.59.2 (2026-12-20)
 
 **Corregido: `createToolServer` aplica el `alwaysAsk` de la tool, y una aprobación ya no convierte una simulación en una llamada real.**

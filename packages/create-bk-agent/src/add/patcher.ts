@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import { quote } from './names';
+import { readPackageJson } from './detector';
 
 // ── Import block ──────────────────────────────────────────────────────────────
 
@@ -69,7 +70,7 @@ export function insertBeforePattern(file: string, pattern: RegExp, newLine: stri
 // ── package.json helpers ──────────────────────────────────────────────────────
 
 export function addPackageScript(pkgFile: string, name: string, cmd: string): void {
-    const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf-8'));
+    const pkg = readPackageJson(pkgFile) as Record<string, any>;
     pkg.scripts ??= {};
     pkg.scripts[name] = cmd;
     fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, 2) + '\n');
@@ -77,7 +78,7 @@ export function addPackageScript(pkgFile: string, name: string, cmd: string): vo
 
 /** Adds `depName@version` to dependencies if not already present. */
 export function addPackageDependency(pkgFile: string, depName: string, version: string): boolean {
-    const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf-8'));
+    const pkg = readPackageJson(pkgFile) as Record<string, any>;
     pkg.dependencies ??= {};
     if (pkg.dependencies[depName]) return false;
     pkg.dependencies[depName] = version;
@@ -87,7 +88,7 @@ export function addPackageDependency(pkgFile: string, depName: string, version: 
 
 /** Adds `depName@version` to devDependencies if it is in neither dependencies nor devDependencies. */
 export function addPackageDevDependency(pkgFile: string, depName: string, version: string): boolean {
-    const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf-8'));
+    const pkg = readPackageJson(pkgFile) as Record<string, any>;
     if (pkg.dependencies?.[depName] || pkg.devDependencies?.[depName]) return false;
     pkg.devDependencies ??= {};
     pkg.devDependencies[depName] = version;

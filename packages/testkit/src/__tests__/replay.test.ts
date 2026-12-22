@@ -204,6 +204,17 @@ describe('ReplayProvider — overrides', () => {
         expect((await call(new ReplayProvider(file, { overrides: other }))).error?.name).toBe('AbortError');
         expect((await call(new ReplayProvider(file, { overrides: {} }))).done?.content).toBe('real answer');
     });
+
+    // Windows PowerShell 5 and older Notepad save UTF-8 with a BOM: the override file is the same JSON.
+    it('loads an override file saved with a UTF-8 BOM, sidecar or path', async () => {
+        const file = join(dir, 'case.jsonl');
+        writeFileSync(file, recordedOnce().map(c => JSON.stringify(c)).join('\n') + '\n');
+        writeFileSync(join(dir, 'case.override.json'), '\uFEFF' + JSON.stringify({ inject: { '1': { error: { message: 'sidecar fault', status: 503 } } } }));
+        expect((await call(new ReplayProvider(file))).error?.message).toBe('sidecar fault');
+        const other = join(dir, 'custom.json');
+        writeFileSync(other, '\uFEFF' + JSON.stringify({ inject: { '1': { cancel: true } } }));
+        expect((await call(new ReplayProvider(file, { overrides: other }))).error?.name).toBe('AbortError');
+    });
 });
 
 describe('record → replay (SPEC-0007 A.4)', () => {

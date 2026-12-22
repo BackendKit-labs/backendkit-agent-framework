@@ -62,7 +62,7 @@ export async function loadWorkspaces(appName: string): Promise<WorkspacesConfig>
     const filePath = path.join(getFrameworkDir(appName), WORKSPACES_FILE);
     try {
         const raw = await fs.readFile(filePath, 'utf-8');
-        return JSON.parse(raw) as WorkspacesConfig;
+        return JSON.parse(raw.replace(/^\uFEFF/, '')) as WorkspacesConfig; // a BOM (PowerShell 5, older Notepad) is not part of the JSON
     } catch {
         return {};
     }

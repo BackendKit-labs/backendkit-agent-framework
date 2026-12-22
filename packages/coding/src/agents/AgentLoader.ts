@@ -90,7 +90,7 @@ function readAgentDir(dir: string, source: AgentProfile['source']): AgentProfile
     for (const file of jsonFiles) {
         try {
             const raw = readFileSync(join(dir, file), 'utf-8');
-            const def = JSON.parse(raw) as AgentFileDefinition;
+            const def = JSON.parse(raw.replace(/^\uFEFF/, '')) as AgentFileDefinition; // a BOM (PowerShell 5, older Notepad) is not part of the JSON
             // The file is data from disk: a profile needs these to be usable, and a wrong shape must not reach the registry.
             if (typeof def !== 'object' || def === null || typeof def.id !== 'string' || def.id === ''
                 || !Array.isArray(def.allowedTools) || !def.allowedTools.every(t => typeof t === 'string')) {

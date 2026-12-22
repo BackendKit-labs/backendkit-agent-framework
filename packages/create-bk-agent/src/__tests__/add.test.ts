@@ -51,6 +51,22 @@ describe('detectProject', () => {
     });
 });
 
+// Windows PowerShell 5 and older Notepad save UTF-8 with a BOM; npm reads such a package.json, so `add` must too.
+describe('a package.json saved with a UTF-8 BOM', () => {
+    const bom = (o: unknown) => file('package.json', '\uFEFF' + JSON.stringify(o));
+    it('is detected as a bk-agent project', () => {
+        bom({ name: 'x', dependencies: { '@backendkit-labs/agent-core': '1' } });
+        expect(detectProject(dir)).toMatchObject({ architecture: 'unknown' });
+    });
+    it('gets the script and the dependencies added, keeping what it had', () => {
+        const f = bom({ name: 'x', dependencies: { a: '1' } });
+        addPackageScript(f, 'start', 'node .');
+        expect(addPackageDependency(f, 'b', '2')).toBe(true);
+        expect(addPackageDevDependency(f, 'c', '3')).toBe(true);
+        expect(JSON.parse(fs.readFileSync(f, 'utf-8'))).toEqual({ name: 'x', dependencies: { a: '1', b: '2' }, scripts: { start: 'node .' }, devDependencies: { c: '3' } });
+    });
+});
+
 describe('patcher', () => {
     it('addImportLine goes after the last import, once, and handles files without imports', () => {
         const f = file('a.ts', "import a from 'a';\nimport b from 'b';\n\nconst x = 1;\n");

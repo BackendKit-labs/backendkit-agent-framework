@@ -70,7 +70,7 @@ export class ReplayProvider implements LLMProvider {
             const sidecar = source.replace(/\.jsonl?$/, '') + '.override.json';
             if (existsSync(sidecar)) overrides = sidecar;
         }
-        this.overrides = typeof overrides === 'string' ? JSON.parse(readFileSync(overrides, 'utf8')) : overrides ?? {};
+        this.overrides = typeof overrides === 'string' ? JSON.parse(readFileSync(overrides, 'utf8').replace(/^\uFEFF/, '')) : overrides ?? {};
     }
 
     /** Recorded calls not played yet. */

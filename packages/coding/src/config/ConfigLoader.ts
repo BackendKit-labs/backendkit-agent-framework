@@ -120,7 +120,8 @@ export class ConfigLoader {
                     );
                 }
             }
-            try { file = JSON.parse(readFileSync(this.configPath, 'utf-8')); }
+            // A BOM (PowerShell 5, older Notepad) is not part of the JSON: without stripping it the whole file, keys and all, was ignored.
+            try { file = JSON.parse(readFileSync(this.configPath, 'utf-8').replace(/^\uFEFF/, '')); }
             catch { console.warn(`[config] Could not parse ${this.configPath} — using defaults`); }
         }
 

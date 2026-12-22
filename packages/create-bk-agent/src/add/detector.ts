@@ -12,13 +12,18 @@ export interface BkProjectInfo {
     isEnterprise: boolean;
 }
 
+/** package.json as npm reads it: a UTF-8 BOM (PowerShell 5, older Notepad) is not part of the JSON. */
+export function readPackageJson(file: string): Record<string, unknown> {
+    return JSON.parse(fs.readFileSync(file, 'utf-8').replace(/^\uFEFF/, ''));
+}
+
 export function detectProject(cwd: string): BkProjectInfo | null {
     const pkgFile = path.join(cwd, 'package.json');
     if (!fs.existsSync(pkgFile)) return null;
 
     let pkg: Record<string, unknown>;
     try {
-        pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf-8'));
+        pkg = readPackageJson(pkgFile);
     } catch {
         return null;
     }

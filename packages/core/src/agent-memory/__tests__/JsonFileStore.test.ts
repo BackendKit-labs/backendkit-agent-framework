@@ -92,3 +92,23 @@ describe('JsonFileStore (append-only log)', () => {
         expect(reopen().getAll()).toEqual([]);
     });
 });
+
+describe('JsonFileStore: a file saved with a UTF-8 BOM (PowerShell 5, older Notepad)', () => {
+    let dir: string;
+    beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jfs-bom-')); });
+    afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const line = (id: string) => JSON.stringify({ id, createdAt: '2026-01-01' });
+
+    it('the legacy array format keeps its records, and is not rewritten empty', () => {
+        const file = path.join(dir, 'mem.json');
+        fs.writeFileSync(file, '\uFEFF' + `[${line('r1')},${line('r2')}]`);
+        expect(new JsonFileStore(file).getAll().map(r => r.id)).toEqual(['r1', 'r2']);
+        expect(new JsonFileStore(file).getAll().map(r => r.id)).toEqual(['r1', 'r2']); // the converted file on disk
+    });
+
+    it('the log format keeps its first record', () => {
+        const file = path.join(dir, 'mem.ndjson');
+        fs.writeFileSync(file, '\uFEFF' + `${line('r1')}\n${line('r2')}\n`);
+        expect(new JsonFileStore(file).getAll().map(r => r.id)).toEqual(['r1', 'r2']);
+    });
+});

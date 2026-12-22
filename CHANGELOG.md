@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.59.4 (2026-12-22)
+
+**Corregido: los ficheros JSON que el framework lee y luego reescribe tampoco pierden datos si se guardaron con BOM UTF-8.** Sigue a v0.59.3. Leído como vacío, el siguiente guardado borraba lo que había.
+- **`trusted-projects.json`:** con BOM ningún proyecto contaba como confiable, y un `/trust add` dejaba solo el nuevo. Un fichero que no es JSON sigue sin dar confianza a nadie.
+- **`/plugin` sobre `config.json`:** con BOM, `list` decía que no había plugins y `remove` no los encontraba. Un `add` reescribía la config solo con `mcpServers`, perdiendo el proveedor y las claves.
+- **`skills/sources.json`:** con BOM, `list` salía vacío y desinstalar un pack borraba también los demás.
+- **`memory.json` (`PersistentMemory`):** con BOM no se leía ninguna clave, y el siguiente `set` dejaba solo la nueva.
+- **`JsonFileStore` (core):** con BOM, un fichero en el formato antiguo (array) se reescribía vacío; en el formato log se perdía el primer registro.
+- **Historial del motor (`historyPath`, core):** con BOM se empezaba de cero sin avisar, y el siguiente guardado borraba el historial.
+- **Reglas aprobadas y lecciones (`FileRuleStore`, `FileLessonStore`, core):** con BOM lanzaban `SyntaxError` en lugar de cargarse.
+- **`.audit-report-version.json` (`AuditReporter`):** con BOM la versión volvía a 1.0.0 y el siguiente informe la sobrescribía.
+- **`~/.bk-agent/agents/<id>.json` en la siembra de cada arranque:** con BOM no se leía el hash guardado, y el prompt que el usuario había personalizado en `<id>.md` se sustituía por el de fábrica.
+
+| Paquete | Versión | |
+|---|---|---|
+| `agent-core` | 0.57.3 | `JsonFileStore`, historial, reglas y lecciones con BOM |
+| `agent-coding` | 0.33.7 | `trusted-projects.json`, `/plugin`, `skills/sources.json`, `memory.json`, versión de auditoría y siembra de agentes con BOM |
+
 ## v0.59.3 (2026-12-22)
 
 **Corregido: un JSON guardado con BOM UTF-8 se lee igual que sin él.** Windows PowerShell 5 (`Set-Content -Encoding utf8`, `Out-File`) y el Bloc de notas antiguo guardan así; npm lee esos ficheros sin problema.

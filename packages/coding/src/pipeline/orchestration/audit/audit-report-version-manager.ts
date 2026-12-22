@@ -63,7 +63,7 @@ export class AuditReportVersionManager {
     try {
       const versionPath = path.join(this.docsDir, VERSION_FILE);
       const content = await fs.readFile(versionPath, 'utf-8');
-      const parsed = JSON.parse(content);
+      const parsed = JSON.parse(content.replace(/^\uFEFF/, ''));
       this.version = {
         major: parsed.major ?? 1,
         minor: parsed.minor ?? 0,

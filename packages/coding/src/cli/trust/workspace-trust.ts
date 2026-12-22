@@ -60,7 +60,7 @@ function key(canonical: string): string {
  */
 export function listTrustedProjects(appName: string): string[] {
     try {
-        const parsed = JSON.parse(fs.readFileSync(trustFilePath(appName), 'utf-8')) as Partial<TrustFile> | null;
+        const parsed = JSON.parse(fs.readFileSync(trustFilePath(appName), 'utf-8').replace(/^\uFEFF/, '')) as Partial<TrustFile> | null;
         if (!parsed || !Array.isArray(parsed.projects)) return [];
         return parsed.projects.filter((p): p is string => typeof p === 'string' && p.length > 0);
     } catch {

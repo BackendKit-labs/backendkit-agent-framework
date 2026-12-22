@@ -33,6 +33,6 @@ export class PersistentMemory implements SessionMemoryData {
     }
 
     private load(): Record<string, string> {
-        try { return JSON.parse(readFileSync(this.filePath, 'utf-8')); } catch { return {}; } // first run: start empty
+        try { return JSON.parse(readFileSync(this.filePath, 'utf-8').replace(/^\uFEFF/, '')); } catch { return {}; } // first run: start empty
     }
 }

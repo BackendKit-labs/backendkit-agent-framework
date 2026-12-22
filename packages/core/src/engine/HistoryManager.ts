@@ -83,7 +83,7 @@ export class HistoryManager {
     constructor(private readonly opts: HistoryManagerOptions) {
         if (opts.historyPath && existsSync(opts.historyPath)) {
             try {
-                const raw = JSON.parse(readFileSync(opts.historyPath, 'utf-8')) as LLMMessage[];
+                const raw = JSON.parse(readFileSync(opts.historyPath, 'utf-8').replace(/^\uFEFF/, '')) as LLMMessage[];
                 this.messages = raw.filter(m => m.role !== 'system');
             } catch { /* corrupt or missing — start fresh */ }
         }

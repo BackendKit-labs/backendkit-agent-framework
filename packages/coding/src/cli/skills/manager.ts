@@ -253,7 +253,7 @@ export class SkillManager {
         const result = await run(() => fs.readFile(file, 'utf-8'));
         if (!isOk(result)) return [];
         try {
-            const parsed = JSON.parse(result.value) as SkillPackSource[];
+            const parsed = JSON.parse(result.value.replace(/^\uFEFF/, '')) as SkillPackSource[];
             return Array.isArray(parsed) ? parsed : [];
         } catch {
             return [];
